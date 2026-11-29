@@ -66,6 +66,48 @@ tasks:
           --syntax-highlighting=tango
         echo "  ok  CHEATSHEET.pdf"
 
+  manual:pdf:
+    desc: Build MANUAL.pdf, the whole manual for a tablet, from MANUAL.md and the docs it names (needs pandoc and xelatex)
+    # MANUAL.md is the spine; scripts/build-manual pulls in each document as
+    # it stands (docs/manual.md), and pandoc with xelatex typesets it: xelatex
+    # because the docs are Unicode, unlike the cheat sheet. The diagrams are
+    # SVG; build-manual converts them with rsvg-convert (brew install librsvg)
+    # or, failing that, headless Chrome. Fonts: Helvetica Neue and Menlo, which
+    # macOS has; set MANUAL_MAINFONT and MANUAL_MONOFONT elsewhere. TeX
+    # packages beyond BasicTeX: sudo tlmgr install fvextra etoolbox soul
+    # (without soul, struck-through text is shown unmarked, and it says so).
+    sources:
+      - MANUAL.md
+      - "*.md"
+      - docs/**/*.md
+      - docs/diagrams/*.svg
+      - scripts/build-manual
+      - scripts/manual-header.tex
+    generates:
+      - MANUAL.pdf
+    cmds:
+      - |
+        for tool in pandoc xelatex; do
+          command -v "$tool" >/dev/null 2>&1 || { echo "$tool is not installed (see the comment on manual:pdf in Taskfile.yml)" >&2; exit 1; }
+        done
+        kpsewhich fvextra.sty >/dev/null 2>&1 || { echo "LaTeX package fvextra is missing: sudo tlmgr install fvextra etoolbox" >&2; exit 1; }
+        python3 scripts/build-manual --check
+        out="$(mktemp -d)"
+        trap 'rm -rf "$out"' EXIT
+        python3 scripts/build-manual "$out" >/dev/null
+        from=markdown+lists_without_preceding_blankline
+        if ! kpsewhich soul.sty >/dev/null 2>&1; then
+          echo "note: LaTeX package soul is missing, so struck-through text is shown unmarked (sudo tlmgr install soul)" >&2
+          from="$from-strikeout"
+        fi
+        pandoc "$out/manual.md" -o MANUAL.pdf -f "$from" --pdf-engine=xelatex \
+          --toc --toc-depth=2 --top-level-division=part --syntax-highlighting=tango \
+          -H scripts/manual-header.tex -V documentclass=report -V fontsize=10pt \
+          -V geometry:paperwidth=7.5in,paperheight=10in,margin=0.6in \
+          -V mainfont="${MANUAL_MAINFONT:-Helvetica Neue}" -V monofont="${MANUAL_MONOFONT:-Menlo}" \
+          -V colorlinks=true -V linkcolor=blue -V urlcolor=blue
+        echo "  ok  MANUAL.pdf"
+
   docs:pdf:
     desc: Build the release brochure and announcement PDFs from docs/*.md (needs pandoc and pdflatex)
     # The same toolchain and preamble as cheatsheet:pdf, and the same rule:

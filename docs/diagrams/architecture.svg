@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">CTI Agent Fleet: architecture</title>
+<desc id="d">One Fedora box runs the fleet. systemd timers start each lane's unit; lanes read external systems, write reports, tickets and the board, and send mail only through cti-mailer's allowlists. The check-in beat (the only model-driven supervisor) reads what the lanes did and escalates to the operator through cti-alert.</desc>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+  <style>
+    .box{fill:#fff;stroke:#334155;stroke-width:1.5}
+    .lane{fill:#eef6ff;stroke:#2563eb;stroke-width:1.5}
+    .ai{fill:#f5edff;stroke:#7c3aed;stroke-width:1.8}
+    .ext{fill:#f8fafc;stroke:#64748b;stroke-width:1.2;stroke-dasharray:5 3}
+    .gate{fill:#fff7ed;stroke:#ea580c;stroke-width:1.6}
+    .store{fill:#ecfdf5;stroke:#059669;stroke-width:1.4}
+    .h{font-size:15px;font-weight:700;fill:#0f172a}
+    .t{font-size:12px;fill:#1e293b}
+    .s{font-size:10.5px;fill:#475569}
+    .ln{stroke:#334155;stroke-width:1.3;fill:none;marker-end:url(#a)}
+    .dl{stroke:#7c3aed;stroke-width:1.3;fill:none;stroke-dasharray:4 3;marker-end:url(#a)}
+  </style>
+</defs>
+<rect width="1000" height="700" fill="#ffffff"/>
+<text x="20" y="32" class="h" font-size="20">CTI Agent Fleet - architecture</text>
+<text x="20" y="52" class="s">One box, one organization. Deterministic lanes do the work; one model-driven beat supervises.</text>
+
+<!-- the box -->
+<rect x="20" y="70" width="700" height="610" rx="10" fill="#fbfdff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="34" y="92" class="h">Fedora box (systemd)</text>
+
+<!-- timers -->
+<rect x="40" y="105" width="160" height="70" rx="6" class="box"/>
+<text x="52" y="127" class="h">systemd timers</text>
+<text x="52" y="146" class="t">one per lane unit</text>
+<text x="52" y="162" class="s">daily / weekly / 2-hourly</text>
+
+<!-- lanes -->
+<rect x="240" y="105" width="460" height="215" rx="8" fill="#f8fbff" stroke="#93c5fd"/>
+<text x="254" y="126" class="h">Lanes (Go and bash, no model in the loop)</text>
+<rect x="254" y="138" width="138" height="38" rx="5" class="lane"/><text x="262" y="161" class="t">digest / weekly</text>
+<rect x="400" y="138" width="138" height="38" rx="5" class="lane"/><text x="408" y="161" class="t">scout (feeds)</text>
+<rect x="546" y="138" width="140" height="38" rx="5" class="lane"/><text x="554" y="161" class="t">patchtuesday</text>
+<rect x="254" y="184" width="138" height="38" rx="5" class="lane"/><text x="262" y="207" class="t">appscan + appaudit</text>
+<rect x="400" y="184" width="138" height="38" rx="5" class="lane"/><text x="408" y="207" class="t">appowners</text>
+<rect x="546" y="184" width="140" height="38" rx="5" class="lane"/><text x="554" y="207" class="t">vmscan</text>
+<rect x="254" y="230" width="138" height="38" rx="5" class="lane"/><text x="262" y="253" class="t">domains</text>
+<rect x="400" y="230" width="138" height="38" rx="5" class="lane"/><text x="408" y="253" class="t">supplier (model:</text><text x="408" y="265" class="s">judges only, no tools)</text>
+<rect x="546" y="230" width="140" height="38" rx="5" class="lane"/><text x="554" y="253" class="t">mailbox cleanup</text>
+<text x="254" y="296" class="s">Each lane: one manifest (fleet-kit/lanes/*.toml) generates its unit; --dry-run / --for-real;</text>
+<text x="254" y="310" class="s">its own secrets only; writes a health report of what it did not cover.</text>
+<path d="M200 140 L240 140" class="ln"/>
+
+<!-- stores -->
+<rect x="40" y="345" width="200" height="150" rx="8" class="store"/>
+<text x="54" y="367" class="h">State (/var/lib)</text>
+<text x="54" y="388" class="t">memory.db (findings, sends)</text>
+<text x="54" y="406" class="t">board.md (lane -> beat notes)</text>
+<text x="54" y="424" class="t">reports/ + reports/health/</text>
+<text x="54" y="442" class="t">dated reports, ticket state</text>
+<text x="54" y="468" class="s">audit trail: /var/log/cti-agent</text>
+<text x="54" y="482" class="s">(RFC 5424; beat -> journal)</text>
+<path d="M330 320 L210 345" class="ln"/>
+
+<!-- gates -->
+<rect x="270" y="345" width="200" height="150" rx="8" class="gate"/>
+<text x="284" y="367" class="h">Gates</text>
+<text x="284" y="388" class="t">cti-mailer: the ONLY sender;</text>
+<text x="284" y="404" class="t">per-lane recipient allowlists</text>
+<text x="284" y="424" class="t">cti-jira: project allowlist,</text>
+<text x="284" y="440" class="t">create/close gates, previews</text>
+<text x="284" y="460" class="t">fleet-lock: one run per lane</text>
+<text x="284" y="480" class="s">a failure alerts the operator</text>
+<path d="M470 320 L400 345" class="ln"/>
+
+<!-- beat -->
+<rect x="500" y="345" width="200" height="190" rx="8" class="ai"/>
+<text x="514" y="367" class="h">Check-in beat</text>
+<text x="514" y="385" class="s">Claude Code, every 2 hours</text>
+<text x="514" y="406" class="t">reads: board, memory, journal,</text>
+<text x="514" y="422" class="t">timers, reports, LANE HEALTH</text>
+<text x="514" y="442" class="t">can: post, remember, escalate</text>
+<text x="514" y="458" class="t">cannot: run a lane, send mail</text>
+<text x="514" y="474" class="t">to anyone, edit files</text>
+<text x="514" y="496" class="s">ends with a cti-checkin/1 verdict,</text>
+<text x="514" y="510" class="s">checked against the guard's counts</text>
+<path d="M140 495 C 140 560, 470 560, 500 470" class="dl"/>
+
+<!-- alert -->
+<rect x="500" y="565" width="200" height="60" rx="6" class="gate"/>
+<text x="514" y="588" class="h">cti-alert</text>
+<text x="514" y="606" class="t">no --to: the operator only</text>
+<path d="M600 535 L600 565" class="ln"/>
+
+<!-- operator -->
+<rect x="760" y="560" width="220" height="70" rx="8" class="box"/>
+<text x="774" y="584" class="h">Operator</text>
+<text x="774" y="603" class="t">escalations, failure alerts,</text>
+<text x="774" y="619" class="t">replies on the board</text>
+<path d="M700 595 L760 595" class="ln"/>
+
+<!-- external -->
+<text x="760" y="92" class="h">External systems</text>
+<rect x="760" y="105" width="220" height="44" rx="6" class="ext"/><text x="772" y="124" class="t">Microsoft 365 (Graph)</text><text x="772" y="140" class="s">mailbox read, mail send</text>
+<rect x="760" y="157" width="220" height="44" rx="6" class="ext"/><text x="772" y="176" class="t">Qualys VM + WAS</text><text x="772" y="192" class="s">detections, scans, reports</text>
+<rect x="760" y="209" width="220" height="44" rx="6" class="ext"/><text x="772" y="228" class="t">Jira</text><text x="772" y="244" class="s">tickets (allowlisted project)</text>
+<rect x="760" y="261" width="220" height="44" rx="6" class="ext"/><text x="772" y="280" class="t">CrowdStrike, GoDaddy, PoD,</text><text x="772" y="296" class="s">NVD, CISA KEV, vendor feeds</text>
+<rect x="760" y="313" width="220" height="44" rx="6" class="ext"/><text x="772" y="332" class="t">Anthropic (Claude)</text><text x="772" y="348" class="s">the beat; triage and supplier calls</text>
+<path d="M700 200 L760 200" class="ln"/>
+<path d="M760 230 L700 230" class="ln"/>
+<rect x="760" y="380" width="220" height="150" rx="8" class="box"/>
+<text x="774" y="402" class="h">People who get output</text>
+<text x="774" y="422" class="t">security / IT: daily brief</text>
+<text x="774" y="440" class="t">app developers: AppSec weekly</text>
+<text x="774" y="458" class="t">app owners: their report</text>
+<text x="774" y="476" class="t">network team: VM coverage</text>
+<text x="774" y="494" class="t">IT: tickets in Jira</text>
+<text x="774" y="514" class="s">each through cti-mailer's allowlist</text>
+<path d="M370 495 L370 655 L735 655 L735 505 L760 505" class="ln"/>
+</svg>

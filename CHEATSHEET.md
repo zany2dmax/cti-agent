@@ -1,4 +1,4 @@
-# CTI Agent Fleet: Operator Cheat Sheet
+# Agent Fleet: Operator Cheat Sheet
 
 For anyone who needs to SSH to the fleet box and answer: is it up, is it working,
 when does it run next, and what would it send? Everything here is read-only or a

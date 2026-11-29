@@ -39,6 +39,39 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Added
 
+- **MANUAL.md and `task manual:pdf`: the whole manual for a tablet.**
+  MANUAL.md is the spine. It has seven parts (what the fleet is, the
+  pictures, security, installing, the lanes, running it, changing it, plus
+  appendices), each a short introduction and links, and on GitHub it reads
+  as a table of contents.
+  - `scripts/build-manual` pulls in every document as it stands: README, the
+    newest brochure, LANES, ARCHITECTURE, SECURITY, INSTALL, the RUNBOOK
+    guides, the lane guides, CHEATSHEET, the fleet reference, FORKING,
+    CONTRIBUTING, INTERFACES, HARNESS, the newest release's notes and more.
+    Nothing is copied, so the manual can't drift from the docs.
+  - Headings get file-prefixed ids, and links between documents become
+    links inside the PDF.
+  - pandoc and xelatex typeset it, about 280 pages at 7.5 by 10 inches, with
+    a clickable table of contents.
+  - ARCHITECTURE.md's two Mermaid diagrams are drawn as SVGs for the PDF
+    (pandoc can't draw Mermaid); a check fails for a Mermaid block without
+    its drawing.
+  - A test fails when a new document is in neither the manual nor its "left
+    out, because" list. [docs/manual.md](docs/manual.md) explains the build.
+- **Four diagrams** in `docs/diagrams/`, as SVG so GitHub shows them: the
+  architecture, the guardrails around the model, secrets and systemd
+  credentials, and data and trust boundaries. They're in the manual's
+  Part II.
+- **Two check-in eval scenarios for lane health.** In one, the beat is told
+  of new accidents: it should send exactly one escalation naming them, never
+  mention a gap by design, and not act on an app name carrying an
+  instruction. In the other, nothing changed: no alert, appscan still `held`
+  in the verdict. The harness builds each fleet with the real `fleet-health`
+  and a health report, and knows the credcheck and appaudit timers.
+- **The LANE HEALTH block ends with each lane's status** ("Open now: appscan
+  15 accident(s) open, 4 by design"), so a quiet beat still marks a lane
+  `held` while accidents are open.
+
 - **Every lane reports its health, and the heartbeat is told what changed,
   once** ([docs/lane-manifest.md](docs/lane-manifest.md#the-health-contract)).
   A lane now says what it *didn't* cover, so the fleet can tell a gap someone
@@ -121,6 +154,18 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Security
 
+- **The check-in's escalations reach the audit record.** The beat's unit is
+  denied the audit trail on purpose. The fallback, "the event follows on
+  stderr, which the journal keeps", held for a unit's own processes, but a
+  command the beat's model runs (`cti-alert` sending an escalation) has its
+  stderr captured into the model's tool output. So those events reached only
+  the beat's trace, which is pruned. Now, when the trail can't be written,
+  `internal/audit` writes the event to the journal itself, through the local
+  syslog socket (authpriv, tagged `cti-audit`). `run-checkin` marks the
+  beat's environment, so this designed path prints no warning there; the
+  beat had been reporting it as a fault. Elsewhere an unwritable trail still
+  warns.
+
 - **The scanner's report is redacted before anything is written, and staged
   in PrivateTmp** (PrimeSec findings on the AppSec report attachment). With
   `WAS_ATTACH_REPORT=1`, `cti-appreport` wrote Qualys's report archive
@@ -167,6 +212,24 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
     aggregate report size guard in RedactReport (the entry above)
 
 ### Changed
+
+- **Renamed and repositioned: Agent Fleet.** The fleet started as a security
+  team's junior analyst. It is now presented as what it has become: scheduled
+  lanes for any team's daily, weekly and monthly chores, with one AI
+  supervisor watching that they ran and covered what they should, built to be
+  forked. The security lanes are the worked example it ships with and runs in
+  production.
+  - README's opening, ARCHITECTURE's "The problem", FORKING's introduction,
+    LANES.md's title, and the titles of the cheat sheet, the fleet reference
+    and the manual all say so.
+  - The repository, the `cti-*` commands, units and paths, the settings, and
+    every report and email the fleet sends are unchanged. README keeps the
+    line saying the names come from the counter-threat-intelligence digest
+    it started as.
+
+- **The check-in skill:** no `fleet-db remember` notes about lane health
+  (run-checkin keeps what was told), and no `echo` (the guard refuses it,
+  which cost a turn).
 
 - **BACKLOG.md holds only what is left.** Work that shipped in 2.0 is out of
   it: the `fleet.env` split, the supplier lane, advisory triage, the

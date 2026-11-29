@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">CTI Agent Fleet: data and trust boundaries</title>
+<desc id="d">Untrusted inputs (mail, feeds, scanner and vendor responses) cross into the fleet through parsers that verify senders and links, redact credentials and sanitize text. Lanes decide in code. Output leaves only through gated channels to allowlisted audiences, and every security-relevant action is written to the audit trail.</desc>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+  <style>
+    .h{font-size:15px;font-weight:700;fill:#0f172a}
+    .t{font-size:12px;fill:#1e293b}
+    .s{font-size:10.5px;fill:#475569}
+    .ln{stroke:#334155;stroke-width:1.4;fill:none;marker-end:url(#a)}
+  </style>
+</defs>
+<rect width="1000" height="600" fill="#fff"/>
+<text x="20" y="32" class="h" font-size="20">Data and trust boundaries</text>
+<text x="20" y="52" class="s">Left: untrusted. Middle: checked, redacted, decided in code. Right: only gated, allowlisted output.</text>
+
+<rect x="20" y="70" width="250" height="500" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-dasharray="6 3" stroke-width="1.5"/>
+<text x="34" y="94" class="h" fill="#991b1b">Untrusted inputs</text>
+<text x="34" y="122" class="t">Mail in the shared mailbox</text>
+<text x="44" y="138" class="s">advisories, forwards, scan notices,</text>
+<text x="44" y="152" class="s">supplier requests (anyone can send)</text>
+<text x="34" y="180" class="t">Vendor and government feeds</text>
+<text x="44" y="196" class="s">RSS/JSON, CISA KEV, NVD</text>
+<text x="34" y="224" class="t">Scanner and vendor API responses</text>
+<text x="44" y="240" class="s">Qualys findings (they hold the scan</text>
+<text x="44" y="254" class="s">account's session), app names, titles</text>
+<text x="34" y="282" class="t">Web pages and DNS (domains lane)</text>
+<text x="34" y="310" class="t">Model output</text>
+<text x="44" y="326" class="s">triage reader/judge, supplier judge,</text>
+<text x="44" y="340" class="s">the beat's verdict</text>
+<text x="34" y="368" class="t">Lane health reports</text>
+<text x="44" y="384" class="s">written as the service account</text>
+
+<rect x="310" y="70" width="380" height="500" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+<text x="324" y="94" class="h" fill="#166534">Checked and decided in code</text>
+<text x="324" y="122" class="t">Sender checks: DMARC/self-signed header for</text>
+<text x="324" y="138" class="t">fleet mail; recognisers per provider</text>
+<text x="324" y="162" class="t">Links: only to known portal hosts (Qualys pod</text>
+<text x="324" y="178" class="t">from config); never clickable in reports</text>
+<text x="324" y="202" class="t">Redaction: Cookie, Set-Cookie, Authorization,</text>
+<text x="324" y="218" class="t">tokens in JSON and URLs, before anything is</text>
+<text x="324" y="234" class="t">written; the raw scanner archive never on disk</text>
+<text x="324" y="258" class="t">Sanitize: control and invisible characters out,</text>
+<text x="324" y="274" class="t">length caps, one line per field</text>
+<text x="324" y="298" class="t">Model output checked by code: verdicts must</text>
+<text x="324" y="314" class="t">quote the evidence; code only moves an answer</text>
+<text x="324" y="330" class="t">toward "unsure"; the beat's verdict vs counts</text>
+<text x="324" y="354" class="t">Health reports re-cleaned on read; gaps by</text>
+<text x="324" y="370" class="t">design only from the root-owned org pack</text>
+<text x="324" y="394" class="t">Never opened: W-9 and bank attachments; links</text>
+<text x="324" y="410" class="t">in supplier forms; the quarantine's Release</text>
+<text x="324" y="440" class="h" fill="#166534">Decisions</text>
+<text x="324" y="462" class="t">severity, exposure, tickets, who is told:</text>
+<text x="324" y="478" class="t">deterministic Go, tested with invented data</text>
+<text x="324" y="510" class="s">The model supervises and summarizes; it does</text>
+<text x="324" y="524" class="s">not decide who gets mail or what is filed.</text>
+<path d="M270 320 L310 320" class="ln"/>
+
+<rect x="730" y="70" width="250" height="330" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="744" y="94" class="h" fill="#9a3412">Gated output</text>
+<text x="744" y="122" class="t">Mail: cti-mailer only,</text>
+<text x="744" y="138" class="t">per-lane recipient allowlists</text>
+<text x="744" y="154" class="s">(an unset list sends nothing)</text>
+<text x="744" y="180" class="t">Owner reports: allowed domains</text>
+<text x="744" y="196" class="t">only; held when unsure</text>
+<text x="744" y="222" class="t">Jira: allowlisted project, create</text>
+<text x="744" y="238" class="t">and close gates, a labelled test</text>
+<text x="744" y="254" class="t">ticket before a real one</text>
+<text x="744" y="280" class="t">Operator: cti-alert, fixed recipient</text>
+<text x="744" y="306" class="t">Reports: 0600; host names can be</text>
+<text x="744" y="322" class="t">pseudonymized (REPORT_REDACTION)</text>
+<text x="744" y="348" class="t">Dry runs and --to-dev: the same</text>
+<text x="744" y="364" class="t">output, to the developer only</text>
+<path d="M690 235 L730 235" class="ln"/>
+
+<rect x="730" y="420" width="250" height="150" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="744" y="444" class="h" fill="#1e40af">Audit trail</text>
+<text x="744" y="466" class="t">every mail sent or moved, Jira</text>
+<text x="744" y="482" class="t">write, owners change: one RFC 5424</text>
+<text x="744" y="498" class="t">line in /var/log/cti-agent</text>
+<text x="744" y="520" class="t">the beat's events go to the journal</text>
+<text x="744" y="536" class="s">(it cannot alter the trail it answers to)</text>
+<text x="744" y="552" class="s">optional forward to a SIEM</text>
+<path d="M855 400 L855 420" class="ln"/>
+</svg>

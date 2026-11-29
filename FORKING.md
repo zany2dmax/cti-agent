@@ -1,7 +1,9 @@
 # Forking the fleet
 
 How to make the fleet your organization's without editing the core, so every
-upstream release merges cleanly. Install the box with [INSTALL.md](INSTALL.md);
+upstream release merges cleanly. A fork can keep the security lanes it ships
+with, drop them, or add lanes for its own team's recurring chores: anything
+with a daily, weekly or monthly rhythm that ends in a report or a ticket. Install the box with [INSTALL.md](INSTALL.md);
 this guide is about the fork you install it from.
 
 - [The trust boundary](#the-trust-boundary)

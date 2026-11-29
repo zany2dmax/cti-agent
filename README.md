@@ -1,14 +1,27 @@
-# CTI Agent Fleet
+# Agent Fleet
 
-**An always-on junior analyst for a security team.** Every morning it reads the
-advisories, asks your scanner which of those CVEs are *actually on your
-machines*, and chases the open tickets. Every week it checks your web
-applications and your domains, and confirms the vulnerability scans ran and
-reach every network on the network team's spreadsheet. Every month it measures Patch Tuesday against
-your estate. It has no sick days, no vacation and no Friday afternoon, and it
-never says "all clear" about something it did not check.
+**Scheduled lanes for a team's recurring chores, with one AI analyst watching
+them.** Any group has work with a fixed rhythm that nobody has time for:
+checks to run every morning, reports to send every week, something to
+reconcile every month. Each of those chores becomes a *lane*: a small program
+on a timer that gathers the facts from the systems that own them, decides
+what matters in plain code, and sends each audience only what it needs to act
+on. One model-driven supervisor, the check-in, watches every lane, notices
+what didn't happen or didn't get covered, and tells a person. It has no sick
+days, no vacation and no Friday afternoon, and it never says "all clear" about
+something it didn't check.
 
-**What lands in your inbox**
+It runs on one Linux box, uses the standard library only, and is built to be
+forked: an organization adds its own lanes, vendors and notes without editing
+the core, so every upstream release still merges cleanly.
+
+**The lanes it ships with are a security team's.** They are the worked
+example, running in production, of what a fleet does. Every morning they read
+the threat-intel advisories, ask the scanner which of those CVEs are
+*actually on your machines*, and chase the open tickets. Every week they
+check the web applications and the domains, and confirm the vulnerability
+scans ran and reach every network. Every month they measure Patch Tuesday
+against the estate. What lands in the inbox:
 
 - A ranked daily digest of what is really exposed, with CISA KEV deadlines.
 - A daily report to each web application's owner: the scanner's own report of
@@ -21,27 +34,30 @@ never says "all clear" about something it did not check.
 - The exact DNS changes IT needs to make, filed as a single ticket.
 - A monthly Patch Tuesday synopsis, built from Microsoft's own data.
 
-**Why you can trust it.** Every claim comes from the system that owns it:
-presence only from the scanner, registration only from the registrar, a
-release's contents only from Microsoft. The report says plainly what it could
-not check, because a report that cannot tell "we looked and found nothing" from
-"we never looked" will publish the reassuring one. The reports are written by
-plain, deterministic code. AI only supervises: the orchestrator that watches
-the lanes can read and escalate, and is not given the runners or the mailer.
-Email goes only to allowlisted audiences, tickets only to an allowlisted
-project, and anything else waits for a person's approval. It does the legwork;
-people make the calls.
+The same shape fits any team's chores: an IT team's certificate and backup
+checks, a finance team's month-end reconciliations, a compliance team's
+evidence collection, a web team's site and link checks.
 
-**Built to be reused.** Each chore is a *lane*: a small program on a systemd
-timer that gathers facts, decides what matters and writes it up for the right
-people. Today's lanes are threat intel, Jira follow-through, Patch Tuesday,
-application security, vulnerability-scan coverage, domains, and housekeeping. Adding a lane for the next
-tedious thing is the point: [AGENT-FLEET-PATTERN.md](AGENT-FLEET-PATTERN.md) is
-the recipe. It works with Qualys, Jira, Microsoft 365 and GoDaddy today, and
-the scanner, registrar and ticketing tool sit behind swappable Go interfaces:
-[INTERFACES.md](INTERFACES.md) shows where to plug yours in. Standard library
-only, no dependencies, one box. It started as a counter-threat-intelligence
-digest, which is where the name comes from.
+**Why you can trust it.** Every claim comes from the system that owns it: in
+the security lanes, presence only from the scanner, registration only from
+the registrar, a release's contents only from Microsoft. Every lane says
+plainly what it couldn't cover, because a report that can't tell "we looked
+and found nothing" from "we never looked" will publish the reassuring one, and
+the check-in escalates any gap nobody declared on purpose. The reports are
+written by plain, deterministic code. AI only supervises: the check-in can
+read and escalate, and is not given the runners or the mailer. Email goes only
+to allowlisted audiences, tickets only to an allowlisted project, and anything
+else waits for a person's approval. It does the legwork; people make the
+calls.
+
+**Built to be reused.** Adding a lane for the next tedious thing is the
+point: [AGENT-FLEET-PATTERN.md](AGENT-FLEET-PATTERN.md) is the recipe, and a
+lane is one manifest file plus its program. The security lanes work with
+Qualys, Jira, Microsoft 365 and GoDaddy, and those vendors sit behind
+swappable Go interfaces: [INTERFACES.md](INTERFACES.md) shows where to plug
+yours in. It started as a counter-threat-intelligence (CTI) digest for one
+security team, which is where the name of the repository and the `cti-*`
+names of its commands come from.
 
 A fork makes it its own without editing core files. Each lane is one manifest
 (`fleet-kit/lanes/<lane>.toml`) that generates its systemd unit. A box runs
@@ -64,6 +80,7 @@ reports, so several organizations sharing a box is not supported
 
 | If you want to… | Read |
 |---|---|
+| **read everything in one place**, on a tablet: every doc below plus the architecture, guardrail, secrets and trust diagrams, as one PDF | **[MANUAL.md](MANUAL.md)**; `task manual:pdf` builds `MANUAL.pdf` |
 | **explain it to someone in one page** — each lane, when it runs, whether it uses AI | **[LANES.md](LANES.md)** |
 | **understand what this is and why, in two pages, with diagrams** — start here | **[ARCHITECTURE.md](ARCHITECTURE.md)** |
 | **install it on a new box**, from an empty box to a passing `cti-agent-doctor` | **[INSTALL.md](INSTALL.md)** |

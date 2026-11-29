@@ -1,0 +1,24 @@
+% LaTeX preamble for `task manual:pdf` (pandoc -H, xelatex). The cheat
+% sheet's code-block rules, plus what a long, tablet-sized manual needs.
+\usepackage{fvextra}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\}}
+\fvset{fontsize=\footnotesize}
+\usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\footnotesize}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+% Long paths and URLs break rather than run off the page (url's own option:
+% no extra package to install).
+\PassOptionsToPackage{hyphens}{url}
+\def\UrlBreaks{\do\/\do-\do.\do_\do=\do\&}
+% Inline code wraps too (pandoc's \texttt from `code`).
+\sloppy
+\setlength{\emergencystretch}{3em}
+% A part's page carries its title and its short introduction together: the
+% report class would put the title alone on a page and the introduction on
+% the next. The title sits a quarter of the way down; the next chapter
+% starts its own page as usual.
+\makeatletter
+\patchcmd{\part}{\null\vfil}{\null\vspace*{0.22\textheight}}{}{}
+\def\@endpart{\par\vspace{2.5em}}
+\makeatother

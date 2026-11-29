@@ -10,19 +10,24 @@ surprise you, the twenty-seven binaries, and the project layout.
 
 ## The problem
 
-A security team has chores that have to happen every day, every week or every
-month. Fifty vendor advisories arrive overnight and four of them concern
-software you actually run. The tickets for last month's exposures need checking
+Every team has chores that have to happen every day, every week or every
+month, and nobody has time for all of them. So in practice the chores slip,
+and what mattered is found later, by somebody else, under worse
+circumstances.
+
+The fleet was built for a security team, whose chores show the shape well.
+Fifty vendor advisories arrive overnight, and four of them concern software
+you actually run. The tickets for last month's exposures need checking
 against the scanner. Patch Tuesday needs writing up. Somebody should notice a
-domain's transfer lock came off. Nobody has time for all of it, so in practice
-the chores slip — and what mattered is found later, by somebody else, under
-worse circumstances.
+domain's transfer lock came off.
 
 None of this is hard. It is *tedious* work with a fixed rhythm, and it is
-exactly the kind of work that gets dropped first when a two-person security
-team has a bad week. The fleet is an always-on junior analyst for it: each
-chore is a **lane** on a timer, and every lane ends in a report a person can
-act on.
+exactly the kind of work that gets dropped first when a small team has a bad
+week. The fleet does it: each chore is a **lane** on a timer, every lane ends
+in a report a person can act on, and one supervisor watches that the lanes
+ran and covered what they should. The security lanes are the worked example
+this document describes. A fork adds lanes for its own team's chores the same
+way.
 
 ## What it does
 
@@ -50,6 +55,7 @@ opposite, deliberately. The diagram follows the threat-intel lane; every other
 lane has the same shape — a timer, a deterministic program, an allowlisted
 email — and none of them involves the model:
 
+<!-- manual-image: docs/diagrams/delivery-and-judgment.svg | The delivery path and the judgment path -->
 ```mermaid
 flowchart TB
     subgraph G["DELIVERY PATH &mdash; guaranteed, no model involved"]
@@ -126,6 +132,7 @@ structurally unable to drop an item.
 Five boring parts. That is the point — each can be understood, tested and
 repaired by someone who has never read the others.
 
+<!-- manual-image: docs/diagrams/how-it-is-built.svg | How it is built: sources, lanes, shared packages, outputs -->
 ```mermaid
 flowchart TB
     subgraph SRC["Sources"]

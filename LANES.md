@@ -1,4 +1,8 @@
-# What the fleet does
+# What the security lanes do
+
+The lanes this fleet ships with, and runs in production, are a security
+team's. A fork can keep them, drop them, or add lanes for its own team's
+chores ([FORKING.md](FORKING.md)).
 
 A set of scheduled jobs — lanes — that do the security team's recurring chores:
 read the threat-intelligence mail, chase the tickets, write up Patch Tuesday,

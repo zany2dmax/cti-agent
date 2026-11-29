@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""build-manual - assemble MANUAL.md and the documents it names into one
+Markdown file for pandoc (task manual:pdf).
+
+    scripts/build-manual OUT_DIR       write OUT_DIR/manual.md and OUT_DIR/img/
+    scripts/build-manual --check       exit 1 if MANUAL.md names a file that
+                                       does not exist, or a doc is in neither
+                                       MANUAL.md nor NOT_IN_THE_MANUAL
+
+MANUAL.md is the spine: its parts, short introductions, the diagrams, and an
+<!-- include: PATH --> line for each document. Each document is pulled in as
+it stands, so the manual never drifts from the docs it holds. Two names are
+special: "brochure" is the newest docs/fleet-brochure-*.md, and
+"release-notes" is the newest release's section of CHANGELOG.md.
+
+What changes on the way in:
+  - headings move down one level, so a document's title is a chapter under
+    its part, and MANUAL.md's own "## Part" headings become the parts
+  - every heading gets an id prefixed by its file ("## The steps" is in more
+    than one document), and a link between two included documents becomes a
+    link inside the PDF; a link to anything else (code, a folder, a document
+    left out) keeps its text and loses its target
+  - an SVG image is converted to PDF with rsvg-convert, for xelatex
+  - a table with a cell too long for one page (LANES.md's) becomes a list:
+    LaTeX cannot break one table row across pages
+
+Standard library only, like every script here.
+"""
+import os
+import re
+import shutil
+import subprocess  # nosec B404 - rsvg-convert and scripts/release-notes.sh, fixed arguments
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MANUAL = ROOT / "MANUAL.md"
+INCLUDE = re.compile(r"^<!-- include: (\S+) -->\s*$")
+FENCE = re.compile(r"^\s*(```|~~~)")
+HEAD = re.compile(r"^(#{1,6}) (.*?)\s*$")
+LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)\)")
+
+# Documents deliberately not in the manual, and why. A new top-level or docs/
+# document must be added to MANUAL.md or here, or --check fails.
+NOT_IN_THE_MANUAL = {
+    "MANUAL.md": "the spine itself",
+    "CHANGELOG.md": "every release's notes; the manual takes the newest (release-notes)",
+    "CLAUDE.md": "instructions for Claude Code working in the repository",
+    "LICENSE.md": "the licence",
+    "docs/manual.md": "how this manual is built",
+}
+
+
+def newest_brochure():
+    def key(p):
+        v = p.stem[len("fleet-brochure-"):]
+        nums = [int(x) for x in re.findall(r"\d+", v)]
+        final = 0 if "rc" in v else 1
+        return (nums[:2], final, nums[2:])
+    found = sorted(ROOT.glob("docs/fleet-brochure-*.md"), key=key)
+    return found[-1] if found else None
+
+
+def newest_release():
+    for line in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^## (\d[\w.\-]*) — ", line)
+        if m:
+            return m.group(1)
+    return None
+
+
+def resolve(name):
+    if name == "brochure":
+        return newest_brochure()
+    if name == "release-notes":
+        return ROOT / "CHANGELOG.md"
+    return ROOT / name
+
+
+def slug(text):
+    t = text.strip().lower()
+    t = re.sub(r"[^\w\- ]", "", t)
+    return t.replace(" ", "-")
+
+
+def prefix_of(rel):
+    return re.sub(r"[^a-z0-9]+", "-", rel.lower().rsplit(".", 1)[0]).strip("-")
+
+
+def headings(text):
+    """[(line index, level, text)] outside code fences."""
+    out, fence = [], False
+    for i, line in enumerate(text.split("\n")):
+        if FENCE.match(line):
+            fence = not fence
+            continue
+        m = HEAD.match(line)
+        if m and not fence:
+            out.append((i, len(m.group(1)), m.group(2)))
+    return out
+
+
+def ids_for(rel, text):
+    """{github anchor: pandoc id} and the first heading's id, for one file."""
+    p, seen, ids, first = prefix_of(rel), {}, {}, None
+    for _, _, t in headings(text):
+        s = slug(t)
+        n = seen.get(s, 0)
+        seen[s] = n + 1
+        anchor = s if n == 0 else f"{s}-{n}"
+        ids[anchor] = f"{p}--{anchor}"
+        first = first or ids[anchor]
+    return ids, first
+
+
+class Builder:
+    def __init__(self, out):
+        self.out = out
+        self.img = out / "img"
+        self.anchors = {}  # rel path -> ({anchor: id}, first id)
+
+    def svg(self, src):
+        """The SVG as a PDF xelatex can place: rsvg-convert (brew install
+        librsvg), else headless Chrome printing a page the drawing's size."""
+        dest = self.img / (prefix_of(str(src.relative_to(ROOT))) + ".pdf")
+        if dest.exists():
+            return dest
+        self.img.mkdir(parents=True, exist_ok=True)
+        if shutil.which("rsvg-convert"):
+            subprocess.run(["rsvg-convert", "-f", "pdf", "-o", str(dest), str(src)], check=True)  # nosec B603 B607
+            return dest
+        chrome = os.environ.get("CHROME") or next(
+            (c for c in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                         shutil.which("google-chrome") or "", shutil.which("chromium") or "") if c and os.path.exists(c)), "")
+        if not chrome:
+            sys.exit("build-manual: converting the diagrams needs rsvg-convert (brew install librsvg) or Chrome")
+        svg = src.read_text(encoding="utf-8")
+        w = re.search(r'<svg[^>]*\swidth="(\d+)"', svg)
+        h = re.search(r'<svg[^>]*\sheight="(\d+)"', svg)
+        w, h = (int(w.group(1)), int(h.group(1))) if w and h else (1000, 700)
+        page = self.img / (dest.stem + ".html")
+        page.write_text(f'<!doctype html><style>@page{{size:{w}px {h}px;margin:0}}html,body{{margin:0}}'
+                        f'img{{display:block;width:{w}px;height:{h}px}}</style><img src="{src.as_uri()}">',
+                        encoding="utf-8")
+        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",  # nosec B603
+                        f"--print-to-pdf={dest}", page.as_uri()], check=True, capture_output=True)
+        return dest
+
+    def link(self, m, src_rel):
+        bang, text, target = m.group(1), m.group(2), m.group(3)
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target):
+            return m.group(0)
+        path, _, frag = target.partition("#")
+        rel = os.path.normpath(os.path.join(os.path.dirname(src_rel), path)) if path else src_rel
+        if bang:
+            p = ROOT / rel
+            if p.suffix == ".svg" and p.exists():
+                p = self.svg(p)
+            return f"![{text}]({p}){{width=100%}}"
+        if rel in self.anchors:
+            ids, first = self.anchors[rel]
+            dest = ids.get(frag) if frag else first
+            if dest:
+                return f"[{text}](#{dest})"
+        return text
+
+    def rewrite(self, text, src_rel, shift):
+        ids, _ = self.anchors[src_rel]
+        text = join_wrapped_links(text)
+        seen = {}
+        out, fence = [], False
+        for line in text.split("\n"):
+            if FENCE.match(line):
+                fence = not fence
+                out.append(line)
+                continue
+            if fence:
+                out.append(line)
+                continue
+            m = HEAD.match(line)
+            if m:
+                level = max(1, min(6, len(m.group(1)) + shift))
+                s = slug(m.group(2))
+                n = seen.get(s, 0)
+                seen[s] = n + 1
+                anchor = s if n == 0 else f"{s}-{n}"
+                out.append(f"{'#' * level} {m.group(2)} {{#{ids[anchor]}}}")
+                continue
+            # Inline code is set aside first, so a link whose text is code
+            # ([`appscan`](#appscan)) is still a link, and nothing inside
+            # code is touched.
+            spans = []
+
+            def keep(mm):
+                spans.append(mm.group(0))
+                return f"\x00{len(spans) - 1}\x00"
+            line = re.sub(r"`[^`]*`", keep, line)
+            line = LINK.sub(lambda mm: self.link(mm, src_rel), line)
+            # Arrows Helvetica Neue lacks, as LaTeX math in running text.
+            line = line.replace("→", "$\\rightarrow$").replace("↓", "$\\downarrow$")
+            line = re.sub("\x00(\\d+)\x00", lambda mm: spans[int(mm.group(1))], line)
+            out.append(line)
+        return "\n".join(out)
+
+
+LONG_CELL = 400  # characters; a cell this long makes a row taller than a page
+
+
+def cells(line):
+    t = line.strip()
+    if t.startswith("|"):
+        t = t[1:]
+    if t.endswith("|"):
+        t = t[:-1]
+    return [c.strip() for c in t.split("|")]
+
+
+def tables_to_lists(text):
+    """Each pipe table with a cell over LONG_CELL characters, as a list: the
+    first column bold, then every other column as a labelled line."""
+    lines = text.split("\n")
+    out, i, fence = [], 0, False
+    while i < len(lines):
+        line = lines[i]
+        if FENCE.match(line):
+            fence = not fence
+        if (not fence and line.lstrip().startswith("|") and i + 1 < len(lines)
+                and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1])):
+            j = i + 2
+            while j < len(lines) and lines[j].lstrip().startswith("|"):
+                j += 1
+            head, rows = cells(line), [cells(r) for r in lines[i + 2:j]]
+            if any(len(c) > LONG_CELL for r in rows for c in r):
+                for r in rows:
+                    out += ["", f"**{r[0]}**", ""]
+                    out += [f"- *{h}:* {c}" for h, c in zip(head[1:], r[1:]) if c]
+                out.append("")
+                i = j
+                continue
+        out.append(line)
+        i += 1
+    return "\n".join(out)
+
+
+def join_wrapped_links(text):
+    """Link text that wraps onto the next line ([section\n12](#x)), joined, so
+    the line-by-line rewrite sees the whole link. Not inside code fences."""
+    out, fence, block = [], False, []
+    for line in text.split("\n"):
+        if FENCE.match(line):
+            if not fence and block:
+                out.append(re.sub(r"\[([^\]\n]*)\n([^\]\n]*)\]\(", r"[\1 \2](", "\n".join(block)))
+                block = []
+            fence = not fence
+            out.append(line)
+            continue
+        (out if fence else block).append(line)
+    if block:
+        out.append(re.sub(r"\[([^\]\n]*)\n([^\]\n]*)\]\(", r"[\1 \2](", "\n".join(block)))
+    return "\n".join(out)
+
+
+SPINE_LINK = re.compile(r"^- \[[^\]]+\]\([^)\s]+\)")
+MARKER = re.compile(r"^<!-- manual-image: (\S+) \| (.+?) -->\s*$")
+
+
+def mermaid_to_images(text):
+    """Pandoc can't draw Mermaid. A Mermaid block with a marker line above
+    it (<!-- manual-image: PATH | caption -->) becomes that drawing in the
+    manual; GitHub still draws the Mermaid. --check fails for a block
+    without one."""
+    out, lines, i = [], text.split("\n"), 0
+    while i < len(lines):
+        m = MARKER.match(lines[i])
+        j = i + 1
+        while m and j < len(lines) and not lines[j].strip():
+            j += 1
+        if m and j < len(lines) and lines[j].strip() == "```mermaid":
+            k = j + 1
+            while k < len(lines) and not FENCE.match(lines[k]):
+                k += 1
+            out.append(f"![{m.group(2)}]({m.group(1)})")
+            i = k + 1
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out)
+
+
+def unmarked_mermaid(text):
+    """Line numbers of the Mermaid blocks with no manual-image marker."""
+    lines, bad = text.split("\n"), []
+    for n, line in enumerate(lines):
+        if line.strip() == "```mermaid":
+            prev = next((lines[k] for k in range(n - 1, -1, -1) if lines[k].strip()), "")
+            if not MARKER.match(prev):
+                bad.append(n + 1)
+    return bad
+
+
+def latex_escape(text):
+    return re.sub(r"([&%$#_{}])", r"\\\1", text).replace("~", r"\textasciitilde{}").replace("^", r"\textasciicircum{}")
+
+
+def centre_part_intros(lines):
+    """A part's short introduction, centred under its title on the part's
+    page (raw LaTeX, so the PDF only; it is plain prose)."""
+    out, i = [], 0
+    while i < len(lines):
+        out.append(lines[i])
+        if lines[i].startswith("## "):
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                out.append(lines[j])
+                j += 1
+            para = []
+            while j < len(lines) and lines[j].strip() and not re.match(r"(#|<!--|!\[|- )", lines[j]):
+                para.append(lines[j].strip())
+                j += 1
+            if para:
+                out += ["```{=latex}", "\\begin{center}\\begin{minipage}{0.72\\linewidth}\\centering\\large\\itshape",
+                        latex_escape(" ".join(para)), "\\end{minipage}\\end{center}", "```"]
+            i = j
+            continue
+        i += 1
+    return out
+
+
+def strip_front_matter(text):
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end > 0:
+            return text[: end + 5], text[end + 5:]
+    return "", text
+
+
+def spine():
+    """(front matter, MANUAL.md body lines, [included names])."""
+    fm, body = strip_front_matter(MANUAL.read_text(encoding="utf-8"))
+    lines = body.split("\n")
+    names = [m.group(1) for line in lines for m in [INCLUDE.match(line)] if m]
+    return fm, lines, names
+
+
+def release_section():
+    ver = newest_release()
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    start = text.find(f"\n## {ver} — ")
+    nxt = text.find("\n## ", start + 4)
+    sec = text[start + 1: nxt if nxt > 0 else len(text)]
+    return sec.replace(f"## {ver} — ", f"# What is new in {ver} — ", 1)
+
+
+def build(out):
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    fm, lines, names = spine()
+    # The spine's H1 is the introduction in the PDF (the title page has the
+    # title), renamed before its ids are worked out.
+    lines = ["# About this manual" if ln.startswith("# ") else ln for ln in lines]
+    lines = centre_part_intros(lines)
+    b = Builder(out)
+    texts = {}
+    for name in names:
+        p = resolve(name)
+        rel = str(p.relative_to(ROOT))
+        texts[name] = mermaid_to_images(tables_to_lists(
+            release_section() if name == "release-notes" else p.read_text(encoding="utf-8")))
+        key = "release-notes" if name == "release-notes" else rel
+        b.anchors[key] = ids_for(key, texts[name])
+        if name == "release-notes":
+            b.anchors["CHANGELOG.md"] = b.anchors[key]
+    b.anchors["MANUAL.md"] = ids_for("MANUAL.md", "\n".join(lines))
+
+    doc = [fm.rstrip("\n"), ""]
+    # The spine's own text: its H1 becomes the introduction, "## Part" the
+    # parts, "### " the diagram chapters.
+    spine_text = []
+    for line in lines:
+        m = INCLUDE.match(line)
+        if m:
+            if spine_text:
+                doc.append(b.rewrite("\n".join(spine_text), "MANUAL.md", -1))
+                spine_text = []
+            name = m.group(1)
+            key = "release-notes" if name == "release-notes" else str(resolve(name).relative_to(ROOT))
+            doc += ["", b.rewrite(texts[name], key, +1), ""]
+            continue
+        # The spine's link lists are its table of contents on GitHub; the
+        # PDF has its own, so they are left out.
+        if SPINE_LINK.match(line):
+            continue
+        spine_text.append(line)
+    if spine_text:
+        doc.append(b.rewrite("\n".join(spine_text), "MANUAL.md", -1))
+    (out / "manual.md").write_text("\n".join(doc), encoding="utf-8")
+    return out / "manual.md"
+
+
+def check():
+    problems = []
+    _, _, names = spine()
+    for name in names:
+        p = resolve(name)
+        if p is None or not p.exists():
+            problems.append(f"MANUAL.md includes {name}, which does not exist")
+    included = {str(resolve(n).relative_to(ROOT)) for n in names if resolve(n)}
+    for rel in sorted(included):
+        for n in unmarked_mermaid((ROOT / rel).read_text(encoding="utf-8")):
+            problems.append(f"{rel}:{n} has a Mermaid block with no <!-- manual-image: PATH | caption --> line above it")
+    for rel in sorted(included):
+        for line in (ROOT / rel).read_text(encoding="utf-8").split("\n"):
+            m = MARKER.match(line)
+            if m and not (ROOT / os.path.dirname(rel) / m.group(1)).exists():
+                problems.append(f"{rel} names {m.group(1)} for the manual, which does not exist")
+    docs = sorted(str(p.relative_to(ROOT)) for p in list(ROOT.glob("*.md")) + list(ROOT.glob("docs/**/*.md")))
+    brochures = {str(p.relative_to(ROOT)) for p in ROOT.glob("docs/fleet-brochure-*.md")}
+    announcements = {str(p.relative_to(ROOT)) for p in ROOT.glob("docs/release-*-announcement.md")}
+    for d in docs:
+        if d in included or d in NOT_IN_THE_MANUAL or d in brochures or d in announcements:
+            continue
+        problems.append(f"{d} is in neither MANUAL.md nor build-manual's NOT_IN_THE_MANUAL")
+    for p in problems:
+        print(f"build-manual: {p}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def main(argv):
+    if argv == ["--check"]:
+        return check()
+    if len(argv) != 1:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    print(build(Path(argv[0])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

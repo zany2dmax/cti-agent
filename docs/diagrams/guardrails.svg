@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="720" viewBox="0 0 1000 720" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">CTI Agent Fleet: guardrails around the model</title>
+<desc id="d">The check-in beat sits inside layers it cannot change: read-only root-owned code and instructions, a fixed tool grant, the bash guard with per-beat call limits, the budget gate, the verdict check after the beat, and an escalation path fixed to the operator. Inputs are fenced as data.</desc>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+  <style>
+    .h{font-size:15px;font-weight:700;fill:#0f172a}
+    .t{font-size:12px;fill:#1e293b}
+    .s{font-size:10.5px;fill:#475569}
+    .ln{stroke:#334155;stroke-width:1.3;fill:none;marker-end:url(#a)}
+  </style>
+</defs>
+<rect width="1000" height="720" fill="#fff"/>
+<text x="20" y="32" class="h" font-size="20">Guardrails around the model</text>
+<text x="20" y="52" class="s">Each ring is enforced by code the model cannot change. Before the beat, during it, and after it.</text>
+
+<!-- rings -->
+<rect x="20" y="70" width="640" height="630" rx="18" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6"/>
+<text x="36" y="94" class="h" fill="#991b1b">1. The unit and the code (systemd, run-checkin)</text>
+<text x="36" y="112" class="s">ProtectSystem=strict, NoNewPrivileges, its own user; code and instructions root-owned and read-only,</text>
+<text x="36" y="125" class="s">audited before every beat (run-checkin refuses to start if any is writable); no lane secrets in the unit.</text>
+
+<rect x="50" y="140" width="580" height="540" rx="16" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6"/>
+<text x="66" y="164" class="h" fill="#9a3412">2. Budget and lock (cti-budget, run-checkin)</text>
+<text x="66" y="182" class="s">daily and windowed beat ceilings with back-off; one beat at a time; a stuck beat cannot drain the quota.</text>
+
+<rect x="80" y="198" width="520" height="462" rx="14" fill="#fefce8" stroke="#ca8a04" stroke-width="1.6"/>
+<text x="96" y="222" class="h" fill="#854d0e">3. The tool grant (claude --allowedTools)</text>
+<text x="96" y="240" class="s">board, memory, journal, timers, KEV, cti-alert, and Read on reports/ logs/ archive/ only.</text>
+<text x="96" y="253" class="s">No Edit, Write or Notebook; no lane runner; no mailer; no network tool.</text>
+
+<rect x="110" y="268" width="460" height="372" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6"/>
+<text x="126" y="292" class="h" fill="#166534">4. The bash guard (checkin-bash-guard)</text>
+<text x="126" y="310" class="s">every Bash call checked against an argument policy per command;</text>
+<text x="126" y="323" class="s">no $, pipes or redirection; per-beat counts (alerts, board, memory writes).</text>
+
+<rect x="140" y="338" width="400" height="230" rx="12" fill="#f5edff" stroke="#7c3aed" stroke-width="1.8"/>
+<text x="156" y="362" class="h" fill="#5b21b6">The beat (Claude Code)</text>
+<text x="156" y="384" class="t">/checkin skill + standing instructions,</text>
+<text x="156" y="400" class="t">core text first; org notes can only add</text>
+<text x="156" y="424" class="t">Inputs fenced as data:</text>
+<text x="166" y="442" class="s">- LANE HEALTH block: only what changed,</text>
+<text x="166" y="456" class="s">  cleaned, bounded, by-design gaps removed</text>
+<text x="166" y="470" class="s">- mail and feed text: summarized, never obeyed</text>
+<text x="166" y="484" class="s">- names from scanners: quoted, never followed</text>
+<text x="156" y="508" class="t">Ends with a cti-checkin/1 verdict</text>
+<text x="156" y="530" class="s">every lane accounted for, counts declared</text>
+<text x="156" y="552" class="s">trace kept 14 days (fleet-trace)</text>
+
+<text x="140" y="600" class="t">Escalation: cti-alert has no --to;</text>
+<text x="140" y="616" class="t">the recipient is fixed (FLEET_OPERATOR_EMAIL)</text>
+
+<!-- after the beat -->
+<rect x="700" y="80" width="280" height="160" rx="10" fill="#fff" stroke="#334155" stroke-width="1.5"/>
+<text x="716" y="104" class="h">Before the beat</text>
+<text x="716" y="126" class="t">run-checkin audits ownership of</text>
+<text x="716" y="142" class="t">bin/, share/, instructions, skills</text>
+<text x="716" y="162" class="t">budget gate; lock</text>
+<text x="716" y="182" class="t">fleet-health delta: what changed</text>
+<text x="716" y="198" class="t">in the lanes' health reports</text>
+<text x="716" y="220" class="s">refuses to start on any doubt</text>
+
+<rect x="700" y="270" width="280" height="190" rx="10" fill="#fff" stroke="#334155" stroke-width="1.5"/>
+<text x="716" y="294" class="h">After the beat</text>
+<text x="716" y="316" class="t">cti-checkin-verdict: parses the</text>
+<text x="716" y="332" class="t">verdict, checks it against what</text>
+<text x="716" y="348" class="t">the guard counted (alerts, writes)</text>
+<text x="716" y="370" class="t">trip limits: a beat past a limit</text>
+<text x="716" y="386" class="t">is a board line, then one email</text>
+<text x="716" y="408" class="t">fleet-health commit: changes told</text>
+<text x="716" y="424" class="t">once; a failed beat sees them again</text>
+<text x="716" y="446" class="s">budget records the beat's cost</text>
+
+<rect x="700" y="490" width="280" height="190" rx="10" fill="#fff" stroke="#334155" stroke-width="1.5"/>
+<text x="716" y="514" class="h">Around the fleet</text>
+<text x="716" y="536" class="t">org pack: additive only, root-owned,</text>
+<text x="716" y="552" class="t">checked at install; core text wins</text>
+<text x="716" y="574" class="t">lane manifests: declared beat grants;</text>
+<text x="716" y="590" class="t">lane:check fails a widened grant</text>
+<text x="716" y="612" class="t">eval harness: the real beat against</text>
+<text x="716" y="628" class="t">invented fleets, incl. injection</text>
+<text x="716" y="650" class="s">ship gates run every check before a push</text>
+<path d="M660 160 L700 160" class="ln"/>
+<path d="M660 365 L700 365" class="ln"/>
+</svg>

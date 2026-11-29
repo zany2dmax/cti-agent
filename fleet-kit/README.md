@@ -1,4 +1,4 @@
-# CTI Agent Fleet — Build Runbook
+# Agent Fleet — Build Runbook
 
 An always-on junior analyst for a security team, built as a fleet on a Linux
 server: an orchestrator plus executor lanes on systemd timers, each doing one
