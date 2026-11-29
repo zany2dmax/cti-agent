@@ -35,6 +35,19 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Added
+
+- **The 2.0-rc6 brochure**
+  ([docs/fleet-brochure-2.0-rc6.md](docs/fleet-brochure-2.0-rc6.md)), as
+  Agent Fleet. It presents the fleet as scheduled lanes for any team's chores,
+  with the security lanes as the worked example. It also adds what rc5 and
+  rc6 brought: lane health, the fork-friendly pieces (the org pack, lane
+  manifests, `FLEET_LANES`, onboarding, doctor, rollback), the journal
+  fallback for the audit trail, and the manual. The manual's Part I now
+  includes it in place of the rc1 brochure.
+
 ## 2.0-rc6 — 2026-11-29
 
 ### Added

@@ -22,7 +22,7 @@ What a fleet is, what the security lanes it ships with do, and why it is
 shaped the way it is.
 
 - [The fleet at a glance](README.md)
-- [The release brochure](docs/fleet-brochure-2.0-rc1.md)
+- [The release brochure](docs/fleet-brochure-2.0-rc6.md)
 - [What the security lanes do](LANES.md)
 - [Architecture: how it works, and why](ARCHITECTURE.md)
 
