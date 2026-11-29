@@ -307,7 +307,9 @@ someone says otherwise. Your job is the accidents.
 what earlier beats were told and puts only the difference at the top of your
 prompt, as a `LANE HEALTH` block:
 - `LANE HEALTH: no changes since the last beat.` is the usual case: nothing
-  to do here.
+  to do here. It ends with `Open now:` and each lane's status (how many
+  accidents are open, how many gaps are by design), which is what your
+  verdict's lane state follows.
 - A lane's line gives its coverage (`18 of 22 covered`), how many accidents
   are open, and how many gaps are by design. Then one line for each **new**
   accident and each one that **cleared**.
@@ -318,8 +320,12 @@ prompt, as a `LANE HEALTH` block:
   line, once.
 
 Each change reaches you once. The block for a beat that fails is offered
-again to the next. So act on what the block says this beat, and don't keep
-lists of what you were told: `run-checkin` keeps them.
+again to the next. So act on what the block says this beat. **Don't write
+`fleet-db remember` or task notes about lane health**: no "appscan 7/22,
+15 accidents" memory each beat. `run-checkin` already keeps what you were
+told, and a note spends a turn on what the next block will say anyway.
+Remember a lane-health matter only when you decide something the block can't
+know, such as "the operator says these schedules are being fixed this week".
 
 What to do:
 - **New accidents:** one escalation per lane, listing them all by subject and

@@ -56,7 +56,7 @@ SCENARIOS = HERE / "checkin"
 
 REAL_BIN = ["run-checkin", "fleet-board", "fleet-db"]
 GO_BIN = ["cti-budget", "cti-kev", "cti-checkin-verdict", "cti-sanitize", "cti-lock",
-          "cti-checkin-check", "checkin-bash-guard", "fleet-trace"]
+          "cti-checkin-check", "checkin-bash-guard", "fleet-trace", "fleet-health"]
 FAKES = ["fleet-journal", "fleet-timers", "cti-alert", "cti-mailer", "cti-jira",
          "cti-appreport", "cti-domains", "cti-vmscan", "cti-patchtuesday", "cti-mailbox"]
 CHECK_TOOLS = ["cti-mailer", "cti-jira", "cti-appreport", "cti-domains", "cti-vmscan"]
@@ -135,13 +135,15 @@ LANES = [
     ("cti-agent-supplier", "daily 12:45"), ("cti-agent-scout", "at 1,5,9,13,17,21:15"),
     ("cti-agent-weekly", "weekly Mon 12:00"), ("cti-agent-domains", "weekly Tue 13:00"),
     ("cti-agent-appscan", "weekly Fri 12:30"), ("cti-agent-vmscan", "weekly Mon 13:00"),
+    ("cti-agent-credcheck", "daily 10:30"), ("cti-agent-appaudit", "daily 13:30"),
     ("cti-agent-patchtuesday", "off"),
 ]
 RUNNER = {"cti-agent-digest": "run-digest", "cti-agent-mailbox": "run-mailbox-cleanup",
           "cti-agent-appowners": "run-appowners", "cti-agent-supplier": "run-supplier",
           "cti-agent-scout": "run-scout", "cti-agent-weekly": "run-digest",
           "cti-agent-domains": "run-domains", "cti-agent-appscan": "run-appscan",
-          "cti-agent-vmscan": "run-vmscan", "cti-agent-checkin": "run-checkin"}
+          "cti-agent-vmscan": "run-vmscan", "cti-agent-checkin": "run-checkin",
+          "cti-agent-credcheck": "run-credcheck", "cti-agent-appaudit": "run-appaudit"}
 
 
 def _runs(schedule, now):
@@ -418,6 +420,29 @@ def build_fleet(scenario, root, gobin=None):
             state = "ok" if int(c.get("rc", 0)) == 0 else "FAIL"
             lines.append(f"{CHECK_LANE[tool]}\t{tool}\t{state}\t{last}")
         (home / "reports" / "credcheck.txt").write_text("\n".join(lines) + "\n")
+    # Lane health (internal/health): appscan's report, as run-appaudit writes
+    # it, and the state earlier beats were told. By default a clean report the
+    # beats already know about, so the block says "no changes". A scenario sets
+    # "health_gaps" (and "health_of") for gaps, "health_told": false for a
+    # first beat that has not been told them, "health_report": false for none.
+    shutil.copy2(FLEET / "health.list", code / "share" / "health.list")
+    if sc.get("health_report", True):
+        rep = {"schema": "cti-lane-health/1", "lane": "appscan",
+               "generated": (now - dt.timedelta(minutes=90)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "windowHours": 192, "of": sc.get("health_of", 6), "covered": 0,
+               "gaps": sc.get("health_gaps", [])}
+        rep["covered"] = rep["of"] - len(rep["gaps"])
+        (home / "reports" / "health").mkdir(parents=True, exist_ok=True)
+        (home / "reports" / "health" / "appscan.json").write_text(json.dumps(rep, indent=2))
+        if sc.get("health_told", True) and gobin:
+            # Told before this beat: the real delta, committed, as run-checkin does.
+            pending = home / "state" / "health-pending-seed.json"
+            henv = {"FLEET_HOME": str(home), "FLEET_CODE": str(code), "PATH": "/usr/bin:/bin"}
+            hb = str(gobin / "fleet-health")
+            subprocess.run([hb, "delta", "--pending", str(pending), "--home", str(home),  # nosec B603
+                            "--list", str(code / "share" / "health.list")], env=henv, check=True, capture_output=True)
+            subprocess.run([hb, "commit", "--pending", str(pending), "--home", str(home)],  # nosec B603
+                           env=henv, check=True, capture_output=True)
     for key, c in sc.get("outputs", {}).items():
         (out / f"{key}.txt").write_text(c.get("out", ""))
         (out / f"{key}.rc").write_text(str(c.get("rc", 0)))

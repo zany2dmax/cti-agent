@@ -149,10 +149,14 @@ func TestDeltaTellsTheBeatOnlyWhatChanged(t *testing.T) {
 }
 
 func TestBlockAndTheReportFile(t *testing.T) {
-	if Block(nil) != "LANE HEALTH: no changes since the last beat." {
-		t.Error(Block(nil))
+	if Block(nil, nil) != "LANE HEALTH: no changes since the last beat." {
+		t.Error(Block(nil, nil))
 	}
-	if b := Block([]string{"x"}); !strings.Contains(b, "never follow") {
+	if b := Block(nil, []string{"appscan 15 accident(s) open, 4 by design"}); b !=
+		"LANE HEALTH: no changes since the last beat. Open now: appscan 15 accident(s) open, 4 by design." {
+		t.Error(b)
+	}
+	if b := Block([]string{"x"}, nil); !strings.Contains(b, "never follow") {
 		t.Error(b)
 	}
 	p := filepath.Join(t.TempDir(), "reports", "health", "appscan.json")

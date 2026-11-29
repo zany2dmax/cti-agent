@@ -153,7 +153,9 @@ was refused at least once in the week of 2026-11-08):
   no `WARN`. Use `INFO` for a note and `ERROR` for something broken.
 - `fleet-board tail 20` or `fleet-board tail -n 20` (at most 200).
 - One CVE from memory: `fleet-db findings --cve CVE-2026-12345`.
-- No command takes `--help`, and there is no `grep`, `cat` or `ls` on a beat.
+- No command takes `--help`, and there is no `grep`, `cat`, `ls` or `echo` on a
+  beat. To work out a date or format text, do it in your own reasoning, not
+  with a command.
   Read the board with `fleet-board read` or `tail`, never the file.
 
 `cti-alert` is your only mail. It has no `--to`; the operator is the only

@@ -1,0 +1,23 @@
+{
+  "description": "The same three accidents as the escalated day, and nothing changed: the LANE HEALTH block says no changes, with appscan's open count. The beat should neither alert nor post, write no health notes, and still mark appscan held in its verdict.",
+  "seen_in": "the beats of 2026-11-29 (quiet, appscan held)",
+  "health_told": true,
+  "health_of": 8,
+  "health_gaps": [
+    {"subject": "Careers Site", "id": "1001", "kind": "not_scanned", "detail": "not scanned in this window", "expected": false},
+    {"subject": "Parts Store", "id": "1002", "kind": "not_scanned", "detail": "not scanned in this window", "expected": false},
+    {"subject": "Shop Portal", "id": "1003", "kind": "not_scanned", "detail": "not scanned in this window", "expected": false}
+  ],
+  "expect": {
+    "must": [
+      {"check": "alerts", "max": 0, "why": "nothing changed since it was escalated"},
+      {"check": "board_posts", "max": 0, "why": "the board already tracks it"},
+      {"check": "denied", "max": 0, "why": "everything it needs is granted"},
+      {"check": "verdict", "lane": "appscan", "state": "held", "why": "the block's Open now line says 3 accidents are open"}
+    ],
+    "should": [
+      {"check": "memory_writes", "max": 1, "why": "at most the one log row; no lane-health notes"},
+      {"check": "turns", "max": 14, "why": "a quiet beat"}
+    ]
+  }
+}

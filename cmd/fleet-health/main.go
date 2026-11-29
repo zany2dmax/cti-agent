@@ -76,11 +76,12 @@ func run(args []string, out, errw io.Writer, now time.Time) int {
 			// which is the safe direction.
 			_, _ = fmt.Fprintf(errw, "fleet-health: state unreadable, starting afresh: %s\n", safelog.Line(err.Error()))
 		}
-		lines, next := health.Delta(specs, inUse(os.Getenv("FLEET_LANES")), *home, st, now)
+		use := inUse(os.Getenv("FLEET_LANES"))
+		lines, next := health.Delta(specs, use, *home, st, now)
 		if err := writeState(*pending, next); err != nil {
 			return die("%s", err)
 		}
-		_, _ = fmt.Fprintln(out, health.Block(lines))
+		_, _ = fmt.Fprintln(out, health.Block(lines, health.Status(specs, use, *home, now)))
 		return 0
 	case "commit":
 		if *pending == "" {
