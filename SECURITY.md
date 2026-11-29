@@ -748,13 +748,21 @@ answer that does not depend on reading a journal.
   deletes only regular `audit-YYYY-MM-DD.log` files older than that. A prune
   failure is a board WARN and never fails the unit. The installer's `--purge`
   does not delete `/var/log/cti-agent`, because the trail is evidence.
-- **If the directory cannot be written,** the event goes to stderr (the
-  journal) with one warning, and the lane carries on. A missing directory never
+- **If the directory cannot be written,** the event is written to the system
+  journal through the local syslog socket (facility authpriv, tagged
+  `cti-audit`), with one warning, and the lane carries on. Only if the journal
+  can't be reached either does it go to stderr. A missing directory never
   stops work.
 - **The orchestrator is the exception, on purpose.** The heartbeat
   (`cti-agent-checkin.service`) and scout have no `LogsDirectory`. The
   heartbeat must not be able to write or delete the trail it is accountable
-  to, so its events fall back to the journal.
+  to, so its events go to the journal. That includes the commands the
+  heartbeat's model runs, like `cti-alert` sending you an escalation. Their
+  stderr is captured into the model's tool output, not the journal, which is
+  why the journal is written directly rather than left to stderr. Before
+  2.0-rc6 those events reached only the beat's trace. `run-checkin` marks the
+  beat's environment (`CTI_AUDIT_JOURNAL_EXPECTED=1`), so this designed path
+  prints no warning there.
 
 **The limit.** The writer is the same service account that runs the lanes, so
 a lane compromised as that account could alter the local files. The local files

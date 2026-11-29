@@ -57,6 +57,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/syslog"
 	"net"
 	"os"
 	"os/user"
@@ -120,6 +121,12 @@ type Logger struct {
 	Now  func() time.Time
 	Warn io.Writer // where a problem writing is reported; stderr when nil
 
+	// Journal, when set, receives an event the trail's file could not take
+	// (FromEnv sets it to the local syslog socket, which systemd's journal
+	// reads). Stderr is not enough: a command the check-in's model runs has
+	// its stderr captured into the model's tool output, not the journal.
+	Journal func(line string, failure bool) error
+
 	mu     sync.Mutex
 	warned map[string]bool
 	// fwdRetryAt is when forwarding is tried again after a failed forward;
@@ -138,13 +145,14 @@ const ForwardRetryAfter = 30 * time.Second
 func FromEnv() *Logger {
 	host, _ := os.Hostname()
 	l := &Logger{
-		Dir:   strings.TrimSpace(os.Getenv("AUDIT_DIR")),
-		Lane:  filepath.Base(os.Args[0]),
-		Actor: actor(),
-		Run:   runID(),
-		Host:  host,
-		Pid:   os.Getpid(),
-		Now:   time.Now,
+		Dir:     strings.TrimSpace(os.Getenv("AUDIT_DIR")),
+		Lane:    filepath.Base(os.Args[0]),
+		Actor:   actor(),
+		Run:     runID(),
+		Host:    host,
+		Pid:     os.Getpid(),
+		Now:     time.Now,
+		Journal: journal,
 	}
 	if addr := strings.TrimSpace(os.Getenv("AUDIT_SYSLOG_ADDR")); addr != "" {
 		l.Forward = &Forwarder{Addr: addr, Proto: strings.ToLower(strings.TrimSpace(os.Getenv("AUDIT_SYSLOG_PROTO")))}
@@ -236,8 +244,27 @@ func (l *Logger) Emit(e Event) error {
 			err = writeFile(dir, t, line)
 		}
 		if err != nil {
-			note("file", fmt.Errorf("audit: cannot write %s (%v); the event follows on stderr, which the journal keeps", dir, err))
-			_, _ = fmt.Fprintln(l.warnOut(), line)
+			// THE JOURNAL, WHEN THE TRAIL IS NOT WRITABLE. The check-in's unit is
+			// denied the trail on purpose (the heartbeat must not be able to
+			// alter the record it answers to), and its events - an escalation
+			// mail, say - go to the journal instead. Written there directly, not
+			// left on stderr: when the model runs a command, its stderr becomes
+			// the model's tool output. run-checkin marks that environment
+			// (CTI_AUDIT_JOURNAL_EXPECTED=1), where this path is the design and
+			// says nothing; anywhere else an unwritable trail is a fault and is
+			// reported.
+			jerr := errors.New("no journal")
+			if l.Journal != nil {
+				jerr = l.Journal(line, e.Outcome != Success)
+			}
+			switch {
+			case jerr == nil && os.Getenv("CTI_AUDIT_JOURNAL_EXPECTED") == "1":
+			case jerr == nil:
+				note("file", fmt.Errorf("audit: cannot write %s (%v); the event went to the system journal instead", dir, err))
+			default:
+				note("file", fmt.Errorf("audit: cannot write %s (%v), nor reach the journal (%v); the event follows on stderr", dir, err, jerr))
+				_, _ = fmt.Fprintln(l.warnOut(), line)
+			}
 		}
 	}
 	// A collector that is down must not tax every event. Each Send dials afresh
@@ -599,4 +626,22 @@ func loopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	return ip != nil && ip.IsLoopback()
+}
+
+// journal writes one line to the local syslog socket, which systemd's journal
+// reads: facility authpriv, warning for a failure and info otherwise, tagged
+// cti-audit. It dials each time: these are rare (the trail's file takes every
+// event it can), and a dial that fails is reported by the caller.
+func journal(line string, failure bool) error {
+	prio := syslog.LOG_AUTHPRIV | syslog.LOG_INFO
+	if failure {
+		prio = syslog.LOG_AUTHPRIV | syslog.LOG_WARNING
+	}
+	w, err := syslog.New(prio, "cti-audit")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = w.Close() }()
+	_, err = w.Write([]byte(line))
+	return err
 }

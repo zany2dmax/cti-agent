@@ -617,3 +617,51 @@ func TestOnlyOneEmitterProbesAfterTheBackOff(t *testing.T) {
 		t.Errorf("a second emitter was allowed to probe too: retry=%v skipped=%v", retry, skipped)
 	}
 }
+
+// When the trail is not writable the event goes to the journal itself: a
+// command the check-in's model runs has its stderr captured as tool output,
+// so stderr alone would keep the beat's escalations out of every record.
+func TestAnUnwritableTrailSendsTheEventToTheJournal(t *testing.T) {
+	var got []string
+	journalOK := func(line string, failure bool) error {
+		got = append(got, fmt.Sprintf("%v %s", failure, line))
+		return nil
+	}
+	missing := filepath.Join(t.TempDir(), "does", "not", "exist")
+
+	// In the check-in's beat (run-checkin marks it): the designed path, silent.
+	t.Setenv("CTI_AUDIT_JOURNAL_EXPECTED", "1")
+	l, warn := logger(missing)
+	l.Journal = journalOK
+	_ = l.Emit(Event{Action: "mail.send", Target: "operator", Outcome: Success})
+	_ = l.Emit(Event{Action: "mail.send", Target: "operator", Outcome: Failure})
+	if warn.Len() != 0 {
+		t.Errorf("the designed path printed: %q", warn.String())
+	}
+	if len(got) != 2 || !strings.HasPrefix(got[0], "false ") || !strings.HasPrefix(got[1], "true ") ||
+		!strings.Contains(got[0], "mail.send") {
+		t.Fatalf("journal got %q", got)
+	}
+
+	// Anywhere else an unwritable trail is a fault: said once, event journaled.
+	t.Setenv("CTI_AUDIT_JOURNAL_EXPECTED", "")
+	got = nil
+	l, warn = logger(missing)
+	l.Journal = journalOK
+	_ = l.Emit(Event{Action: "a", Outcome: Success})
+	_ = l.Emit(Event{Action: "b", Outcome: Success})
+	if strings.Count(warn.String(), "went to the system journal instead") != 1 || len(got) != 2 {
+		t.Errorf("warn %q, journal %d", warn.String(), len(got))
+	}
+	if strings.Contains(warn.String(), "<86>1 ") {
+		t.Error("a journaled event was printed on stderr too")
+	}
+
+	// No journal either: stderr, as before.
+	l, warn = logger(missing)
+	l.Journal = func(string, bool) error { return fmt.Errorf("no socket") }
+	_ = l.Emit(Event{Action: "c", Outcome: Success})
+	if !strings.Contains(warn.String(), "nor reach the journal (no socket)") || !strings.Contains(warn.String(), "<86>1 ") {
+		t.Errorf("fallback: %q", warn.String())
+	}
+}

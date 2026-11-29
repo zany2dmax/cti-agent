@@ -528,11 +528,12 @@ sudo cti-agent cti-audit --prune --days 120 --dry-run
 The installer's `--purge` leaves `/var/log/cti-agent` in place.
 
 **The heartbeat and scout write to the journal, not the files.** They have no
-write access to the directory on purpose (see SECURITY.md), so their events
-fall back to the journal:
+write access to the directory on purpose (see SECURITY.md), so their events,
+including the escalations the heartbeat's model sends, go to the journal,
+tagged `cti-audit`:
 
 ```bash
-sudo journalctl -u cti-agent-checkin --since today | grep audit@32473
+sudo journalctl -t cti-audit --since today --no-pager
 ```
 
 ---

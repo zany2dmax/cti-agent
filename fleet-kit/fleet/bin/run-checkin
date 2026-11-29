@@ -560,6 +560,13 @@ SETTINGS_ARGS=()
 # one line. The state is saved after a beat that finished, so a failed beat's
 # changes are offered again. The block is data the lanes wrote, one line per
 # item and bounded; names in it come from outside the fleet.
+# THE AUDIT TRAIL, FROM THE BEAT. This unit is denied /var/log/cti-agent on
+# purpose: the heartbeat must not be able to alter the record it answers to.
+# The commands the beat runs (cti-alert sending you an escalation) send their
+# audit events to the journal instead (internal/audit), and this says that is
+# the design here, so they do not print a warning the model reads as a fault.
+export CTI_AUDIT_JOURNAL_EXPECTED=1
+
 HEALTH_TOOL="$FLEET_CODE/bin/fleet-health"
 # One pending file per beat: a second beat started while this one runs (its
 # lock gone stale) must not commit this one's, or the reverse.

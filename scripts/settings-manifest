@@ -78,7 +78,7 @@ ALL_FILES_LANE = _LANES_MOD.all_settings_lane(_LANES)
 EXAMPLE = ROOT / "fleet-kit" / "fleet" / "fleet.env.example"
 
 # Set by systemd, sudo or the fleet's own runners at run time; never in fleet.env.
-RUNTIME = {
+RUNTIME = {"CTI_AUDIT_JOURNAL_EXPECTED", 
     "CHECKIN_BEAT_ID", "FLEET_RUN_ID", "INVOCATION_ID", "SUDO_USER", "HOME", "PATH",
     "USER", "LOGNAME", "TMPDIR", "CREDENTIALS_DIRECTORY", "RUNTIME_DIRECTORY",
     "STATE_DIRECTORY", "FLEET_HOME", "FLEET_CODE", "FLEET_ENV", "FLEET_FEEDS",
