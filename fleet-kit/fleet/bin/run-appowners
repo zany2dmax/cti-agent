@@ -38,6 +38,13 @@
 #   run-appowners --dry-run    plan and check every recipient; fetch and send nothing
 #   run-appowners --to-dev     every email to FLEET_DEV_EMAIL only, [DEV TEST]
 #                              subject, reports attached; nothing recorded
+#
+#   With any of them:
+#   --resend id:N [--since 7d] plan only that application's newest scan, even if
+#                              it was already sent or held (say, held for "no
+#                              owner on file" before the owner was added). Every
+#                              other hold still applies. --since (1h to 31d,
+#                              default 48h) reaches back past the usual window.
 set -euo pipefail
 
 # Sourced here, as every runner does: the `sudo cti-agent` wrapper passes only
@@ -67,16 +74,45 @@ fleet_secrets_from_credentials
 DRY=""
 REAL=""
 TODEV=""
+RESEND=""
+SINCE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run)  DRY="--dry-run" ;;
     --for-real) REAL=1 ;;
     --to-dev)   TODEV=1 ;;
-    *)          fail "unknown argument: $1 (only --dry-run, --for-real and --to-dev are accepted)" ;;
+    # An empty value is refused, not ignored: --resend "$UNSET" must not turn
+    # into a normal run of every application.
+    --resend)   [ $# -ge 2 ] && [ -n "$2" ] || fail "--resend needs a web app id (id:N)"; RESEND="$2"; shift ;;
+    --since)    [ $# -ge 2 ] && [ -n "$2" ] || fail "--since needs a window, such as 7d or 72h"; SINCE="$2"; shift ;;
+    *)          fail "unknown argument: $1 (only --dry-run, --for-real, --to-dev, --resend and --since are accepted)" ;;
   esac
   shift
 done
 fleet_require_mode run-appowners "$DRY" "$REAL" "$TODEV" allow-dev
+# A resend names one web app by id: fleet-owners list shows it as id:N. A bare
+# number is taken as that id. cti-appscan checks the form again.
+case "$RESEND" in
+  "") ;;
+  id:*[!0-9]*|id:) fail "--resend takes a web app id as id:N (see: sudo cti-agent fleet-owners list)" ;;
+  id:*) ;;
+  *[!0-9]*) fail "--resend takes a web app id as id:N (see: sudo cti-agent fleet-owners list)" ;;
+  *) RESEND="id:$RESEND" ;;
+esac
+# 48 hours, not 24: a run that fails or is late does not lose a day's scans.
+# The log keeps a scan from being sent twice. A resend may reach further back,
+# to 31 days; past that the scan's notices are long gone from the mailbox.
+WINDOW=48h
+if [ -n "$SINCE" ]; then
+  [ -n "$RESEND" ] || fail "--since goes with --resend; a normal run always looks back 48 hours"
+  case "$SINCE" in
+    [0-9]h|[0-9][0-9]h|[0-9][0-9][0-9]h) WINDOW="$((10#${SINCE%h}))h" ;;
+    [0-9]d|[0-9][0-9]d)                  WINDOW="$((10#${SINCE%d} * 24))h" ;;
+    *) fail "--since takes hours or days, such as 72h or 7d, not '$SINCE'" ;;
+  esac
+  hours="${WINDOW%h}"
+  { [ "$hours" -ge 1 ] && [ "$hours" -le 744 ]; } || fail "--since must be from 1h to 31d, not '$SINCE'"
+fi
 # What the children are told: a test send says --to-dev (and --dry-run if rehearsing),
 # a real run says --for-real.
 ALERTMODE="--for-real"; [ -n "$TODEV" ] && ALERTMODE="--to-dev"
@@ -160,10 +196,13 @@ if [ -n "$REAL" ]; then
     ! -path "$WORK" -exec rm -rf {} + 2>/dev/null || true
 fi
 
-# 48 hours, not 24: a run that fails or is late does not lose a day's scans.
-# The log keeps a scan from being sent twice.
-"$APPSCAN" --since 48h --deliveries-out "$PLAN" --delivered-log "$LOG" --seen-out "$SEEN" \
-  || fail "cti-appscan exited non-zero (check outbound 443 to Graph and Qualys)"
+# The window is set above: 48 hours, or a resend's --since.
+RESEND_ARGS=()
+[ -n "$RESEND" ] && RESEND_ARGS=(--resend "$RESEND") && log "resend: $RESEND, looking back $WINDOW"
+if ! "$APPSCAN" --since "$WINDOW" --deliveries-out "$PLAN" --delivered-log "$LOG" --seen-out "$SEEN" \
+       ${RESEND_ARGS[@]+"${RESEND_ARGS[@]}"}; then
+  fail "cti-appscan exited non-zero - see its line above (nothing to resend, or no outbound 443 to Graph and Qualys)"
+fi
 
 # A dry run creates nothing in the scanner, so it fetches no report.
 FETCH=()

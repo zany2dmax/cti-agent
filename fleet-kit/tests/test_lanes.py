@@ -3686,6 +3686,37 @@ class RunnersToDev(unittest.TestCase):
             self.assertNotIn("--commit-delivered", c)
             self.assertFalse(c.startswith("cti-alert "), c)
 
+    def test_appowners_resend_plans_one_app_over_a_longer_window(self):
+        """--resend id:N plans only that application, even if its scan was
+        already sent or held (cti-appscan --resend); --since widens the window
+        for a resend only, from 1h to 31d. A normal run keeps 48h."""
+        env = "OWNER_ALLOW_DOMAINS=example.com\n"
+        r, calls = self.run_lane("run-appowners", "--dry-run", env=env)
+        plan = [c for c in calls if "--deliveries-out" in c][0]
+        self.assertIn("--since 48h", plan)
+        self.assertNotIn("--resend", plan)
+        for args, since in ((["--resend", "id:42"], "48h"), (["--resend", "42", "--since", "7d"], "168h"),
+                            (["--since", "72h", "--resend", "id:42"], "72h"), (["--resend", "id:42", "--since", "31d"], "744h")):
+            with self.subTest(args=args):
+                self.log.write_text("")
+                r, calls = self.run_lane("run-appowners", "--for-real", *args, env=env)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                plan = [c for c in calls if "--deliveries-out" in c][0]
+                self.assertIn(f"--since {since} ", plan)
+                self.assertIn("--resend id:42", plan)
+        for args in (["--since", "7d"], ["--resend", "portal"], ["--resend", "id:42", "--since", "32d"],
+                     ["--resend", "id:42", "--since", "0h"], ["--resend", "id:42", "--since", "1w"],
+                     ["--resend", "id:42", "--since", "7d;x"], ["--resend"], ["--resend", ""],
+                     ["--resend", "id:abc"], ["--resend", "id:"], ["--resend", "id:4\n2"],
+                     ["--resend", "id:42", "--since", ""]):
+            with self.subTest(refused=args):
+                self.log.write_text("")
+                r, calls = self.run_lane("run-appowners", "--for-real", *args, env=env)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual([c for c in calls if c.startswith("cti-appscan ")], [], calls)
+        r = self.run_lane_args("run-appowners", "--resend", "id:42")
+        self.assertEqual(r.returncode, 2, "a resend still needs --dry-run, --for-real or --to-dev")
+
     def test_appowners_records_the_sent_scans_notices_for_the_cleanup(self):
         # The cleanup deletes a sent scan's companion notices (the results
         # notice waits for the weekly) - so after a real send, and only for the

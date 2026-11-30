@@ -37,6 +37,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ## Unreleased
 
+### Added
+
+- **Resend one application's scan report:** `run-appowners --resend id:N`
+  (`--since 7d` to look further back than the usual 48 hours, up to 31 days).
+  A report held for "no owner on file" was never retried, so adding the owner
+  afterwards didn't get them that scan's report, and the only way round it was
+  hand-editing `appowners-sent.json`. A resend plans only that application's
+  newest scan the lane can see, sent or held before, and still holds a scan that didn't finish,
+  failed its login or reached no host. It needs `--dry-run`, `--for-real` or
+  `--to-dev` like any run. It's backed by a new `cti-appscan --resend` flag.
+
 ### Security
 
 Fixed issues found by the pre-release review of 2.0-rc7:

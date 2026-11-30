@@ -357,6 +357,23 @@ Scans already in
 .B \-\-delivered\-log
 are left out. Given alone, the per-finding detail calls are skipped.
 .TP
+.BI \-\-resend " id:N"
+With
+.BR \-\-deliveries\-out :
+plan only this web application's newest scan (the one this run keeps, as
+described under
+.BR "Keeps the newest scan per application" ),
+even if
+.B \-\-delivered\-log
+already records it as sent or held, so it is mailed again; every other
+application is left out. Every hold above still applies: a resend overrides
+the record, never a reason to hold. Only an id, as
+.B fleet\-owners list
+shows it, since a name could match another application after a rename. With
+no scan of it within
+.BR \-\-since ,
+in the mailbox or the scanner's scan list, it exits 1 and plans nothing.
+.TP
 .BI \-\-delivered\-log " file"
 The owners lane's record of the last scan sent or held per application.
 Required with

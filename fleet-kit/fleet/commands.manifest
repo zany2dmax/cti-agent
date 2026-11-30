@@ -79,6 +79,7 @@ flag: --json | with --list-apps: print the machine-readable listing fleet-owners
 flag: --no-detail | skip the Qualys WAS API; report counts from the notifications only
 flag: --only-sent STRING | with --commit-seen: record only the notices of scans this key<TAB>ref<TAB>status file (the owners lane's sent list) marks sent
 flag: --out STRING | write the HTML here
+flag: --resend STRING | with --deliveries-out: plan only this application (id:N), even if its last scan was already sent or held; every hold still applies
 flag: --seen-out STRING | write the scan notifications this report covered here, for --commit-seen after the report has been sent
 flag: --since DURATION | how far back to look for scan notifications (default 168h0m0s)
 flag: --stamp-tickets STRING | stamp the cti-jira --ref-out FILE into the --out and --text-out reports already written, using the --tickets-out file, then exit
@@ -446,6 +447,8 @@ modes: --dry-run --for-real --to-dev
 flag: --dry-run | render and print, send and change nothing
 flag: --to-dev | every email to FLEET_DEV_EMAIL only
 flag: --for-real | send each owner their report and record it
+flag: --resend APP | plan only this web app (id:N, as fleet-owners list shows it) again, even if its newest scan was already sent or held; every other hold still applies
+flag: --since WINDOW | with --resend: look back this far, 1h to 31d (e.g. 72h, 7d); default 48h
 
 command: run-appscan
 about: Weekly application-security report

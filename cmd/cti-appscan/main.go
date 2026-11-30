@@ -102,6 +102,9 @@ func run() int {
 		"write which applications' scanner reports to mail to their owners (and which are "+
 			"held, and why) here, for cti-appreport --deliveries; scans already in "+
 			"--delivered-log are left out")
+	resend := flag.String("resend", "",
+		"with --deliveries-out: plan only this application (id:N), even if its last scan "+
+			"was already sent or held; every hold still applies")
 	deliveredLog := flag.String("delivered-log", "",
 		"the owners lane's record of the last scan sent or held per application")
 	commitDelivered := flag.String("commit-delivered", "",
@@ -129,6 +132,14 @@ func run() int {
 	}
 	if *stampTickets != "" {
 		return doStampTickets(*stampTickets, *ticketsOut, *out, *textOut)
+	}
+	if *resend != "" {
+		if *deliveriesOut == "" {
+			return die("--resend goes with --deliveries-out")
+		}
+		if !appscan.ValidResendKey(*resend) {
+			return die("--resend takes a web app id as id:N, not %q", safelog.Line(*resend))
+		}
 	}
 
 	// The settings files, so a run by hand gets the same settings systemd
@@ -192,7 +203,7 @@ func run() int {
 			}
 			if deliverOnly {
 				saveSeen(*seenOut, seen)
-				return writeDeliveries(*deliveriesOut, *deliveredLog, scans)
+				return writeDeliveries(*deliveriesOut, *deliveredLog, scans, *resend, *since)
 			}
 			attachDetail(ctx, api, scans, windowStart)
 			if *ticketsOut != "" {
@@ -215,7 +226,7 @@ func run() int {
 		if deliverOnly {
 			saveSeen(*seenOut, seen)
 		}
-		if rc := writeDeliveries(*deliveriesOut, *deliveredLog, scans); rc != exitOK || deliverOnly {
+		if rc := writeDeliveries(*deliveriesOut, *deliveredLog, scans, *resend, *since); rc != exitOK || deliverOnly {
 			return rc
 		}
 	}
@@ -425,7 +436,9 @@ func loadOwners() (appscan.Owners, string, error) {
 }
 
 // writeDeliveries writes the owners lane's plan.
-func writeDeliveries(path, logPath string, scans []appscan.ScanResult) int {
+// resend, when set, narrows the plan to that one application and forgets its
+// last entry in the log, so a scan already sent or held is planned again.
+func writeDeliveries(path, logPath string, scans []appscan.ScanResult, resend string, since time.Duration) int {
 	if logPath == "" {
 		return die("--deliveries-out needs --delivered-log: without it every run would mail every report again")
 	}
@@ -438,6 +451,15 @@ func writeDeliveries(path, logPath string, scans []appscan.ScanResult) int {
 	owners, _, err := loadOwners()
 	if err != nil {
 		return die("owners unreadable, nothing planned: %s", safelog.Line(err.Error()))
+	}
+	if resend != "" {
+		scans, done = appscan.ForResend(scans, done, resend)
+		if len(scans) == 0 {
+			return die("nothing to resend: no scan of %s in the last %s. A scan is found from its notice "+
+				"in the mailbox, or from the scanner's scan list when that is reachable and the app "+
+				"has no notice in the window; a longer --since may find it", safelog.Line(resend), since)
+		}
+		logf("resend : %s, scan %s, even if it was sent or held before", safelog.Line(resend), safelog.Line(appscan.ScanRef(scans[0])))
 	}
 	f := appscan.BuildDeliveries(scans, owners, done, time.Now())
 	send := 0

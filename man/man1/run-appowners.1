@@ -7,6 +7,10 @@ run-appowners \- daily: mail each application's scanner report to its owners
 .PP
 .B sudo cti\-agent run\-appowners
 .RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.RB [ \-\-resend
+.IR id:N
+.RB [ \-\-since
+.IR window ]]
 .SH DESCRIPTION
 .B run-appowners
 sends each application's Qualys WAS report of open findings, with the scan
@@ -96,6 +100,40 @@ only, subject prefixed [DEV TEST]; the operator alert goes there too. Records
 nothing, so the real run still sends. Works before
 .B OWNER_ALLOW_DOMAINS
 is set.
+.TP
+.BI \-\-resend " id:N"
+Plan only this web application's newest scan the lane can see (below), even if it was already sent or
+held, and send it again; no other application is planned. Use it when a
+report was held for "no owner on file" and the owner has since been added with
+.BR fleet\-owners (1),
+or to send a report to watchers added after it went out. A held report is
+otherwise never retried. Every other hold still applies: a scan that did not
+finish, failed its login or reached no host is held again. The id is the one
+.B fleet\-owners list
+shows; a bare number is taken as that id. A real resend records the scan as
+sent, as any send does. With no scan of it in the window, the run exits 1 and
+sends nothing.
+.TP
+.BI \-\-since " window"
+With
+.BR \-\-resend :
+how far back to look, from 1h to 31d, in hours or days
+.RI ( 72h ,
+.IR 7d ).
+Default 48h, the window every run uses. A scan is found from its notice in
+the mailbox. A scan with no notice is found from the scanner's scan list, but
+only when the list is reachable and no other scan of that application in the
+window has a notice; otherwise the newest scan with a notice is the one
+resent. The attached report is always the scanner's current open findings;
+only the covering email's scan date and counts come from the scan resent.
+.SH EXAMPLES
+Resend one application's report after giving it an owner:
+.PP
+.nf
+sudo cti\-agent fleet\-owners set id:123 \-\-owner owner@example.com
+sudo cti\-agent run\-appowners \-\-dry\-run \-\-resend id:123 \-\-since 7d
+sudo cti\-agent run\-appowners \-\-for\-real \-\-resend id:123 \-\-since 7d
+.fi
 .SH ENVIRONMENT
 .TP
 .B OWNER_ALLOW_DOMAINS

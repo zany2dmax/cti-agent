@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -166,6 +167,47 @@ func BuildDeliveries(scans []ScanResult, owners Owners, done DeliveredLog, now t
 		return strings.ToLower(f.Deliveries[i].App) < strings.ToLower(f.Deliveries[j].App)
 	})
 	return f
+}
+
+// resendKeyRE is the one key a resend takes: a web app id. A name key could
+// match a different application after a rename.
+var resendKeyRE = regexp.MustCompile(`^id:[0-9]{1,20}$`)
+
+// ValidResendKey says whether key names one web app by id (id:N).
+func ValidResendKey(key string) bool { return resendKeyRE.MatchString(key) }
+
+// ForResend narrows a plan to the application key names, and drops its entry
+// from a copy of the delivered log, so its newest scan is planned again even
+// if it was sent or held before. The scans are already one per application
+// (newest first), and BuildDeliveries still holds whatever would mislead, so a
+// resend overrides only the "already dealt with" record, never a hold.
+func ForResend(scans []ScanResult, done DeliveredLog, key string) ([]ScanResult, DeliveredLog) {
+	var out []ScanResult
+	for _, s := range scans {
+		if AppKey(s) == key {
+			out = append(out, s)
+		}
+	}
+	// The newest only: one resend is one email.
+	sort.SliceStable(out, func(i, j int) bool { return scanTime(out[i]).After(scanTime(out[j])) })
+	if len(out) > 1 {
+		out = out[:1]
+	}
+	rest := DeliveredLog{}
+	for k, e := range done {
+		if k != key {
+			rest[k] = e
+		}
+	}
+	return out, rest
+}
+
+// scanTime is when a scan finished, or started when the end is not known.
+func scanTime(s ScanResult) time.Time {
+	if !s.Finished.IsZero() {
+		return s.Finished
+	}
+	return s.Started
 }
 
 func orUnknown(s string) string {
