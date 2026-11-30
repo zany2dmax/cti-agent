@@ -156,7 +156,7 @@ class Builder:
             p = ROOT / rel
             if p.suffix == ".svg" and p.exists():
                 p = self.svg(p)
-            return f"![{text}]({p}){{width=100%}}"
+            return f"![{text}]({p}){{width=100% height=80%}}"
         if rel in self.anchors:
             ids, first = self.anchors[rel]
             dest = ids.get(frag) if frag else first
@@ -326,6 +326,34 @@ def centre_part_intros(lines):
     return out
 
 
+IMAGE_LINE = re.compile(r"^!\[[^\]]*\]\(([^)\s]+)\)\s*$")
+
+
+def drop_repeated_images(texts, order):
+    """A drawing two included documents both show (README and SECURITY both
+    have the release-flow one) is printed once, where it appears last: the
+    later chapter is the one that explains it. texts maps an include name to
+    (its repository path, its text); order is the spine's include order."""
+    seen = {}
+    for name in order:
+        rel, text = texts[name]
+        for line in text.split("\n"):
+            m = IMAGE_LINE.match(line)
+            if m:
+                seen[os.path.normpath(os.path.join(os.path.dirname(rel), m.group(1)))] = name
+    out = {}
+    for name in order:
+        rel, text = texts[name]
+        keep = []
+        for line in text.split("\n"):
+            m = IMAGE_LINE.match(line)
+            if m and seen[os.path.normpath(os.path.join(os.path.dirname(rel), m.group(1)))] != name:
+                continue
+            keep.append(line)
+        out[name] = "\n".join(keep)
+    return out
+
+
 def strip_front_matter(text):
     if text.startswith("---\n"):
         end = text.find("\n---\n", 4)
@@ -371,6 +399,8 @@ def build(out):
         b.anchors[key] = ids_for(key, texts[name])
         if name == "release-notes":
             b.anchors["CHANGELOG.md"] = b.anchors[key]
+    texts = drop_repeated_images(
+        {n: (str(resolve(n).relative_to(ROOT)), texts[n]) for n in names}, names)
     b.anchors["MANUAL.md"] = ids_for("MANUAL.md", "\n".join(lines))
 
     doc = [fm.rstrip("\n"), ""]

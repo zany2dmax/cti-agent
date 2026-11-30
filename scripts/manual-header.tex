@@ -22,3 +22,10 @@
 \patchcmd{\part}{\null\vfil}{\null\vspace*{0.22\textheight}}{}{}
 \def\@endpart{\par\vspace{2.5em}}
 \makeatother
+% A drawing stays where the text puts it. As a float, LaTeX moved it to
+% wherever it fit, sometimes pages on, into the middle of another section.
+% A drawing taller than a page could then never fit, so each is capped at
+% 80% of the page height (build-manual), keeping its proportions.
+\usepackage{float}
+\floatplacement{figure}{H}
+\setkeys{Gin}{keepaspectratio}
