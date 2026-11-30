@@ -1065,9 +1065,26 @@ bold "Go agent"
 AGENT_SRC="$CODE_DIR/agent"
 if [ -d "$AGENT_SRC/.git" ]; then
   ok "already cloned at $AGENT_SRC"
-  run git -C "$AGENT_SRC" pull --ff-only
 else
   run git clone --depth 1 "$AGENT_REPO" "$AGENT_SRC"
+fi
+# THE SAME COMMIT AS THE KIT. The kit (this script, the runners, the units)
+# and the Go source were two checkouts, each pulled to its branch tip, so a
+# push between the two fetches gave runners from one commit and binaries from
+# another (pre-release review, 2026-11-30). The source is now the kit's own
+# commit, fetched by its id; one that is not in $AGENT_REPO stops the install.
+KIT_REV="$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)"
+if [ -n "$KIT_REV" ]; then
+  run git -C "$AGENT_SRC" fetch --quiet --depth 1 origin "$KIT_REV"
+  run git -C "$AGENT_SRC" checkout --quiet --detach "$KIT_REV"
+  if [ "$MODE" != dryrun ] && [ "$(git -C "$AGENT_SRC" rev-parse HEAD 2>/dev/null)" != "$KIT_REV" ]; then
+    bad "the Go source is not at the kit's commit $(printf '%.12s' "$KIT_REV") - is it in $AGENT_REPO?"
+    bail 1
+  fi
+  ok "Go source at the kit's commit $(printf '%.12s' "$KIT_REV")"
+else
+  warn "the kit is not a git checkout, so the Go source is built from its own branch tip"
+  run git -C "$AGENT_SRC" pull --ff-only
 fi
 # WHAT IS THIS BOX RUNNING?
 #
@@ -1082,7 +1099,14 @@ fi
 # the last install, which is exactly what a partial install leaves behind.
 VERSION_PKG="github.com/zany2dmax/cti-agent/internal/version"
 if [ "$MODE" != dryrun ]; then
-  BUILD_TAG="$( cd "$AGENT_SRC" && git describe --tags --always --dirty 2>/dev/null || echo unknown )"
+  # The tag comes from the kit, which has the history; the agent checkout is
+  # shallow. A local edit in the agent checkout still marks the build dirty.
+  if [ -n "$KIT_REV" ]; then
+    BUILD_TAG="$(git -C "$SRC" describe --tags --always 2>/dev/null || echo unknown)"
+    git -C "$AGENT_SRC" diff --quiet HEAD 2>/dev/null || BUILD_TAG="$BUILD_TAG-dirty"
+  else
+    BUILD_TAG="$( cd "$AGENT_SRC" && git describe --tags --always --dirty 2>/dev/null || echo unknown )"
+  fi
   BUILD_COMMIT="$( cd "$AGENT_SRC" && git rev-parse HEAD 2>/dev/null || echo unknown )"
   BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   LDFLAGS="-X $VERSION_PKG.Tag=$BUILD_TAG -X $VERSION_PKG.Commit=$BUILD_COMMIT -X $VERSION_PKG.Built=$BUILD_TIME"
@@ -1092,6 +1116,15 @@ if [ "$MODE" != dryrun ]; then
   LDFLAGS="$LDFLAGS -X $LAYOUT_PKG.CodeDir=$CODE_DIR -X $LAYOUT_PKG.ConfDir=$CONF_DIR"
   LDFLAGS="$LDFLAGS -X $LAYOUT_PKG.StateDir=$STATE_DIR -X $LAYOUT_PKG.LogDir=$LOG_DIR -X $LAYOUT_PKG.User=$FLEET_USER"
   info "building $BUILD_TAG ($(printf '%.12s' "$BUILD_COMMIT"))"
+  # NOTHING IS DOWNLOADED. The no-dependency rule was checked in task ship and
+  # the release workflow, not here, so a commit adding a require would have
+  # been fetched and built as root unchecked. Checked again on the box, and
+  # the build may not reach a module proxy.
+  if ! ( cd "$AGENT_SRC" && python3 scripts/sbom.py --check >/dev/null ); then
+    bad "the Go source has a dependency outside the standard library (scripts/sbom.py --check) - not building it"
+    bail 1
+  fi
+  export GOPROXY=off GOFLAGS=-mod=readonly
   case "$BUILD_TAG" in
     *-dirty)
       # Not fatal - this is how a fix gets tested on the box that has the

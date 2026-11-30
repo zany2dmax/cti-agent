@@ -289,6 +289,13 @@ case "$1 $2" in
       case "$*" in *--json*) printf '%s\\n' $GH_ASSETS ;; esac
       exit 0 ;;
   "release create"|"release upload") exit 0 ;;
+  "release download")
+      # The Release's SBOM: the one this run made (the tag has not moved),
+      # or, with GH_MOVED=1, one with another serial number (it has).
+      dir=""; pat=""; while [ $# -gt 0 ]; do case "$1" in --dir) dir="$2"; shift;; --pattern) pat="$2"; shift;; esac; shift; done
+      mkdir -p "$dir"
+      if [ "$GH_MOVED" = 1 ]; then echo '{{"serialNumber": "urn:uuid:moved"}}' > "$dir/$pat"; else cp "$RUNNER_TEMP/$pat" "$dir/$pat"; fi
+      exit 0 ;;
 esac
 case "$*" in
   *"/tags --paginate"*) echo "{self.TAG}"; exit 0 ;;
@@ -302,7 +309,12 @@ echo "gh stub: unhandled: $*" >&2; exit 9
         """A local repo with one tag: the tree the workflow clones."""
         r = self.tmp / "origin"
         (r / "cmd" / "one").mkdir(parents=True)
-        (r / "cmd" / "one" / "main.go").write_text("package main\n")
+        (r / "cmd" / "one" / "main.go").write_text("package main\n\nfunc main() {}\n")
+        # The workflow builds and tests the tag's tree before a Release.
+        (r / "fleet-kit" / "tests").mkdir(parents=True)
+        (r / "fleet-kit" / "tests" / "test_ok.py").write_text(
+            "import os, unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n"
+            "        self.assertFalse(os.environ.get('FAIL_TESTS'))\n")
         (r / "go.mod").write_text(gomod)
         (r / "fleet-kit" / "fleet" / "lanes").mkdir(parents=True)
         (r / "fleet-kit" / "fleet" / "lanes" / "a.py").write_text("import json\n")
@@ -316,13 +328,16 @@ echo "gh stub: unhandled: $*" >&2; exit 9
             subprocess.run(cmd, cwd=r, env=env, check=True, capture_output=True)
         return r
 
-    def run_workflow(self, origin, event="push", exists="0", assets=""):
+    def run_workflow(self, origin, event="push", exists="0", assets="", moved="0"):
+        # Each GitHub run starts with an empty RUNNER_TEMP.
+        shutil.rmtree(self.runner, ignore_errors=True)
+        self.runner.mkdir()
         env = {
             # the same python3 the rest of the suite uses (the system one can be too old)
             "PATH": f"{self.bin}:{os.path.dirname(sys.executable)}:/usr/bin:/bin:" + os.path.dirname(shutil.which("go") or "/usr/bin/go"),
             "HOME": str(self.tmp), "GH_TOKEN": "SECRET-TOKEN", "REPO": self.REPO, "EVENT": event,
             "PUSHED_TAG": self.TAG, "INPUT_TAG": self.TAG, "SHA": "abc123", "RUNNER_TEMP": str(self.runner),
-            "GH_EXISTS": exists, "GH_ASSETS": assets,
+            "GH_EXISTS": exists, "GH_ASSETS": assets, "GH_MOVED": moved,
             # the workflow clones https://github.com/<repo>.git: point that at the local repo
             "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.file://{origin}.insteadOf",
             "GIT_CONFIG_VALUE_0": f"https://github.com/{self.REPO}.git",
@@ -332,6 +347,30 @@ echo "gh stub: unhandled: $*" >&2; exit 9
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_a_tag_that_was_moved_is_refused(self):
+        """A pushed tag never moves: an existing Release whose SBOM was made
+        from another commit fails the run (pre-release review, 2026-11-30)."""
+        origin = self.repo()
+        sbom = f"cti-agent-{self.TAG}.cdx.json"
+        r = self.run_workflow(origin, exists="1", assets=sbom)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("for the commit the tag still names", r.stdout)
+        r = self.run_workflow(origin, exists="1", assets=sbom, moved="1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("was moved", r.stdout + r.stderr)
+
+    def test_a_tag_that_does_not_build_gets_no_release(self):
+        origin = self.repo()
+        (origin / "cmd" / "one" / "main.go").write_text("package main\n\nfunc main() { undefined() }\n")
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+        for cmd in (["git", "commit", "-q", "-am", "broken"], ["git", "tag", "-f", "-a", self.TAG, "-m", "x"]):
+            subprocess.run(cmd, cwd=origin, env=env, check=True, capture_output=True)
+        r = self.run_workflow(origin)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("does not build or pass its tests", r.stdout + r.stderr)
+        self.assertFalse([c for c in self.calls() if c.startswith("gh release create")])
 
     def test_the_script_parses_as_bash(self):
         r = subprocess.run(["bash", "-n", "-c", self.script], capture_output=True, text=True, check=False)

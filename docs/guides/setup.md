@@ -63,7 +63,7 @@ A fork that installs elsewhere sets these paths and the account in a
 
 | You need | Why | Notes |
 |---|---|---|
-| Go, at least the `go` line in `go.mod` (1.26) | builds the fourteen binaries | stdlib only; `go.mod` has no dependencies |
+| Go, at least the `go` line in `go.mod` (1.26) | builds the 27 binaries | stdlib only; `go.mod` has no dependencies |
 | [Task](https://taskfile.dev) | every build, test and gate target | `task --list` shows all of them |
 | Python 3.9+ | the SQLite tools (`fleet-db`, `fleet-owners`), `fleet-config` and the root tools; no lane | stdlib only |
 | A shared M365 mailbox | where the CTI advisories arrive | the agent reads it; it never replies |
@@ -189,7 +189,7 @@ installer moves the old copies from `/var/lib/cti-agent` into
 could steer the beat" or "REFUSING ... is missing", re-run the installer, then
 check with `sudo cti-agent run-checkin --audit`.
 
-The installer builds all fourteen binaries, installs 23 systemd units and the
+The installer builds all 27 binaries, installs 27 systemd units and the
 man pages, writes the `/usr/local/bin/cti-agent` wrapper, relabels for SELinux,
 and then verifies
 the paths it just created. It refuses to install from inside the tree it

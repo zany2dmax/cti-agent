@@ -650,7 +650,7 @@ by hand (an exported report, a downloaded trace) are the operator's to protect.
   replay a run locally could be committed.
 - `internal/fleetenv` is the single reader for the Go commands, and the
   `cti-agent` wrapper loads the command's `fleet.d` files (`FLEET_ENV_FILES`)
-  as the service account before any hand run (the Python lanes and
+  as the service account before any hand run (the Python tools such as
   `fleet-db` included), so a run by hand gets the same configuration as a run by systemd, and there is one place to audit. A lane
   test fails any command that loads config without calling it (`cti-domains`
   calls it before its flag defaults are read, so `DOMAINS_FILE` applies to a
@@ -761,7 +761,8 @@ answer that does not depend on reading a journal.
   can't be reached either does it go to stderr. A missing directory never
   stops work.
 - **The orchestrator is the exception, on purpose.** The heartbeat
-  (`cti-agent-checkin.service`) and scout have no `LogsDirectory`. The
+  (`cti-agent-checkin.service`) has no `LogsDirectory`, and nor do scout,
+  credcheck and appaudit. The
   heartbeat must not be able to write or delete the trail it is accountable
   to, so its events go to the journal. That includes the commands the
   heartbeat's model runs, like `cti-alert` sending you an escalation. Their
@@ -883,7 +884,7 @@ refuses to combine with `--lane`, `--to` or `--to-operator`. It cannot widen
 who receives a report; it can only narrow it to one person.
 
 The runners' `--to-dev` (`run-digest`, `run-patchtuesday`, `run-appscan`,
-`run-domains`) routes their send through that same path and otherwise runs as
+`run-appowners`, `run-domains`, `run-vmscan`, `run-supplier`) routes their send through that same path and otherwise runs as
 a dry run - no Jira writes, no sent record, no baseline, no board line - so a
 test cannot make the real send skip as "already sent". `cti-alert --to-dev`
 mails `FLEET_DEV_EMAIL` instead of the operator and posts nothing to the board
@@ -1395,7 +1396,8 @@ anyway.
 ## Supply chain
 
 **`go.mod` has no dependencies.** The Go binaries are standard library only.
-The Python lanes are standard library only — no `pip install`, no
+No lane is Python any more; the Python tools that remain (`fleet-db`,
+`fleet-config`, `fleet-owners`, the root tools) are standard library only — no `pip install`, no
 `requirements.txt`, no virtualenv on the deployment host.
 
 That is a deliberate security position, not minimalism for its own sake: no
@@ -1429,7 +1431,12 @@ host.
 on it with a scrubbed environment (the workflow's token is not visible to it),
 and uploads `cti-agent-<version>.cdx.json` as the release's asset. A tag that
 breaks the no-dependency rule fails the run and gets no Release. A manual run
-adds the SBOM to a Release that has none, and changes nothing else about it. The
+adds the SBOM to a Release that has none, and changes nothing else about it.
+Before a new Release is made, the tag's tree is built, vetted and tested
+(`go build`, `go vet`, `go test`, the Python suite) offline, so a tag on a red
+tree gets none. For a Release that exists, the SBOM made from the tag now must
+have the serial number of the one attached (it is derived from the version and
+the commit), or the tag was moved and the run fails. The
 company copy of the release is made by the company repository's own sync
 workflow, which does not carry assets unless it is changed to.
 
@@ -1477,7 +1484,7 @@ The code now matches that rule. Where each component stands:
 | `fleet-owners` | yes | Python | yes — and it puts Python on the owner lane's recipient data, see below |
 | `cti-brief` | no | Go | yes |
 | `cti-mailer` | no | Go | yes |
-| the other six `cti-*` binaries | no | Go | yes |
+| the other Go commands (23 more) | no | Go | yes |
 
 **`fleet-owners` and the recipient list.** The application owners and the
 domains they may be at decide who outside the company receives a report of
@@ -1614,7 +1621,9 @@ commands. `lane:check` fails when a generated unit is stale or the beat's
 grant differs from what the lanes declare (Autonomy gates, above).
 `release:check` fails when the latest tag's own commit has no CHANGELOG
 section for it, or the cheat sheet names another release. The push is
-`git push`: it pushes `main`, never tags.
+`git push`: it pushes `main`, never tags. A tag is pushed by hand, so the
+Release workflow gates it on its own: it builds and tests the tag's tree before
+making a Release, and fails a run for a Release whose tag has moved (above).
 
 **A pushed tag never moves.** Every box's `cti-agent-update` pulls tags, and
 a tag that moved under it stops that box's update. A moved tag is also how a
@@ -1681,9 +1690,9 @@ a run once reported three occurrences of an issue that had twenty-six.
   text pass through a sanitiser that replaces control characters, so a newline
   in a path or a parse error cannot forge a journal record. A forged record in
   the journal an operator reads to diagnose a failure is worth more to an
-  attacker than it looks. Two gaps remain, listed under known gaps: the final
-  `fmt.Printf` lines in the ingest lane, and `cti-mailbox`, which prints
-  attacker-controlled subject lines straight to the journal.
+  attacker than it looks. One gap remains, listed under known gaps: the final
+  `fmt.Printf` lines in the ingest lane. (`cti-mailbox`'s subject lines now
+  go through `internal/safelog`, as the fixed list below says.)
 - **Subject lines**: the Patch Tuesday subject is ASCII by construction and
   tested for it, so no gateway or inbox rule can be broken by a character in
   it. The daily digest subject, built in `cti-brief`, is **not** — it can

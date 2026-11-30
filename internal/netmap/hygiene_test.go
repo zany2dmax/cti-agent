@@ -24,11 +24,11 @@ var hygieneSheet = [][]string{
 	{"Tiny - 10.77.30.0/24"}, {"corp", "10.77.30.0/24", "vlan1"},
 	{"Cabinet Shop - 10.20.0.0/16"}, {"internet", "ATT: 198.51.100.81", "255.255.255.248"},
 	{"Employee LAN", "10.20.30.0/24", "vlan30"},
-	{"Norcross Branch - 10.14.0.0/16"}, {"setup", "10.20.30.0/24", "vlan1"}, {"corp", "10.14.30.0/24", "vlan30"},
+	{"Branch Office - 10.14.0.0/16"}, {"setup", "10.20.30.0/24", "vlan1"}, {"corp", "10.14.30.0/24", "vlan30"},
 	{"Overflow - 10.79.0.0/16"}, {"corp", "10.79.30.0/23", "vlan30"}, {"security", "", "vlan210"},
 	{"netman", "10.80.220.0/24", "vlan220"},
-	{"Miami Store - 10.70.0.0/16"}, {"internet", "198.51.100.57"}, {"corp", "10.70.30.0/24", "vlan1"},
-	{"Lauderdale Store - 10.69.0.0/16"}, {"internet", "198.51.100.57"}, {"corp", "10.69.30.0/24", "vlan1"},
+	{"Store One - 10.70.0.0/16"}, {"internet", "198.51.100.57"}, {"corp", "10.70.30.0/24", "vlan1"},
+	{"Store Two - 10.69.0.0/16"}, {"internet", "198.51.100.57"}, {"corp", "10.69.30.0/24", "vlan1"},
 }
 
 func hygiene(t *testing.T) map[CleanupKind][]Cleanup {
@@ -70,7 +70,7 @@ func TestHygieneFindsStrayOverlappingAndBlankRows(t *testing.T) {
 		stray = append(stray, c.Location+": "+c.Why)
 	}
 	all := strings.Join(stray, "|")
-	if !strings.Contains(all, "Norcross Branch - 10.14.0.0/16: outside 10.14.0.0/16: 10.20.30.0/24 (setup)") ||
+	if !strings.Contains(all, "Branch Office - 10.14.0.0/16: outside 10.14.0.0/16: 10.20.30.0/24 (setup)") ||
 		!strings.Contains(all, "Overflow - 10.79.0.0/16: outside 10.79.0.0/16: 10.80.220.0/24 (netman)") {
 		t.Errorf("stray rows: %q", stray)
 	}
@@ -80,7 +80,7 @@ func TestHygieneFindsStrayOverlappingAndBlankRows(t *testing.T) {
 	if len(got[CBlankRows]) != 1 || got[CBlankRows][0].Why != "no network written for: security" {
 		t.Errorf("blank rows: %+v", got[CBlankRows])
 	}
-	if len(got[CSharedPublicIP]) != 1 || !strings.Contains(got[CSharedPublicIP][0].Why, "198.51.100.57 is also listed under Lauderdale Store") {
+	if len(got[CSharedPublicIP]) != 1 || !strings.Contains(got[CSharedPublicIP][0].Why, "198.51.100.57 is also listed under Store Two") {
 		t.Errorf("shared IP: %+v", got[CSharedPublicIP])
 	}
 }

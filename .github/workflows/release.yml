@@ -15,6 +15,12 @@
 # from before the script existed is read with the script from this run's commit.
 # A backfill run for a Release that exists but has no SBOM adds only the SBOM.
 #
+# Before a new Release is made, the tag's tree is built, vetted and tested
+# (go build, go vet, go test, the Python suite), offline. A Release that
+# already exists is checked against the tag: the SBOM made from the tag now
+# must have the serial number of the one attached, or the tag was moved and
+# the run fails.
+#
 # What it will not do:
 #   - replace a Release that already exists (yours to edit or delete by hand;
 #     a backfill adds a missing SBOM and touches nothing else);
@@ -58,7 +64,7 @@ jobs:
   release:
     if: github.repository == 'zany2dmax/cti-agent'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Make the Release
         env:
@@ -83,19 +89,6 @@ jobs:
             exit 1
           fi
           sbom_name="cti-agent-${tag#v}.cdx.json"
-          existing=false
-          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
-            # A manual run may add the SBOM to a Release that has none (a
-            # backfill). Anything else about an existing Release is left alone.
-            if [ "$EVENT" = workflow_dispatch ] && ! gh release view "$tag" --repo "$REPO" \
-                 --json assets -q '.assets[].name' | grep -qx "$sbom_name"; then
-              existing=true
-            else
-              echo "Release $tag already exists - left as it is"
-              exit 0
-            fi
-          fi
-
           raw() { gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$1?ref=$SHA"; }
 
           # The SBOM for this tag. The script comes from the tag itself, or, for
@@ -113,10 +106,43 @@ jobs:
             echo "::error::the SBOM for $tag could not be made (scripts/sbom.py, above); the tag breaks the no-dependency rule or the tree cannot be read - no Release made"
             exit 1
           fi
-          if [ "$existing" = true ]; then
-            gh release upload "$tag" "$sbom" --repo "$REPO"
-            echo "SBOM $sbom_name added to the existing Release $tag"
+          serial() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("serialNumber", ""))' "$1"; }
+
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            if gh release view "$tag" --repo "$REPO" --json assets -q '.assets[].name' | grep -qx "$sbom_name"; then
+              # A pushed tag never moves, and this proves it: the SBOM's serial
+              # number is made from the version and the commit, so the one on
+              # the Release and one made from the tag as it is now match only
+              # if the tag still names the commit it was released from
+              # (pre-release review, 2026-11-30: a moved tag passed silently).
+              gh release download "$tag" --repo "$REPO" --pattern "$sbom_name" --dir "$RUNNER_TEMP/released"
+              if [ "$(serial "$RUNNER_TEMP/released/$sbom_name")" != "$(serial "$sbom")" ]; then
+                echo "::error::tag $tag no longer names the commit its Release was made from - it was moved. RUNBOOK 11i: a pushed tag never moves; tag the fix as a new version"
+                exit 1
+              fi
+              echo "Release $tag already exists - left as it is (for the commit the tag still names)"
+              exit 0
+            fi
+            # A manual run may add the SBOM to a Release that has none (a
+            # backfill). Anything else about an existing Release is left alone.
+            if [ "$EVENT" = workflow_dispatch ]; then
+              gh release upload "$tag" "$sbom" --repo "$REPO"
+              echo "SBOM $sbom_name added to the existing Release $tag"
+              exit 0
+            fi
+            echo "Release $tag already exists - left as it is (made before SBOMs)"
             exit 0
+          fi
+
+          # BUILT AND TESTED BEFORE IT IS PUBLISHED. task ship pushes main, and
+          # the tag is a separate push nothing gated, so a tag on a red tree got
+          # a Release (pre-release review, 2026-11-30). The tag's own tree is
+          # built, vetted and tested here, offline and with no token in reach.
+          if ! ( cd "$src" && env -i PATH="$PATH" HOME="$RUNNER_TEMP" GOPROXY=off GOFLAGS=-mod=readonly \
+                   GOCACHE="$RUNNER_TEMP/gocache" bash -c 'go build ./... && go vet ./... && go test ./... \
+                   && python3 -m unittest discover -s fleet-kit/tests' ); then
+            echo "::error::$tag does not build or pass its tests (above) - no Release made. Fix it and tag a new version"
+            exit 1
           fi
 
           # Notes from CHANGELOG.md at this run's commit: the tag's own commit

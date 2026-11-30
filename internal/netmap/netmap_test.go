@@ -298,7 +298,7 @@ func TestTheTenX30NetworkIsPickedWhateverItsLabel(t *testing.T) {
 		{"Cabinet Shop - 10.20.0.0/16"}, {"Servers", "10.20.10.0/24", "vlan10"},
 		{"Employee LAN", "10.20.30.0/24", "vlan30"},
 		// A setup row inside ANOTHER location's block, and its own corp row.
-		{"Norcross Branch - 10.14.0.0/16"}, {"setup", "10.20.30.0/24", "vlan1"}, {"corp", "10.14.30.0/24", "vlan30"},
+		{"Branch Office - 10.14.0.0/16"}, {"setup", "10.20.30.0/24", "vlan1"}, {"corp", "10.14.30.0/24", "vlan30"},
 		// Sizes other than /24.
 		{"Paper Mill - 10.45.0.0/16"}, {"corp", "10.45.30.0/23", "vlan1"},
 		{"Small Branch - 10.62.0.0/16"}, {"corp", "10.62.30.0/26", "vlan30"},
@@ -311,11 +311,11 @@ func TestTheTenX30NetworkIsPickedWhateverItsLabel(t *testing.T) {
 		got[c.Location] += c.Subnet.Prefix.String() + " "
 	}
 	want := map[string]string{
-		"Head Office - 10.6.0.0/16":      "10.6.30.0/24 ",
-		"Cabinet Shop - 10.20.0.0/16":    "10.20.30.0/24 ",
-		"Norcross Branch - 10.14.0.0/16": "10.14.30.0/24 ",
-		"Paper Mill - 10.45.0.0/16":      "10.45.30.0/23 ",
-		"Small Branch - 10.62.0.0/16":    "10.62.30.0/26 ",
+		"Head Office - 10.6.0.0/16":    "10.6.30.0/24 ",
+		"Cabinet Shop - 10.20.0.0/16":  "10.20.30.0/24 ",
+		"Branch Office - 10.14.0.0/16": "10.14.30.0/24 ",
+		"Paper Mill - 10.45.0.0/16":    "10.45.30.0/23 ",
+		"Small Branch - 10.62.0.0/16":  "10.62.30.0/26 ",
 	}
 	for loc, w := range want {
 		if got[loc] != w {

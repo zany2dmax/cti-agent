@@ -144,3 +144,34 @@ app-owners.txt
 # enriched-*.json, so these lines win.
 !internal/enrich/testdata/*.json
 !fleet-kit/tests/testdata/enriched-sample.json
+
+# A `go build ./cmd/NAME` run at the repository root leaves the binary here.
+# Each command by its exact name, anchored to the root (a pattern like
+# fleet-* would also hide fleet-kit/).
+/checkin-bash-guard
+/cti-agent
+/cti-alert
+/cti-appreport
+/cti-appscan
+/cti-audit
+/cti-brief
+/cti-budget
+/cti-checkin-check
+/cti-checkin-verdict
+/cti-domains
+/cti-enrich
+/cti-falcon
+/cti-jira
+/cti-kev
+/cti-lock
+/cti-mailbox
+/cti-mailer
+/cti-patchtuesday
+/cti-podprobe
+/cti-sanitize
+/cti-scout
+/cti-supplier
+/cti-triage
+/cti-vmscan
+/fleet-health
+/fleet-trace

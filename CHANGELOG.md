@@ -102,6 +102,23 @@ Fixed issues found by the pre-release review of 2.0-rc7:
     would ignore `onFailure`, and refuses settings whose hook does not match
     every tool, block on failure and time out within a minute.
 
+- **The box builds exactly the commit it installs, offline.** The kit (the
+  installer, runners and units) and the Go source were two checkouts, each
+  pulled to its branch tip, so a push between the two fetches gave runners
+  from one commit and binaries from another. The Go source is now fetched at
+  the kit's own commit, and an install stops if that commit is not there.
+  `scripts/sbom.py --check` runs on the box before the first build, and the
+  build runs with `GOPROXY=off`, so a dependency is refused, not downloaded.
+- **A release is built and tested before it is published, and a moved tag
+  fails.** The Release workflow made a Release for any tag, red or green, and
+  left an existing Release alone whatever its tag now named. It now builds,
+  vets and tests the tag's tree offline first, and for an existing Release
+  rebuilds the SBOM from the tag and compares its serial number (made from
+  the version and the commit) with the attached one.
+- **Two more real names out of the tree.** A site's street name in the
+  AppSec lane guide, and three place names in the netmap test fixtures, are
+  now neutral. Names in tags already published are unchanged.
+
 ### Fixed
 
 - **The first update of a 1.x box stops before it installs anything of 2.0.**

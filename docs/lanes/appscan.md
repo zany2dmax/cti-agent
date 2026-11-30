@@ -85,8 +85,8 @@ reads nothing.
 Qualys Asset Groups the scans cover, by address (the scans' group names and the
 spreadsheet's location names do not match, so names are only for display).
 Each location's network is its **10.X.30 network** inside the /16 its header
-names, whatever the row is labelled (the sheet's own convention: HQ and 3000
-Pine label it `inside`); a location with none falls back to the row labelled
+names, whatever the row is labelled (the sheet's own convention: some
+locations label it `inside`); a location with none falls back to the row labelled
 `corp`. A location is closed only when its header **starts** with
 DECOMMISSIONED (the misspelling DECOMISSIONED counts too); a header that only
 mentions an old site it replaced stays open. It reports three things, each line naming the location, the spreadsheet row and
