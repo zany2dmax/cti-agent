@@ -9,7 +9,7 @@ import (
 
 func runWith(t *testing.T, env map[string]string, args ...string) (int, string) {
 	t.Helper()
-	t.Setenv("FLEET_ENV", "/nonexistent/fleet.env")
+	t.Setenv("FLEET_ENV_FILES", "")
 	for _, k := range []string{"POD_CLUSTER_ID", "POD_API_TOKEN"} {
 		t.Setenv(k, env[k])
 	}

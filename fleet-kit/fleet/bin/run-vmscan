@@ -37,14 +37,11 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../share/fleet-mode.sh"
 
 # Sourced here AND loaded by the binary, as every runner does: the `sudo
-# cti-agent` wrapper passes only the layout variables, so the credentials can
-# only arrive through fleet.env.
+# cti-agent` wrapper passes only the layout variables, so the settings can
+# only arrive through the files FLEET_ENV_FILES names.
 FLEET_HOME="${FLEET_HOME:-$HOME}"
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -76,7 +73,7 @@ while [ $# -gt 0 ]; do
 done
 fleet_require_mode run-vmscan "$DRY" "$REAL" "$TODEV" allow-dev
 if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
-  fail "--to-dev needs FLEET_DEV_EMAIL set in $FLEET_ENV"
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
 fi
 
 VMSCAN="$FLEET_CODE/bin/cti-vmscan"

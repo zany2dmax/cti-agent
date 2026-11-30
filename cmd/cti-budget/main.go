@@ -43,8 +43,8 @@ const (
 )
 
 func main() {
-	// fleet.env, for the FLEET_BUDGET_* ceilings. run-checkin sources it in
-	// shell, but `sudo cti-agent cti-budget status` did not, so a hand run
+	// The settings files, for the FLEET_BUDGET_* ceilings. run-checkin
+	// sources them in shell, but `sudo cti-agent cti-budget status` did not, so a hand run
 	// reported against the shipped defaults instead of the configured ones
 	// and could disagree with the heartbeat about whether it was allowed.
 	// Here rather than in run(), so the tests stay hermetic.
@@ -90,7 +90,7 @@ func run(args []string, stdout, stderr *os.File) int {
 	}
 }
 
-// storeFromEnv builds the store from fleet.env, so the ceilings are tunable
+// storeFromEnv builds the store from the settings (fleet.d/checkin.env), so the ceilings are tunable
 // without a rebuild. Every knob has a working default; an operator who sets
 // nothing gets the shipped two-hour-cadence budget.
 func storeFromEnv() *budget.Store {
@@ -148,7 +148,7 @@ func envInt(key string, def, max int) int {
 }
 
 // envDuration takes hours, possibly fractional, because "0.5" is a friendlier
-// thing to write in fleet.env than a Go duration string.
+// thing to write in a settings file than a Go duration string.
 func envDuration(key string, def time.Duration) time.Duration {
 	if v := os.Getenv(key); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {

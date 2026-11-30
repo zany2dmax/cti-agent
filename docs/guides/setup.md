@@ -39,7 +39,7 @@ would look. The installer prints the same list under **Layout**.
 | What | Where | Standard |
 |---|---|---|
 | Code | `/opt/cti-agent` (root-owned, read-only to the service) | FHS add-on software |
-| Settings | `/etc/cti-agent/fleet.env`, or `/etc/cti-agent/fleet.d/` once split per lane (11o) | FHS host config |
+| Settings | `/etc/cti-agent/fleet.d/`: `00-core.env` and one file per lane (11o) | FHS host config |
 | Secrets | `/etc/credstore.encrypted/NAME` (11n) | systemd credentials (`systemd-creds`) |
 | State | `/var/lib/cti-agent` | FHS variable state, systemd `StateDirectory=` |
 | Run output | the systemd journal: `journalctl -u 'cti-agent-*'`; hand runs `-u 'cti-manual-*'` | journald |
@@ -220,7 +220,7 @@ it. If a feature you just deployed appears to do nothing, check that binary's
 mtime before anything else:
 
 ```bash
-D=$(sudo sed -n 's/^CTI_AGENT_DIR=//p' /etc/cti-agent/fleet.env | tr -d '"')
+D=$(sudo sed -n 's/^CTI_AGENT_DIR=//p' /etc/cti-agent/fleet.d/00-core.env | tr -d '"')
 sudo ls -l "$D/cti-agent"
 sudo git -C "$D" log --oneline -1
 ```

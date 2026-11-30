@@ -73,7 +73,7 @@ type wireDomain struct {
 // its way out of the account.
 func (c *Client) Domains(ctx context.Context) ([]domains.Registration, error) {
 	if strings.TrimSpace(c.Token) == "" {
-		return nil, fmt.Errorf("godaddy: no token - set GODADDY_PAT in fleet.env")
+		return nil, fmt.Errorf("godaddy: no token - GODADDY_PAT is a secret: set it with `sudo cti-agent-secrets set GODADDY_PAT`")
 	}
 	var out []domains.Registration
 	marker := ""

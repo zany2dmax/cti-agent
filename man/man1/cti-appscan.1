@@ -371,19 +371,18 @@ lines in
 .BR \-\-delivered\-log ,
 replacing it atomically, then exit. The runner calls it only after a real send.
 .SH ENVIRONMENT
-.I fleet.env
-is loaded at start from
-.B FLEET_ENV
-(else
-.IR $FLEET_HOME/fleet.env ,
-else
-.IR /var/lib/cti\-agent/fleet.env );
-variables already in the environment win.
+The settings files
+.B FLEET_ENV_FILES
+names are loaded at start, core first; variables already in the environment
+win.
 .TP
 .BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET ", " GRAPH_MAILBOX
 Microsoft Graph, to read the mailbox. Required.
-.I fleet.env
-section 1.
+The login and secret are systemd credentials
+.RB ( "sudo cti\-agent\-secrets set " \fINAME\fR);
+.B GRAPH_MAILBOX
+is in
+.IR fleet.d/00\-core.env .
 .TP
 .B FLEET_UNAUTHENTICATED_SENDERS
 A notice from the scanner's address is read only when Exchange Online's own
@@ -405,7 +404,7 @@ replaces
 which switched the check off for every sender and is no longer honoured.
 .TP
 .B GRAPH_FOLDER
-Folder to read. Default:\~\fBinbox\fR. Section 1.
+Folder to read. Default:\~\fBinbox\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .BR QUALYS_BASE_URL ", " QUALYS_USERNAME ", " QUALYS_PASSWORD
 The WAS API. Optional here: with
@@ -417,14 +416,14 @@ empty the API is skipped, as with
 and a note says so. A
 .B QUALYS_BASE_URL
 that does not map to a known Qualys portal leaves report links as plain
-text. Section 2.
+text. Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B QUALYS_PORTAL_HOSTS
 Optional. Further Qualys UI hosts, comma-separated, that links in Qualys
 mail may point at. The US pods and the UI host of the pod in
 .B QUALYS_BASE_URL
 (qualysapi.X gives qualysguard.X) are accepted without it. A value that is not
-a plain host name stops the run. Section 2.
+a plain host name stops the run. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B APPSCAN_OWNERS_FILE
 The application owners file. Default:\~\fI/etc/cti\-agent/app\-owners.txt\fR.
@@ -484,7 +483,7 @@ than 15 days is noted.
 .TP
 .B FLEET_ORG
 Organisation name in the report banner. Default:\~\fBSecurity\fR.
-Section 4.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .BR GRAPH_LOOKBACK_HOURS ", " QUALYS_KB_MAX_AGE_HOURS ", " MAILBOX_LOOKBACK_HOURS ", " MAILBOX_MIN_AGE_HOURS
 Not used, but validated by the shared configuration loader: a
@@ -492,9 +491,10 @@ non-integer value, or a mailbox window that breaks its rules (see
 .BR cti\-agent (1)),
 stops the run before anything is read.
 .TP
-.BR FLEET_ENV ", " FLEET_HOME
-Locate
-.IR fleet.env .
+.B FLEET_ENV_FILES
+The settings files to load, space-separated, core first. Each unit and the
+.BR cti\-agent (1)
+wrapper set it; unset, no file is loaded.
 .PP
 .BR WAS_TO " and " WAS_ALLOW_TO
 are read by
@@ -502,8 +502,10 @@ are read by
 not by this command.
 .SH FILES
 .TP
-.I /etc/cti\-agent/fleet.env
-Graph and Qualys credentials.
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/appscan.env
+Settings, core then the lane's own. The Graph and Qualys credentials are
+systemd credentials in
+.IR /etc/credstore.encrypted/ .
 .TP
 .I /etc/cti\-agent/app\-owners.txt
 Who owns each application; see

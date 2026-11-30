@@ -44,9 +44,10 @@ broke. Read them as reference, not as a recipe.
 1. **Ingest.** Run the Go agent. It reads the CTI mailbox, extracts
    CVEs, looks them up in the configured scanner, writes markdown.
    ```
-   cd "$CTI_AGENT_DIR" && set -a && . $FLEET_ENV && set +a && \
+   cd "$CTI_AGENT_DIR" && \
      REPORT_PATH=$FLEET_HOME/reports/raw-$(date +%F).md ./cti-agent
    ```
+   It loads the settings files `$FLEET_ENV_FILES` names itself.
    If Graph auth fails, stop and post to the board — do not send a digest built
    on stale data without labeling it stale.
 

@@ -126,16 +126,17 @@ fleet_dryrun_dir() {
 }
 
 
-# ── secrets as systemd credentials (step 2 of splitting fleet.env) ───────────
+# ── secrets as systemd credentials ──────────────────────────────────────────
 # A unit imports only the secrets its programs read (ImportCredential=), and
 # systemd decrypts them into $CREDENTIALS_DIRECTORY, one file per secret, gone
 # when the run ends. Go, Python and these helpers read the file first and the
-# environment second, so the move is one secret at a time.
+# environment second.
 #
-# fleet_secrets_from_credentials - call right after sourcing fleet.env. For
-# every secret systemd provided as a file, unset the environment copy that
-# fleet.env (still) holds, so no child of this runner inherits it: the child
-# reads the file instead. Secrets with no credential yet are left alone.
+# fleet_secrets_from_credentials - call right after sourcing the settings
+# files. For every secret systemd provided as a file, unset any environment
+# copy (one written by mistake in a settings file, say, or handed down by
+# whoever started this), so no child of this runner inherits it: the child
+# reads the file instead. Secrets with no credential are left alone.
 fleet_secrets_from_credentials() {
   local d="${CREDENTIALS_DIRECTORY:-}" f n
   [ -n "$d" ] && [ -d "$d" ] || return 0

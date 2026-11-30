@@ -16,7 +16,7 @@
 //     holds is created with Read scopes only, and this code could not use a
 //     Write scope if one were granted by mistake.
 //   - Talk to anything but a CrowdStrike API host. FALCON_BASE_URL is checked
-//     against the published cloud hosts, so a typo in fleet.env cannot send
+//     against the published cloud hosts, so a typo in the setting cannot send
 //     the client secret to another server.
 //   - Log or print the token, the secret or a response body. Errors carry the
 //     API's own error message, sanitised and shortened, and the HTTP status.

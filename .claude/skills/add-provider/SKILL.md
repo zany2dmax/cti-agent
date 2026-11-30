@@ -49,9 +49,9 @@ conversation, not this skill.
    - `fleet-kit/tests/test_registries.py`
 
 4. **Settings.**
-   - Add the tool's settings to `fleet-kit/fleet/fleet.env.example`, in its
-     section, with a comment saying what each is and that empty or `none`
-     means off.
+   - Add the tool's settings to `fleet-kit/fleet/fleet.d.example/`, in its
+     lane's file (`00-core.env` if several lanes read them), with a comment
+     saying what each is and that empty or `none` means off.
    - Add any secret to `settings.manifest` by hand as `secret: yes`, and a
      login as `credential: yes`.
    - Then run, and review the diff:

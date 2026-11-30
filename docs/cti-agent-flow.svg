@@ -126,7 +126,7 @@
 <path d="M404 552 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text class="ts hw" x="426" y="556" style="fill:#1A1A1A">5  quarantine steering files</text>
 <path d="M404 573 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="ts hw" x="426" y="577" style="fill:#1A1A1A">6  fleet.env: modes, path checks</text>
+<text class="ts hw" x="426" y="577" style="fill:#1A1A1A">6  fleet.d: modes, path checks</text>
 <path d="M404 594 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text class="ts hw" x="426" y="598" style="fill:#7B3FBF">7  pull Go source, build tools</text>
 <path d="M404 615 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>

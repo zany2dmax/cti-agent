@@ -10,10 +10,10 @@ import (
 const errexit = "#!/usr/bin/env bash\nset -euo pipefail\n"
 
 func TestTheExactLineThatKilledAnInstall(t *testing.T) {
-	// Verbatim from install-fedora.sh. It ended the script four lines after
-	// "daemon-reload" on the first box whose fleet.env had no
+	// From install-fedora.sh, the settings file renamed. It ended the script
+	// four lines after "daemon-reload" on the first box whose settings had no
 	// FLEET_PATCHTUESDAY_TIME, and nothing printed.
-	src := errexit + `_pt="$(grep -E '^FLEET_PATCHTUESDAY_TIME=' "$CONF_DIR/fleet.env" 2>/dev/null | tail -1 | cut -d= -f2-)"`
+	src := errexit + `_pt="$(grep -E '^FLEET_PATCHTUESDAY_TIME=' "$CONF_DIR/fleet.d/00-core.env" 2>/dev/null | tail -1 | cut -d= -f2-)"`
 	f := Scan("install-fedora.sh", src)
 	if len(f) != 1 {
 		t.Fatalf("missed the line that cost us an install: %+v", f)
@@ -45,7 +45,7 @@ func TestTwoStatementsOnOneLineAreBothChecked(t *testing.T) {
 	// `local cur; cur="$(...)"`. The leading token is `local`, so a whole-line
 	// assignment test sees nothing and waves it through - and this exact line
 	// is what made check_path's "KEY is unset" diagnostic unreachable.
-	src := errexit + `      local cur; cur="$(grep -E "^$1=" "$CONF_DIR/fleet.env" 2>/dev/null | tail -1)"`
+	src := errexit + `      local cur; cur="$(grep -E "^$1=" "$CONF_DIR/fleet.d/00-core.env" 2>/dev/null | tail -1)"`
 	if f := Scan("install-fedora.sh", src); len(f) != 1 {
 		t.Fatalf("a second-statement assignment was not flagged: %+v", f)
 	}

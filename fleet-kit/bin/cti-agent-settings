@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""cti-agent-settings - split fleet.env into core plus one file per lane.
+"""cti-agent-settings - split a 1.x fleet.env into core plus one file per lane.
 
     sudo cti-agent-settings status            split or not; which files, how many settings each
     sudo cti-agent-settings split --dry-run   which setting would go to which file (names only)
     sudo cti-agent-settings split --for-real  write /etc/cti-agent/fleet.d/ and move fleet.env aside
 
-STEP 3 OF SPLITTING fleet.env (RUNBOOK 11o). Every unit loaded all of
-fleet.env, so every lane saw every other lane's recipients and switches. After
-the split:
+MOVING FROM 1.x (RUNBOOK 11o). A 1.x box kept every setting in one
+/etc/cti-agent/fleet.env, so every lane saw every other lane's recipients and
+switches. Since 2.0 nothing reads that file: the settings are
 
   /etc/cti-agent/fleet.d/00-core.env   what several lanes read (the mailbox,
                                        the operator, paths, the scanner, ...)
@@ -232,8 +232,8 @@ def cmd_status(out):
         n = sum(1 for k, _v, _b in entries(f.read_text(encoding="utf-8", errors="replace")))
         print(f"  {f.name:<22} {n} setting(s)", file=out)
     if env.is_file():
-        print(f"{env} still exists: every unit loads it first, so the split does not separate the lanes yet."
-              " Move it aside once the lanes' dry runs pass.", file=out)
+        print(f"{env} still exists, and nothing reads it: anything set only there is not set at all."
+              " Copy what is still needed into fleet.d, then move it aside.", file=out)
     return 0
 
 

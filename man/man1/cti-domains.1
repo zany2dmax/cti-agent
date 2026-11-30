@@ -364,9 +364,9 @@ How many times a web request that got no response at all is repeated. A
 response of any status is an answer and is never retried.
 Default:\~\fB1\fR.
 .SH ENVIRONMENT
-Read from the process environment, after
-.I fleet.env
-is loaded (existing environment variables win).
+Read from the process environment, after the settings files
+.B FLEET_ENV_FILES
+names are loaded (existing environment variables win).
 .TP
 .B DOMAINS_FILE
 Inventory path when
@@ -406,7 +406,7 @@ is off.
 .B PROOFPOINT_POD_IPS
 Proofpoint on Demand addresses or CIDR ranges that some SPF records list
 directly to stay under SPF's limit of 10 DNS lookups, separated by commas
-(fleet.env is sourced by the shell, so no spaces). An SPF listing one counts as authorising Proofpoint on Demand. Empty:
+(the settings files are sourced by the shell, so no spaces). An SPF listing one counts as authorising Proofpoint on Demand. Empty:
 none.
 .TP
 .B DOMAINS_SPF_VENDORS
@@ -480,10 +480,9 @@ The service allows one session per token: do not run
 .BR cti\-podprobe (1)
 while the weekly runs.
 .TP
-.BR FLEET_HOME ", " FLEET_ENV ", " FLEET_ORG
-Fleet layout, the
-.I fleet.env
-path, and the organisation name in the report banner.
+.BR FLEET_HOME ", " FLEET_ENV_FILES ", " FLEET_ORG
+Fleet layout, the settings files to load (space-separated, core first), and
+the organisation name in the report banner.
 .SH FILES
 .TP
 .I /etc/cti\-agent/domains.txt
@@ -491,8 +490,10 @@ The inventory. Kept outside the repository, which is public;
 .B root:ctiagent
 0640.
 .TP
-.I /etc/cti\-agent/fleet.env
-Settings and the GoDaddy token.
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/domains.env
+Settings, core then the lane's own. The GoDaddy token is a systemd
+credential in
+.IR /etc/credstore.encrypted/ .
 .TP
 .I /var/lib/cti\-agent/state/domains\-state.json
 Last run's observations, 0600. Delete it to start a fresh baseline.

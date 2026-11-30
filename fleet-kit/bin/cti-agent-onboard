@@ -18,9 +18,8 @@ Run it after install-fedora.sh, on a new box or when adding a lane. It asks:
 
 Then it runs `fleet-config check` and prints its result.
 
-It writes where the box keeps its settings: the fleet.d file each setting
-belongs in (settings.manifest's file:) on a split box, else fleet.env. A
-setting's existing line is replaced, a commented-out one is uncommented, and
+It writes each setting into the /etc/cti-agent/fleet.d file it belongs in
+(settings.manifest's file:). A setting's existing line is replaced, a commented-out one is uncommented, and
 anything else is appended with the example's comment. Each file keeps its
 owner and mode (root:ctiagent 0640) and is replaced atomically. It never
 writes a secret into a file, never prints a value it did not just read from
@@ -80,7 +79,9 @@ def examples():
     d = CODE / "share" / "fleet.d.example"
     for p in sorted(d.glob("*.env")):
         items, comments = [], []
-        for raw in p.read_text(encoding="utf-8").splitlines()[4:]:  # past the header
+        # The header and each "# ══ SECTION ══" line are paragraphs of their
+        # own, so the blank line after them keeps them out of a comment.
+        for raw in p.read_text(encoding="utf-8").splitlines():
             m = KEY_LINE.match(raw.strip())
             if m:
                 items.append((m.group(2), m.group(1) == "", comments))
@@ -119,17 +120,19 @@ def required(man_path):
 
 
 def layout():
-    """("split", fleet.d) or ("single", fleet.env), or None before the installer has run."""
-    if (CONF / "fleet.d" / "00-core.env").is_file() and not (CONF / "fleet.env").is_file():
-        return "split", CONF / "fleet.d"
-    if (CONF / "fleet.env").is_file():
-        return "single", CONF / "fleet.env"
+    """The fleet.d folder, or None before the installer has written it."""
+    if (CONF / "fleet.d" / "00-core.env").is_file():
+        return CONF / "fleet.d"
     return None
 
 
-def settings_files(kind, where):
-    if kind == "single":
-        return [where]
+def old_env():
+    """The 1.x settings file. Nothing reads it since 2.0, and this writes only
+    fleet.d: a box that still has one is told how to move it."""
+    return CONF / "fleet.env"
+
+
+def settings_files(where):
     return [where / "00-core.env"] + sorted(p for p in where.glob("*.env") if p.name != "00-core.env")
 
 
@@ -140,10 +143,10 @@ def unquote(v):
     return v
 
 
-def current(kind, where):
+def current(where):
     """{key: value} as the units would read them: later files and lines win."""
     vals = {}
-    for p in settings_files(kind, where):
+    for p in settings_files(where):
         if p.is_file():
             for raw in p.read_text(encoding="utf-8", errors="replace").splitlines():
                 m = KEY_LINE.match(raw.strip())
@@ -152,9 +155,7 @@ def current(kind, where):
     return vals
 
 
-def target(kind, where, key, man):
-    if kind == "single":
-        return where
+def target(where, key, man):
     return where / (man.get(key, {}).get("file") or "00-core.env")
 
 
@@ -248,11 +249,14 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
     if a.for_real and os.geteuid() != 0 and "CTI_CONF_DIR" not in os.environ:
         print("cti-agent-onboard: run with sudo (it writes /etc)", file=err)
         return 2
-    where = layout()
-    if where is None:
-        print(f"cti-agent-onboard: no settings in {CONF} yet - run install-fedora.sh first", file=err)
+    path = layout()
+    if path is None:
+        print(f"cti-agent-onboard: no {CONF / 'fleet.d' / '00-core.env'} yet - run install-fedora.sh first", file=err)
+        if old_env().is_file():
+            print(f"  {old_env()} is a 1.x settings file, and nothing reads it since 2.0. Move it first:"
+                  " sudo cti-agent-secrets import, delete the stored secrets' lines, then"
+                  " sudo cti-agent-settings split --dry-run, then --for-real.", file=err)
         return 1
-    kind, path = where
     try:
         all_lanes, man, ex, needs = lanes(), manifest(), examples(), lane_needs()
         req = required(CODE / "settings.manifest")
@@ -260,8 +264,11 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
         print(f"cti-agent-onboard: {e} - is the fleet installed in {CODE}?", file=err)
         return 1
     known = [n for n, *_ in all_lanes]
-    vals = current(kind, path)
-    p(f"Settings: {path} ({'one fleet.d file per lane' if kind == 'split' else 'one file'})")
+    vals = current(path)
+    p(f"Settings: {path} (one fleet.d file per lane)")
+    if old_env().is_file():
+        p(f"  warning: {old_env()} is still here, and nothing reads it since 2.0 - what is only in it"
+          " is not set. sudo cti-agent fleet-config check says how to move it.")
 
     # 1. The lanes.
     now = vals.get("FLEET_LANES", "")
@@ -290,7 +297,7 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
         models = []
 
     def where_to(key):
-        return f" -> {target(kind, path, key, man).name}" if kind == "split" else ""
+        return f" -> {target(path, key, man).name}"
 
     if a.dry_run:
         if lanes_value != now:
@@ -309,7 +316,7 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
     edits = {}
     if lanes_value != now:
         if lanes_value:
-            edits.setdefault(target(kind, path, "FLEET_LANES", man), []).append(("FLEET_LANES", lanes_value, []))
+            edits.setdefault(target(path, "FLEET_LANES", man), []).append(("FLEET_LANES", lanes_value, []))
         else:
             p("  FLEET_LANES is set; all lanes were chosen - delete its line to run every lane")
     if todo:
@@ -323,11 +330,11 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
             if not reply:
                 break
             try:
-                edits.setdefault(target(kind, path, key, man), []).append((key, render_value(reply), comment))
+                edits.setdefault(target(path, key, man), []).append((key, render_value(reply), comment))
                 break
             except ValueError as e:
                 p(f"  {e}; try again, or Enter to skip")
-    gid = (path if kind == "split" else path.parent).stat().st_gid
+    gid = path.stat().st_gid
     for file, items in edits.items():
         text = file.read_text(encoding="utf-8") if file.exists() else ""
         for key, value, comment in items:

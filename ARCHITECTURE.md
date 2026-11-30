@@ -583,7 +583,7 @@ cmd/cti-mailer/                the single outbound channel, and the recipient ga
 cmd/cti-patchtuesday/          monthly Microsoft Patch Tuesday synopsis
 
 internal/config/               environment/config loading, per-command requirements
-internal/fleetenv/             the single fleet.env reader every command uses
+internal/fleetenv/             loads the FLEET_ENV_FILES settings files; every command uses it
 internal/health/               the lane health contract: the report, the org's declared gaps, the delta
 internal/version/              the build stamp every command reports
 internal/safelog/              makes attacker-influenced text safe for a log record
@@ -649,7 +649,7 @@ fleet-kit/bin/dev-run          local pipeline runner: doctor/ingest/enrich/brief
 fleet-kit/bin/cti-agent-onboard  root tool: a box's lanes, their settings and secrets
 fleet-kit/bin/cti-agent-doctor root tool, read-only: is this box healthy?
 fleet-kit/bin/cti-agent-secrets  root tool: store or rotate a secret (systemd credentials)
-fleet-kit/bin/cti-agent-settings root tool: split fleet.env into core plus one file per lane
+fleet-kit/bin/cti-agent-settings root tool: convert a 1.x settings file into fleet.d/
 fleet-kit/bin/org-pack         checks an org pack, and composes it onto the core prompts
 fleet-kit/update-fedora.sh     cti-agent-update: snapshot, install, roll back on failure;
                                --rollback by hand (snapshots in /var/lib/cti-agent-update)
@@ -664,7 +664,7 @@ fleet-kit/fleet/CLAUDE.md      the orchestrator's standing instructions, its lan
                                generated (installed to /opt/cti-agent/orchestrator)
 fleet-kit/fleet/lanes.list     generated: each lane, its units, checks and programs
                                (in /opt/cti-agent/share; FLEET_LANES names lanes from it)
-fleet-kit/fleet/fleet.d.example/  generated: fleet.env.example, one file per lane
+fleet-kit/fleet/fleet.d.example/  every setting with its comment: 00-core.env + one file per lane
 fleet-kit/fleet/lane-settings.list  generated: each lane's settings and secrets, for onboard
 fleet-kit/fleet/checkin-settings.json  root-owned settings for the beat
 fleet-kit/fleet/agents/        triage-reader, triage-judge (advisory triage), supplier: no-tools agents' instructions

@@ -20,7 +20,7 @@
 // consequences:
 //
 //   - install-fedora.sh read four optional FLEET_* keys this way. The first box
-//     whose fleet.env predated the Patch Tuesday lane exited four lines after
+//     whose settings predated the Patch Tuesday lane exited four lines after
 //     printing "daemon-reload", with 400 lines left. No wrapper update, no
 //     version manifest, no verification - and the tail of the output was
 //     indistinguishable from a successful install.
@@ -157,7 +157,7 @@ func substitution(line string) (string, bool) {
 // Per statement, not per line, because the shape that made check_path's own
 // "KEY is unset" branch unreachable was two statements on one line:
 //
-//	local cur; cur="$(grep -E "^$1=" "$CONF_DIR/fleet.env" | tail -1)"
+//	local cur; cur="$(grep -E "^$1=" "$CONF_DIR/fleet.d/00-core.env" | tail -1)"
 //
 // The leading token there is `local`, so a whole-line test sees no assignment
 // and waves it through - which is precisely the line that needed catching.

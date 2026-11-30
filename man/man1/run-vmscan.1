@@ -133,7 +133,7 @@ anything; it never waits and never runs beside the real run. A real run
 waits for it up to
 .B FLEET_LOCK_WAIT_SECONDS
 (from
-.IR fleet.env ,
+.IR fleet.d/00\-core.env ,
 default 600, under the unit's
 .BR TimeoutStartSec ),
 then, if another real run still holds it, fails with exit status 1, so the

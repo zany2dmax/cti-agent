@@ -85,7 +85,7 @@ func defaultInventory() string {
 
 func run() int {
 	// Before flag defaults are computed, so DOMAINS_FILE and FLEET_HOME from
-	// fleet.env apply to a run by hand exactly as they do under systemd.
+	// the settings files apply to a run by hand exactly as they do under systemd.
 	fleetenv.Load()
 
 	inventory := flag.String("inventory", defaultInventory(), "the domain list (one per line, \"send\" marks a sender)")
@@ -184,7 +184,7 @@ func run() int {
 	} else if *noRegistrar {
 		logf("note   : --no-registrar - registration, expiry and account checks skipped")
 	} else if tok := strings.TrimSpace(fleetenv.Secret("GODADDY_PAT")); tok == "" {
-		opt.RegistrarErr = "GODADDY_PAT is not set in fleet.env"
+		opt.RegistrarErr = "GODADDY_PAT is not set (a secret: `sudo cti-agent-secrets set GODADDY_PAT`)"
 		logf("warn   : %s - registrar checks skipped", opt.RegistrarErr)
 	} else {
 		reg := registrarFor(tok)
@@ -276,7 +276,7 @@ func run() int {
 			cluster := strings.TrimSpace(fleetenv.Secret("POD_CLUSTER_ID"))
 			token := strings.TrimSpace(fleetenv.Secret("POD_API_TOKEN"))
 			if cluster == "" || token == "" {
-				gwStatus.Err = "POD_CLUSTER_ID and POD_API_TOKEN are not both set in fleet.env"
+				gwStatus.Err = "POD_CLUSTER_ID and POD_API_TOKEN are not both set (credentials: `sudo cti-agent-secrets set NAME`)"
 				return
 			}
 			// Its own deadline, not the lane's 30 minutes: a week of mail is

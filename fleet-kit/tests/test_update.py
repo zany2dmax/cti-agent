@@ -294,10 +294,10 @@ exit 7
         git(self.kit, "commit", "-q", "-m", "the fork's layout")
         git(self.kit, "push", "-q", "origin", "main")
         b = self.root
-        for d in ("srv/fleet/code/bin", "srv/fleet/etc"):
+        for d in ("srv/fleet/code/bin", "srv/fleet/etc/fleet.d"):
             (b / d).mkdir(parents=True)
         (b / "srv/fleet/code/bin/cti-scout").write_text("relocated binary\n")
-        (b / "srv/fleet/etc/fleet.env").write_text("X=1\n")
+        (b / "srv/fleet/etc/fleet.d/00-core.env").write_text("X=1\n")
         r = self.run_update("--for-real")
         self.assertEqual(r.returncode, 0, r.stderr)
         snap = sorted((b / "var/lib/cti-agent-update").iterdir())[-1]
@@ -305,7 +305,7 @@ exit 7
         with tarfile.open(snap / "code.tgz") as t:
             self.assertIn("./bin/cti-scout", t.getnames())
         with tarfile.open(snap / "conf.tgz") as t:
-            self.assertIn("./fleet.env", t.getnames())
+            self.assertIn("./fleet.d/00-core.env", t.getnames())
         self.assertFalse((snap / "memory.db").exists(), "the FHS state was snapshotted, not the layout's")
 
     def test_a_bad_layout_stops_it_before_the_fetch(self):

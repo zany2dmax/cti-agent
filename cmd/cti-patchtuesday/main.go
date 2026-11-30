@@ -104,9 +104,9 @@ func main() {
 		os.Exit(2)
 	}
 
-	// fleet.env. The runner sources it in shell before calling this, so under
-	// systemd this is a no-op; `sudo cti-agent cti-patchtuesday` does not, and
-	// the wrapper passes only the FLEET_* layout. Without this that by-hand
+	// The settings files (FLEET_ENV_FILES). The runner sources them in shell
+	// before calling this, so under systemd this is a no-op; `sudo cti-agent
+	// cti-patchtuesday` does not, and the wrapper only names the files. Without this that by-hand
 	// run reports the three Qualys credentials missing and then reports every
 	// CVE as NOT MEASURED - the same latent fault that surfaced in
 	// cti-mailbox. Existing environment always wins, so the runner's values

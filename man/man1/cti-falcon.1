@@ -147,13 +147,9 @@ Print the result as JSON instead of text.
 Give up after this long. Default: 2m, and at least 15m for
 .BR \-\-new\-apps .
 .SH ENVIRONMENT
-Read from the environment, or from
-.I fleet.env
-.RB ( FLEET_ENV ,
-or
-.I fleet.env
-under
-.BR FLEET_HOME ).
+Read from the environment, or from the settings files
+.B FLEET_ENV_FILES
+names; the client ID, base URL and secret are systemd credentials.
 There is no flag for the secret.
 .TP
 .B FALCON_BASE_URL

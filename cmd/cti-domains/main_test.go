@@ -44,7 +44,7 @@ func TestRunEndToEnd(t *testing.T) {
 	}
 	t.Setenv("GODADDY_PAT", "test-pat")
 	t.Setenv("DOMAINS_DNS_SERVERS", "")
-	t.Setenv("FLEET_ENV", filepath.Join(dir, "absent.env"))
+	t.Setenv("FLEET_ENV_FILES", "")
 	registrarFor = func(tok string) domains.Registrar {
 		if tok != "test-pat" {
 			t.Errorf("token = %q", tok)
@@ -138,7 +138,7 @@ func runGateway(t *testing.T, mode string, gw fakeGateway) (string, string) {
 	}
 	t.Setenv("GODADDY_PAT", "test-pat")
 	t.Setenv("DOMAINS_DNS_SERVERS", "")
-	t.Setenv("FLEET_ENV", filepath.Join(dir, "absent.env"))
+	t.Setenv("FLEET_ENV_FILES", "")
 	t.Setenv("DOMAINS_MAIL_GATEWAY", mode)
 	t.Setenv("DOMAINS_GATEWAY_DAYS", "")
 	t.Setenv("POD_CLUSTER_ID", "cluster-example")

@@ -18,7 +18,7 @@ import "path/filepath"
 var (
 	// CodeDir is the code: binaries, runners, the orchestrator's files.
 	CodeDir = "/opt/cti-agent"
-	// ConfDir is the config: fleet.env or fleet.d, domains.txt, the org pack.
+	// ConfDir is the config: the fleet.d settings files, domains.txt, the org pack.
 	ConfDir = "/etc/cti-agent"
 	// StateDir is the service account's state: memory.db, reports, traces.
 	StateDir = "/var/lib/cti-agent"

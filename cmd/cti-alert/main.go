@@ -117,7 +117,7 @@ func main() {
 	// never a quiet fallback to the operator's mailbox.
 	dev := strings.TrimSpace(os.Getenv("FLEET_DEV_EMAIL"))
 	if *toDev && dev == "" {
-		fmt.Fprintln(os.Stderr, "cti-alert: --to-dev needs FLEET_DEV_EMAIL set in fleet.env")
+		fmt.Fprintln(os.Stderr, "cti-alert: --to-dev needs FLEET_DEV_EMAIL set in "+fleetenv.CoreFile())
 		os.Exit(2)
 	}
 

@@ -9,6 +9,8 @@ The checks, each OK, WARN or FAIL:
   version      the installed release (/etc/cti-agent/version) against the kit
                it was installed from; a box behind its own kit was not reinstalled
   settings     fleet-config check: missing, misspelt or misplaced settings
+  old settings a 1.x /etc/cti-agent/fleet.env left on the box: nothing reads
+               it since 2.0, so what is only in it is not set - a FAIL
   units        any of the fleet's systemd units in a failed state
   timers       every timer of a lane this box runs (FLEET_LANES) is enabled;
                patchtuesday's is off on purpose and is only a WARN
@@ -56,9 +58,9 @@ def run(cmd, **kw):
 
 
 def settings():
-    """KEY=value from the files the units load: fleet.env, else fleet.d (later wins)."""
-    files = [CONF / "fleet.env"] if (CONF / "fleet.env").is_file() else \
-        [CONF / "fleet.d" / "00-core.env"] + sorted(p for p in (CONF / "fleet.d").glob("*.env") if p.name != "00-core.env")
+    """KEY=value from the files the units load: fleet.d, core first (later wins)."""
+    files = [CONF / "fleet.d" / "00-core.env"] + sorted(
+        p for p in (CONF / "fleet.d").glob("*.env") if p.name != "00-core.env")
     vals = {}
     for p in files:
         if p.is_file():
@@ -96,6 +98,22 @@ def check_settings():
     # A setting in core that belongs in a lane's file is still read: a WARN.
     state = "FAIL" if n else ("WARN" if " to move out of core" in line else "OK")
     return state, line[len("result: "):] + ("" if state == "OK" else " - sudo cti-agent fleet-config check")
+
+
+def check_old_settings():
+    """A 1.x fleet.env still on the box. Nothing has read it since 2.0, so a
+    lane whose setting or secret is only there runs without it - loudly here,
+    rather than as a lane that quietly does less."""
+    old = CONF / "fleet.env"
+    if not old.is_file():
+        return "OK", f"no {old} (nothing reads one since 2.0)"
+    if (CONF / "fleet.d" / "00-core.env").is_file():
+        fix = ("store any secret still in it (sudo cti-agent-secrets status, then import),"
+               " copy any setting still needed into fleet.d, then delete it")
+    else:
+        fix = ("store its secrets (sudo cti-agent-secrets import), delete their lines,"
+               " then sudo cti-agent-settings split --dry-run, then --for-real")
+    return "FAIL", f"{old} is still here and nothing reads it since 2.0: {fix}"
 
 
 def systemctl():
@@ -248,7 +266,8 @@ def main(argv=None, out=sys.stdout):
     a = ap.parse_args(argv)
     vals = settings() if CONF.is_dir() else {}
     results = []
-    for name, fn in (("version", check_version), ("settings", check_settings), ("units", check_units),
+    for name, fn in (("version", check_version), ("settings", check_settings),
+                     ("old settings", check_old_settings), ("units", check_units),
                      ("timers", lambda: check_timers(vals)), ("credentials", check_credentials),
                      ("lane health", lambda: check_lane_health(vals)),
                      ("org pack", check_org_pack), ("beat files", check_beat_files)):

@@ -598,7 +598,7 @@ func newTickets(project string, fileJira bool) supplier.Tickets {
 	return t
 }
 
-// splitList parses a comma-separated fleet.env list, dropping empties.
+// splitList parses a comma-separated settings list, dropping empties.
 func splitList(s string) []string {
 	var out []string
 	for _, a := range strings.Split(s, ",") {

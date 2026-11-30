@@ -41,7 +41,7 @@ class RunCredcheck(unittest.TestCase):
 
     def run_it(self, lanes=None):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "FLEET_HOME": str(self.home),
-               "FLEET_CODE": str(self.code), "FLEET_ENV": str(self.dir / "absent.env"),
+               "FLEET_CODE": str(self.code), "FLEET_ENV_FILES": str(self.dir / "absent.env"),
                "CREDENTIALS_DIRECTORY": str(self.creds)}
         if lanes is not None:
             env["FLEET_LANES"] = lanes

@@ -132,9 +132,9 @@ key would otherwise be silently ignored. `exec` must run something under
   TOML: the installer, `fleet-timers` and `fleet-config`, which use it for
   `FLEET_LANES`. `internal/checkin/lanes_gen.go` also maps each unit to its
   lane, for the verdict.
-- **`fleet-kit/fleet/fleet.d.example/`**: `fleet.env.example` cut into the
-  files a split box keeps, one per lane plus `00-core.env`, each setting with
-  its comment. Secrets and logins are left out. `cti-agent-onboard` takes
+- **`fleet-kit/fleet/fleet.d.example/`**: the files a box keeps, one per
+  lane plus `00-core.env`, each setting with its comment. The lane generator
+  keeps each setting in the file `settings.manifest`'s `file:` names. Secrets and logins are left out. `cti-agent-onboard` takes
   each setting's comment and file from here, and `task lane:write` runs the
   lane generator again after the settings one, because these follow
   `settings.manifest`.

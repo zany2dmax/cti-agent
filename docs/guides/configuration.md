@@ -1,27 +1,33 @@
 # Configuring the fleet
 
-Where the settings live (`fleet.env`, or `fleet.d/` per lane), how secrets are
-stored as systemd credentials, and the org pack. [lanes.md](../lanes.md) lists
-each lane's own settings and secrets.
+Where the settings live (`/etc/cti-agent/fleet.d/`, one file per lane), how
+secrets are stored as systemd credentials, and the org pack.
+[lanes.md](../lanes.md) lists each lane's own settings and secrets.
 
 Moved here from the RUNBOOK. Each section keeps its number, so a "RUNBOOK 11n"
 pointer still names it.
 
 - [4. Configuration](#4-configuration)
-- [11m. What is in fleet.env](#11m-what-is-in-fleetenv)
-- [11n. Moving secrets into systemd credentials](#11n-moving-secrets-into-systemd-credentials)
+- [11m. Checking the settings](#11m-checking-the-settings)
+- [11n. Secrets in systemd credentials](#11n-secrets-in-systemd-credentials)
 - [11o. Settings per lane](#11o-settings-per-lane)
+- [Coming from 1.x](#coming-from-1x)
 - [11p. The org pack](#11p-the-org-pack)
 
 ---
 
 ## 4. Configuration
 
-One file, `fleet.env` in production or `.env` in a checkout. Every Go command
-reads it through `internal/fleetenv`, and the `cti-agent` wrapper loads it as
-the service account before starting any command (Python lanes and `fleet-db`
-included), so a run by hand gets the same settings systemd gives it.
-`export KEY=value` and `KEY=value` both work.
+In production the settings are in `/etc/cti-agent/fleet.d/`: `00-core.env`
+for what the lanes share, and `<lane>.env` for each lane's own (11o). In a
+checkout they are in `.env`. Each systemd unit loads core, then its lane's
+file. The `cti-agent` wrapper gives a run by hand the same files, as the
+service account, before starting any command (Python lanes and `fleet-db`
+included). `FLEET_ENV_FILES` is the list a run loads, core first; every Go
+command reads it through `internal/fleetenv`. `export KEY=value` and
+`KEY=value` both work. Secrets are never in these files: they are systemd
+credentials (11n). The secrets in the tables below are stored with
+`sudo cti-agent-secrets set NAME`.
 
 ### Microsoft Graph — required
 
@@ -100,15 +106,15 @@ regression test.
 
 The full annotated reference, including every fleet-only setting, is
 [fleet-kit/README.md → Configuration reference](../../fleet-kit/README.md#configuration-reference).
-`fleet.env.example` is the authoritative list.
+The files in `fleet-kit/fleet/fleet.d.example/` are the authoritative list,
+one per lane, as a box keeps them.
 
 ---
 
-## 11m. What is in fleet.env
+## 11m. Checking the settings
 
-`fleet.env` holds about 165 settings. Before the split, every unit loaded all
-of it, so every lane carried every secret. `fleet-config` was step 1 of
-splitting it. It shows what the file holds, and never prints a value:
+The fleet has about 165 settings. `fleet-config` shows what the files hold,
+which program reads each setting, and what is wrong. It never prints a value:
 
 ```bash
 sudo cti-agent fleet-config check
@@ -126,15 +132,19 @@ sudo cti-agent fleet-config list --by-reader
 | `REFERENCES THAT EXPAND TO NOTHING` | A `$NAME` in a value whose key isn't set above that line. Bash reads the file top to bottom, so it expands to nothing. Move the helper up, or set it. |
 | `HELPERS` | Keys no code reads that other settings use as `$NAME` (a team list added to several address lists, say). Not a problem. |
 | `EQUAL TO THE DEFAULT` / `SET TO NOTHING` | Can be removed: the code does the same without them. |
-| `SECRETS SET` | Each secret, and the programs that actually read it. Step 2 grants each secret only to those. |
+| `IN THE WRONG FILE` | A setting in a file its lane does not load, so the lane never sees it. Move it to the file `settings.manifest` names. |
+| `IN CORE, BELONGS IN A LANE'S FILE` | Still read, but every lane sees it. Move it to its lane's file. |
+| A secret or login in a file | Secrets and logins are systemd credentials (11n). Store it with `sudo cti-agent-secrets set NAME` and delete the line. |
 
-It exits 1 only for the problems (missing, unknown, set twice, not a
-setting, references that expand to nothing), so it can gate an install. Removable
+It checks every file in `fleet.d/`. It exits 1 only for the problems
+(missing, unknown, set twice, not a setting, references that expand to
+nothing), so it can gate an install. Removable
 settings aren't problems.
 
 **Where its knowledge comes from.** `/opt/cti-agent/settings.manifest`, built
 from the code by `scripts/settings-manifest`. Every key in the code and in
-`fleet.env.example` is listed, with the programs that read it. For Go, that
+the example settings is listed, with the programs that read it and the
+`fleet.d` file it belongs in. For Go, that
 includes every command that imports the package reading it. A test fails the
 build if the manifest drifts from the code. Kept by hand in that file: which
 keys are secrets, when a key is required, and a default the scanner can't
@@ -147,11 +157,9 @@ git diff fleet-kit/fleet/settings.manifest
 
 ---
 
-## 11n. Moving secrets into systemd credentials
+## 11n. Secrets in systemd credentials
 
-Step 2 of splitting `fleet.env`. Today every unit loads all of `fleet.env`,
-so every lane, and every process it starts, holds every secret in its
-environment. After the move:
+Secrets are never in a settings file. Each one is a systemd credential:
 
 - **Encrypted store.** Each secret is encrypted to this machine (its TPM where
   it has one) in `/etc/credstore.encrypted/NAME`.
@@ -159,75 +167,51 @@ environment. After the move:
   The `ImportCredential=` lines in each unit are generated from
   `settings.manifest`.
 - **Files, not environment.** systemd decrypts a unit's secrets, for that run
-  only, into a private folder the programs read. Each runner then drops the
-  `fleet.env` copy of any secret it has as a file, so its children stop
-  inheriting it.
+  only, into a private folder the programs read. No environment holds them,
+  so a lane's children do not inherit them.
 - **Hand runs.** `sudo cti-agent CMD` runs as a temporary systemd unit with
   the same grants as the command's timer. You see its output as usual, its
   exit code comes back, and the journal records it as `cti-manual-*`, with who
   ran it.
 
-**Nothing breaks along the way.** A unit skips a credential that isn't stored
-yet, every program falls back to `fleet.env`, and hand runs keep using `sudo`
-until a secret the command needs is stored. So secrets move one at a time,
-and each step can be checked.
-
 **Needs:** systemd 254 or later. The installer warns if the box is older, or
-if a test transient unit refuses `ImportCredential=`. In either case, keep
-the secrets in `fleet.env`: nothing else changes. The model token must be
-`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, as before.
+if a test transient unit refuses `ImportCredential=`. The model token must be
+`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`.
 
-### The move
+**Storing and checking.** None of these prints a value:
 
-1. **See where things stand.** This never prints a value:
-   ```bash
-   sudo cti-agent-secrets status
-   ```
-2. **Encrypt what `fleet.env` holds.** Check with the dry run, then import:
-   ```bash
-   sudo cti-agent-secrets import --dry-run
-   sudo cti-agent-secrets import
-   ```
-   It reads each value the way the runners do, by having bash source
-   `fleet.env`, so comments, quotes and `$HELPER` references mean the same.
-   To store one by hand instead: `sudo cti-agent-secrets set NAME` (typed,
-   not echoed).
-3. **Check every lane.** Each hand run below now goes through systemd with
-   its timer's grants:
-   ```bash
-   sudo cti-agent cti-mailer --check
-   sudo cti-agent cti-jira --check
-   sudo cti-agent run-digest daily --dry-run
-   sudo cti-agent run-vmscan --dry-run
-   sudo cti-agent run-supplier --dry-run
-   sudo cti-agent run-domains --dry-run
-   sudo cti-agent run-checkin --dry-run
-   ```
-   `journalctl -u 'cti-manual-*' -n 50` shows each one.
-4. **Delete the secrets' lines from `fleet.env`.** Do this once the dry runs
-   pass. `sudo cti-agent-secrets status` and `sudo cti-agent fleet-config
-   check` both list the secrets that are stored and still in the file. After
-   that, no environment holds them.
-5. **Let one day of timers run**, then check the Daily Brief and
-   `sudo cti-agent fleet-journal` as usual.
+```bash
+sudo cti-agent-secrets status        # each secret: stored or not
+sudo cti-agent-secrets set NAME      # store one, typed (not echoed) or piped
+sudo cti-agent-secrets remove NAME   # delete a stored credential
+```
 
-**The login halves move too.** A secret is only half a login. Its client ID,
-username or API host (`TENANT_ID`, `CLIENT_ID`, `QUALYS_USERNAME`,
+`cti-agent-onboard` stores the secrets a chosen lane needs. After storing
+one, check the lanes that use it. Each hand run below goes through systemd
+with its timer's grants:
+
+```bash
+sudo cti-agent cti-mailer --check
+sudo cti-agent cti-jira --check
+sudo cti-agent run-digest daily --dry-run
+sudo cti-agent run-vmscan --dry-run
+sudo cti-agent run-supplier --dry-run
+sudo cti-agent run-domains --dry-run
+sudo cti-agent run-checkin --dry-run
+```
+
+`journalctl -u 'cti-manual-*' -n 50` shows each one.
+
+**The login halves are credentials too.** A secret is only half a login. Its
+client ID, username or API host (`TENANT_ID`, `CLIENT_ID`, `QUALYS_USERNAME`,
 `QUALYS_BASE_URL`, `JIRA_EMAIL`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`,
 `FALCON_CLIENT_ID`, `FALCON_BASE_URL`, `POD_CLUSTER_ID`) is marked
-`credential: yes` in `settings.manifest`. It moves with its secret, and only
-the units that get the secret get it. `cti-agent-secrets import` stores them,
-and `fleet-config check` lists any still in `fleet.env` under `LOGINS NOT
-MOVED YET`. Then run the lanes' dry runs and delete those lines, as for the
-secrets.
+`credential: yes` in `settings.manifest`. It is stored the same way, and only
+the units that get the secret get it.
 
 **Rotating a secret** (a new Graph client secret, say):
 `sudo cti-agent-secrets set CLIENT_SECRET`. The next run of every unit uses
-it. No `fleet.env` edit and no restart.
-
-**Going back.** Put the line back in `fleet.env` and run
-`sudo cti-agent-secrets remove NAME`. Programs fall back to `fleet.env` from
-their next run.
+it. No settings edit and no restart.
 
 **What each unit gets.** The grants are generated, so the lists are wider
 than strictly needed. A program counts as reading a secret if it could, such
@@ -239,10 +223,8 @@ secret it needs. Narrowing the lists is later work.
 
 ## 11o. Settings per lane
 
-Step 3 of splitting `fleet.env`. With the secrets and their logins in systemd
-credentials (11n), `fleet.env` holds only ordinary settings: recipients,
-allowlists, paths, schedules and switches. Every unit still loads all of
-them. After the split:
+The ordinary settings (recipients, allowlists, paths, schedules and
+switches) are split per lane:
 
 ```
 /etc/cti-agent/fleet.d/00-core.env     what several lanes read
@@ -252,8 +234,9 @@ them. After the split:
 - **Units.** Each unit loads core, then its own file. The check-in loads every
   file, because its job is to run every lane's checks.
 - **Hand runs.** A hand run of a runner loads exactly its unit's files. Any
-  other hand run loads them all.
-- **Plain files.** They stay plain text: edit them as you edited `fleet.env`.
+  other hand run loads them all. `FLEET_ENV_FILES` is the list a run loads.
+- **Plain files.** They are plain text, `0640 root:ctiagent`. Edit them with
+  `sudo vi`.
 
 **Which file a setting goes in** is `file:` in `settings.manifest`, generated
 from the code:
@@ -264,48 +247,41 @@ from the code:
   that lane could read it. Otherwise it goes to core, and `file-why:` says why.
 
 Core is large, because programs that every lane runs read many settings. The
-lane files hold what truly belongs to one lane.
+lane files hold what truly belongs to one lane. The shared ones, such as
+`FLEET_OPERATOR_EMAIL`, `FLEET_DEV_EMAIL`, the mailbox and the paths, are in
+core.
 
-**Nothing changes until you split.** Every unit loads `fleet.env` first while
-it exists.
+**`$NAME` across files.** A setting may use `$NAME` only from its own file or
+from core: a lane never loads another lane's file, so the value would be
+empty. For a list several lanes share (a team, say), use a helper, a name no
+code reads, in core.
 
-### The split
+**Editing.** Edit the file the setting belongs in, then run
+`sudo cti-agent fleet-config check`. It flags a setting put in the wrong file
+(`IN THE WRONG FILE`) and a `$NAME` its lane doesn't load (`REFERENCES THAT
+EXPAND TO NOTHING`). A new setting's file is in `settings.manifest` (`file:`).
+Then run the lane's dry run (as in 11n).
 
-1. **Secrets and logins first.** The split refuses while any secret or login
-   is still in `fleet.env` (11n).
-2. **See the plan.** It shows key names only:
-   ```bash
-   sudo cti-agent-settings split --dry-run
-   ```
-   It refuses if a setting uses `$NAME` from another lane's file, because that
-   lane never loads the other file and the value would be empty. Write the
-   value out, or use a helper (a name no code reads, like `EY_TEAM`), which
-   goes to core.
-3. **Split.**
-   ```bash
-   sudo cti-agent-settings split --for-real
-   ```
-   This writes `fleet.d/`, keeping every setting line and the comments above
-   it. A helper goes before the settings that use it, and a setting no code
-   reads goes to core and is named. `fleet.env` is moved aside to
-   `fleet.env.pre-split-<time>`, root-only.
-4. **Check.**
-   ```bash
-   sudo cti-agent fleet-config check
-   ```
-   It checks every file. Two headings matter after a split: `IN THE WRONG
-   FILE` (a setting the right lane won't see), and `REFERENCES THAT EXPAND TO
-   NOTHING` (a `$NAME` its lane doesn't load).
-5. **Run each lane's dry run** (as in 11n), then let a day of timers run.
+---
 
-**Editing afterwards.** Edit the file the setting belongs in.
-`fleet-config check` flags one put in the wrong file. A new setting's file is
-in `settings.manifest` (`file:`).
+## Coming from 1.x
 
-**Going back.** The split tool prints the exact commands: move the
-`pre-split` file back to `fleet.env` and remove `fleet.d`.
+A 1.x box kept every setting and secret in one file, `/etc/cti-agent/fleet.env`.
+Nothing in 2.0 reads it. `cti-agent-doctor`, `sudo cti-agent fleet-config
+check` and the installer all report one that is still there. Convert it in
+two steps; neither prints a value:
 
-**Status.** `sudo cti-agent-settings status`.
+1. **Secrets.** `sudo cti-agent-secrets import --dry-run`, then
+   `sudo cti-agent-secrets import`. It stores each secret and login the file
+   holds as a credential (11n). Delete their lines from the file.
+2. **Settings.** `sudo cti-agent-settings split --dry-run`, then
+   `sudo cti-agent-settings split --for-real`. It writes `fleet.d/` (11o),
+   keeping every line and the comments above it, and moves the old file
+   aside, root-only. It refuses while a secret is still in the file.
+
+Then run `sudo cti-agent fleet-config check` and each lane's dry run (11n).
+`sudo cti-agent-settings status` shows where a box stands. The man pages
+cti-agent-secrets(1) and cti-agent-settings(1) have the details.
 
 ---
 

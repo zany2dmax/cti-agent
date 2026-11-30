@@ -14,8 +14,9 @@ Full detail: `man cti-agent`, `man <command>` for any command below, and
 ## 1. The ground rules
 
 - **Run fleet commands through the wrapper:** `sudo cti-agent <command> [args]`.
-  It switches to the `ctiagent` service account, loads `/etc/cti-agent/fleet.env`
-  and sets the same paths the timers use. Running the binaries directly gives
+  It switches to the `ctiagent` service account, loads the same settings files
+  as the command's timer (`/etc/cti-agent/fleet.d/`, core first) and sets the
+  same paths the timers use. Running the binaries directly gives
   you different settings from the timers.
 - **Do not remember the commands: ask.** `sudo cti-agent` with no arguments lists
   every command and whether it only reads, writes its own files, or changes
@@ -39,8 +40,8 @@ Full detail: `man cti-agent`, `man <command>` for any command below, and
 
 | What | Where |
 |---|---|
-| Settings (root:ctiagent, 0640) | `/etc/cti-agent/fleet.env`, or `/etc/cti-agent/fleet.d/*.env` once split (10a) |
-| Secrets, once moved (root only) | `/etc/credstore.encrypted` (`sudo cti-agent-secrets status`) |
+| Settings (root:ctiagent, 0640) | `/etc/cti-agent/fleet.d/00-core.env` and one `<lane>.env` per lane (10a) |
+| Secrets (root only) | `/etc/credstore.encrypted` (`sudo cti-agent-secrets status`) |
 | Installed version record | `/etc/cti-agent/version` |
 | Domain inventory (not in git) | `/etc/cti-agent/domains.txt` |
 | Programs | `/opt/cti-agent/bin`, `/opt/cti-agent/lanes` |
@@ -112,8 +113,8 @@ sudo cti-agent fleet-timers                          # the same, ending "Off on 
 this box runs. A lane left out has its timer turned off by the installer, needs
 none of its settings, and the check-in treats it as off, not broken.
 `fleet-timers` names those lanes in its "Off on purpose" footer. Set it with
-`sudo cti-agent-onboard --for-real`, or in `fleet.env` (`00-core.env` when
-split), then `sudo cti-agent-update --for-real`.
+`sudo cti-agent-onboard --for-real`, or in `fleet.d/00-core.env`, then
+`sudo cti-agent-update --for-real`.
 
 | Lane | Timer | Schedule (box clock) | Sends to |
 |---|---|---|---|
@@ -166,7 +167,7 @@ None of these send mail, file tickets or advance a baseline.
 ```bash
 sudo cti-agent run-digest daily --dry-run
 #   advisory triage (FLEET ADVISORIES): TRIAGE_ENABLED=1 turns it on, 0 turns it off; it goes in
-#   fleet.d/digest.env on a split box (fleet-config check flags it in 00-core.env), else fleet.env;
+#   fleet.d/digest.env (fleet-config check flags it in 00-core.env);
 #   the log says "triage: off" or "triage: reader, Falcon and judge ...". Two model calls per advisory, dry run too.
 sudo cti-agent run-digest weekly --dry-run
 sudo cti-agent run-appscan --dry-run
@@ -206,7 +207,7 @@ sudo cti-agent fleet-owners check                                 # what would s
 #   (files an unassigned "[TEST]" ticket; delete it in Jira and rm -rf /tmp/report afterwards)
 #   weekly comment refused with an HTML 403? find the text: cti-jira --appscan-tickets <file> --appscan-test 1234 --appscan-comment-probe CR-NNN [--for-real]  (on a [TEST] ticket only)
 #   rehearse closing a retired app's ticket: cti-jira --appscan-close-test CR-NNN [--for-real]  (only a [TEST] ticket; needs JIRA_ALLOW_CLOSE)
-#   then WAS_ATTACH_REPORT=1 in fleet.env; only redacted reports are kept, in PrivateTmp, deleted after attaching
+#   then WAS_ATTACH_REPORT=1 in fleet.d/appscan.env; only redacted reports are kept, in PrivateTmp, deleted after attaching
 sudo cti-agent run-domains --to-dev
 sudo cti-agent run-patchtuesday --to-dev
 sudo cti-agent run-patchtuesday --month 2026-09 --to-dev   # replay to yourself, no --for-real needed
@@ -353,7 +354,7 @@ sudo cti-agent fleet-board read @you           # lines addressed to the operator
 sudo cti-agent fleet-db recent 20              # recent memories, open tasks, counts
 sudo cti-agent fleet-db findings --priority Sev5
 sudo cti-agent cti-kev --horizon 30            # KEV deadlines due in 30 days
-sudo cti-agent fleet-config check              # fleet.env: typos, missing, removable; never prints a value
+sudo cti-agent fleet-config check              # fleet.d: typos, missing, wrong file, removable; never prints a value
 sudo cti-agent cti-falcon --check              # CrowdStrike API client: token and the four Read scopes, counts only
 sudo cti-agent cti-falcon --find-app chrome    # do we run it? hosts, versions, platforms (no host names)
 sudo cti-agent cti-falcon --new-apps 1         # apps first seen today that the estate never had before
@@ -365,48 +366,38 @@ sudo cti-agent cti-triage --batch /var/lib/cti-agent/state/enriched-$(date +%F)-
 sudo cti-agent cti-podprobe --since 2026-11-02T10:00:00-0500 --to 2026-11-02T11:00:00-0500   # PoD Log API counts, read only
 ```
 
-## 10a. Secrets and settings (fleet.env, split in three steps)
+## 10a. Secrets and settings
 
-`fleet.env` held every secret and every setting, and every unit loaded all of
-it. It is being split so each lane sees only its own. Each step is optional and
-reversible; nothing changes until you take it. Full steps: RUNBOOK 11m, 11n, 11o.
+Settings are in `/etc/cti-agent/fleet.d/`: `00-core.env` for what the lanes
+share, `<lane>.env` for each lane's own. Each unit loads core, then its lane's
+file. Secrets are systemd credentials, never in a settings file. Full detail:
+RUNBOOK 11m, 11n, 11o. Coming from 1.x: the configuration guide's "Coming from
+1.x".
 
 ```bash
-sudo cti-agent fleet-config check               # step 1: typos, missing, removable, which secrets are still in the file; never prints a value
+sudo cti-agent fleet-config check               # typos, missing, wrong file, removable, secrets left in a file; never prints a value
 sudo cti-agent fleet-config list --by-reader    # which programs read each setting
-sudo cti-agent-secrets status                   # step 2: each secret and login: stored or not, still in fleet.env or not
-sudo cti-agent-secrets import --dry-run         # what would be encrypted
-sudo cti-agent-secrets import                   # encrypt what fleet.env holds into /etc/credstore.encrypted
+sudo cti-agent-secrets status                   # each secret and login: stored or not
 sudo cti-agent-secrets set CLIENT_SECRET        # store or ROTATE one (typed, not echoed); the next run of every unit uses it
-sudo cti-agent-secrets remove NAME              # go back: programs fall back to the fleet.env line
-sudo cti-agent-settings status                  # step 3: is fleet.env split into fleet.d/ yet?
-sudo cti-agent-settings split --dry-run         # the plan, key names only; refuses while a secret is still in fleet.env
-sudo cti-agent-settings split --for-real        # write fleet.d/ (core + one file per lane), move fleet.env aside
+sudo cti-agent-secrets remove NAME              # delete a stored credential
+sudo cti-agent-settings status                  # split into fleet.d? and any 1.x file left over (Coming from 1.x)
 sudo cti-agent-onboard --dry-run                # which lanes run, which of their settings are empty, which secrets unstored
 sudo cti-agent-onboard --for-real               # choose the lanes (FLEET_LANES), fill their settings, store their secrets
 sudo cti-agent-doctor                           # is the box healthy? version, settings, units, timers, credentials
 sudo cti-agent-update --rollback --dry-run      # what the snapshot from before the last update would put back (section 11)
-journalctl -u 'cti-manual-*' -n 50              # hand runs, once a secret is stored (see below)
+journalctl -u 'cti-manual-*' -n 50              # hand runs (see below)
 ```
 
-- **`cti-agent-secrets` and `cti-agent-settings` are run with plain `sudo`**,
-  not through `sudo cti-agent`. They need systemd 254 or later; the installer
-  warns if the box is older.
-- **The order:** `fleet-config check`, then `cti-agent-secrets import`, then run
-  each lane's dry run, then delete the secrets' lines from `fleet.env`, let a
-  day of timers run, then `cti-agent-settings split`. The split refuses while a
-  secret or login is still in the file.
-- **After a secret is stored,** `sudo cti-agent CMD` runs as a temporary systemd
-  unit with the same grants as that command's timer. You see its output and exit
+- **`cti-agent-secrets` is run with plain `sudo`**, not through
+  `sudo cti-agent`. Credentials need systemd 254 or later; the installer warns
+  if the box is older.
+- **Hand runs:** `sudo cti-agent CMD` runs as a temporary systemd unit with the
+  same files and grants as that command's timer. You see its output and exit
   code as usual; the journal records it as `cti-manual-*`, with who ran it.
-- **After the split,** edit the file a setting belongs in (`fleet-config check`
-  flags one the lane can't see under `IN THE WRONG FILE`, and a lane's
-  setting left in core, still read, under `IN CORE`). The old file is kept as
-  `fleet.env.pre-split-<time>`, root-only; moving it back and removing `fleet.d`
-  undoes the split.
-- **A missing credential is skipped, never an error:** a program that cannot
-  find a secret as a credential reads `fleet.env` instead, so a half-finished
-  move still works.
+- **Editing:** edit the file a setting belongs in (`file:` in
+  `settings.manifest`). `fleet-config check` flags one the lane can't see
+  under `IN THE WRONG FILE`, and a lane's setting left in core, still read,
+  under `IN CORE`.
 
 ## 11. Updating the box
 
@@ -437,7 +428,7 @@ same version:
 
 ```bash
 sudo cti-agent-update --dry-run      # what is incoming; changes nothing
-sudo cti-agent-update --for-real     # pull the kit, then install; keeps fleet.env and state
+sudo cti-agent-update --for-real     # pull the kit, then install; keeps fleet.d, credentials and state
 sudo cat /etc/cti-agent/version      # confirm: tag, commit, no -DIRTY
 systemctl list-timers 'cti-agent-*'  # timers still scheduled
 ```
@@ -593,7 +584,7 @@ permission or admin consent.
 | Bad update | `sudo cti-agent-update --rollback --dry-run`, then `--for-real` (section 11) |
 | "journal unavailable" in a hand-run alert | Expected: only the alert unit can read the journal |
 | Patch Tuesday sources show 403 | Both article sites block the box: save the pages by hand (section 7a) |
-| Domains report says lookups failed | `DOMAINS_DNS_SERVERS` in fleet.env; outbound UDP/TCP 53 |
+| Domains report says lookups failed | `DOMAINS_DNS_SERVERS` in `fleet.d/domains.env`; outbound UDP/TCP 53 |
 | Tickets missing from the daily | Section 9; look for `WRITE GATE CLOSED` |
 | SELinux suspicion | `sudo ausearch -m avc -ts recent` |
 | Outbound connectivity | `curl -sS -o /dev/null -w '%{http_code}\n' https://graph.microsoft.com` (any code = reachable) |

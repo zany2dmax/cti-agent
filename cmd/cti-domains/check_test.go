@@ -46,7 +46,7 @@ func TestCheck(t *testing.T) {
 	if err := os.WriteFile(inv, []byte("secret-brand.example send\nother.example\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FLEET_ENV", filepath.Join(dir, "absent.env"))
+	t.Setenv("FLEET_ENV_FILES", "")
 	t.Setenv("DOMAINS_MAIL_GATEWAY", "")
 	t.Setenv("GODADDY_PAT", "test-pat")
 	oldReg, oldRes := registrarFor, resolver

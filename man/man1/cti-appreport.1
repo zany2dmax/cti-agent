@@ -292,27 +292,23 @@ recorded. Needs
 sets the name used in the email.
 Default:\~empty.
 .SH ENVIRONMENT
-.I fleet.env
-is loaded at start from
-.B FLEET_ENV
-(else
-.IR $FLEET_HOME/fleet.env ,
-else
-.IR /var/lib/cti\-agent/fleet.env );
-variables already in the environment win. Only the scanner's settings are
+The settings files
+.B FLEET_ENV_FILES
+names are loaded at start, core first; variables already in the environment
+win. Only the scanner's settings are
 needed: no mailbox and no Jira.
 .TP
 .BR QUALYS_BASE_URL ", " QUALYS_USERNAME ", " QUALYS_PASSWORD
 The WAS API. Required for the
 .B qualys\-was
-provider. Section 2.
+provider. Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B QUALYS_PORTAL_HOSTS
 Optional. Further Qualys UI hosts, comma-separated, that links in Qualys
 mail may point at. The US pods and the UI host of the pod in
 .B QUALYS_BASE_URL
 (qualysapi.X gives qualysguard.X) are accepted without it. A value that is not
-a plain host name stops the run. Section 2.
+a plain host name stops the run. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B APPSCAN_REPORT_PROVIDER
 Which scanner's report to fetch. Default:\~\fBqualys\-was\fR (also

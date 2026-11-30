@@ -162,9 +162,9 @@ Do not query NVD: EPSS and KEV only, much faster. Findings have no CVSS or
 description, and NVD is not reported as degraded.
 .SH ENVIRONMENT
 .B cti\-enrich
-loads
-.I fleet.env
-itself, as the other Go commands do; anything already in the environment
+loads the settings files
+.B FLEET_ENV_FILES
+names itself, as the other Go commands do; anything already in the environment
 wins.
 .TP
 .B NVD_API_KEY
@@ -173,8 +173,8 @@ NVD API key, sent as the
 header. A secret: read from its systemd credential when the unit provides
 one, else from the environment. Unset: 6.5 seconds between NVD requests instead of 0.7, roughly
 ten times slower.
-.I fleet.env
-section 6, ENRICHMENT.
+Store it with
+.BR "sudo cti\-agent\-secrets set NVD_API_KEY" .
 .TP
 .B FLEET_USER_AGENT
 User-Agent sent to NVD, EPSS and CISA.
@@ -182,14 +182,14 @@ Default:\~\fB\%cti\-agent\-enrich/1.0\fR.
 .B GRAPH_MAILBOX
 is appended as the contact,
 .BR "(+mailto:" ... ) ,
-unless the value already carries a comment. Section 6.
+unless the value already carries a comment. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_HOME
 State directory: the caches and
 .I memory.db
 are under
 .IR $FLEET_HOME/state .
-Default:\~\fI~/fleet\fR. Section 3, PATHS; set by the units and the wrapper.
+Default:\~\fI~/fleet\fR. In \fIfleet.d/00\-core.env\fR; set by the units and the wrapper.
 .TP
 .B FLEET_CODE
 Where

@@ -5,7 +5,7 @@ By default the fleet uses the FHS layout every box has run:
 | What | Where |
 |---|---|
 | Code: binaries, runners, the orchestrator's files | `/opt/cti-agent` |
-| Config: `fleet.env` or `fleet.d/`, `domains.txt`, the org pack | `/etc/cti-agent` |
+| Config: `fleet.d/`, `domains.txt`, the org pack | `/etc/cti-agent` |
 | State: `memory.db`, reports, traces | `/var/lib/cti-agent` |
 | The audit trail | `/var/log/cti-agent` |
 | The service account (user and group) | `ctiagent` |

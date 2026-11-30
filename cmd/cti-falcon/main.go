@@ -25,7 +25,7 @@
 // # SETTINGS
 //
 // FALCON_BASE_URL, FALCON_CLIENT_ID and FALCON_CLIENT_SECRET, from the
-// environment or fleet.env. There is deliberately no flag for the secret: a
+// systemd credentials (or the environment, for a test). There is deliberately no flag for the secret: a
 // flag lands in shell history and the process list.
 //
 // Exit 0 when the token and every scope work, 1 when anything fails, 2 on
@@ -104,7 +104,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	c, err := newClient(fleetenv.Secret("FALCON_BASE_URL"), fleetenv.Secret("FALCON_CLIENT_ID"), fleetenv.Secret("FALCON_CLIENT_SECRET"))
 	if err != nil {
 		logf("error  : %v", err)
-		logf("set FALCON_BASE_URL, FALCON_CLIENT_ID and FALCON_CLIENT_SECRET in fleet.env (RUNBOOK: the CrowdStrike API client)")
+		logf("set FALCON_BASE_URL, FALCON_CLIENT_ID and FALCON_CLIENT_SECRET as credentials with `sudo cti-agent-secrets set NAME` (RUNBOOK: the CrowdStrike API client)")
 		return exitErr
 	}
 

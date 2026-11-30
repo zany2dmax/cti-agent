@@ -88,8 +88,11 @@ Default:\~\fB10m\fR.
 Treat the window as finished when no data arrives for this long.
 Default:\~\fB1m30s\fR.
 .SH ENVIRONMENT
-Read from the environment or
-.IR fleet.env .
+Both are systemd credentials
+.RB ( "sudo cti\-agent\-secrets set " \fINAME\fR),
+which the
+.BR cti\-agent (1)
+wrapper passes to a hand run.
 There is deliberately no flag for the token: a flag lands in shell history and
 the process list.
 .TP
@@ -102,8 +105,8 @@ A Log API token created for the fleet alone (Email Protection portal,
 Settings, API Key Management). Required.
 .SH FILES
 .TP
-.I /etc/cti\-agent/fleet.env
-Holds both settings; 0640 root:ctiagent. The probe writes no file.
+.I /etc/credstore.encrypted/
+Holds both, encrypted to this machine. The probe writes no file.
 .SH EXIT STATUS
 .TP
 .B 0

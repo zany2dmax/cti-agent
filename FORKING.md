@@ -41,7 +41,7 @@ else has a place made for it:
 
 | You want to change | Where it goes | Never edit |
 |---|---|---|
-| Your name, recipients, mailbox, Jira project, schedules | settings on the box (`fleet.env` or `fleet.d/`), through `cti-agent-onboard` | a default in code |
+| Your name, recipients, mailbox, Jira project, schedules | settings on the box (`/etc/cti-agent/fleet.d/`), through `cti-agent-onboard` | a default in code |
 | How the check-in or an agent should behave for you | the org pack: `org/orchestrator.md`, `org/agents/<agent>.md` | `fleet-kit/fleet/CLAUDE.md`, `fleet-kit/fleet/agents/*/CLAUDE.md` |
 | An extra skill for the check-in | the org pack: `org/skills/<name>/SKILL.md` | `fleet-kit/fleet/skills/` |
 | A lane's unit: command, timeout, description | its manifest, `fleet-kit/lanes/<lane>.toml`, then `task lane:write` (a core lane's manifest is still core: note it in the recipe) | `fleet-kit/fleet/systemd-fedora/*.service` |
@@ -173,10 +173,9 @@ defaults to what the fleet did before:
 | `VMSCAN_GAP_TEAMS` | `vmscan.env` | Who the VM scan report asks why a network isn't scanned. Default: the network team. |
 | `JIRA_CLOSE_RESOLUTION` | `00-core.env` | The resolution set when Jira's close screen asks for one. Default `Done`. |
 
-The file is where the setting goes once settings are split per lane
-([RUNBOOK 11o](docs/guides/configuration.md#11o-settings-per-lane)); before that, everything is
-in `fleet.env`. Each setting's comment is in
-`fleet-kit/fleet/fleet.d.example/`.
+The file is where the setting goes, in `/etc/cti-agent/fleet.d/`
+([RUNBOOK 11o](docs/guides/configuration.md#11o-settings-per-lane)). Each
+setting's comment is in `fleet-kit/fleet/fleet.d.example/`.
 
 ## Installing somewhere else
 

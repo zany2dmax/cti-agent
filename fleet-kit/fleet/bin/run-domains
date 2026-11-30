@@ -29,11 +29,8 @@ set -euo pipefail
 
 # Sourced here AND loaded by the binary: see run-appscan for why both.
 FLEET_HOME="${FLEET_HOME:-$HOME}"
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -68,7 +65,7 @@ while [ $# -gt 0 ]; do
 done
 fleet_require_mode run-domains "$SEND_DRY" "$REAL" "$TODEV" allow-dev
 if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
-  fail "--to-dev needs FLEET_DEV_EMAIL set in $FLEET_ENV"
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
 fi
 # A test send changes who is mailed and nothing else: the baseline is not
 # advanced and the lock-down ticket is only previewed, exactly as a dry run.

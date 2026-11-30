@@ -86,7 +86,7 @@ degrees differ:
 | NVD, EPSS, CISA KEV | public internet | **untrusted but reputable** | parsed as JSON, values escaped |
 | Qualys API responses | our scanner, over the network | **semi-trusted** | XML parsed; host names treated as sensitive output |
 | Microsoft Graph responses | our tenant | **semi-trusted** | message bodies are third-party content and stay untrusted |
-| `fleet.env` | the operator | **trusted** | it holds the credentials; whoever can write it already controls the process |
+| The settings files (`/etc/cti-agent/fleet.d/`) | the operator | **trusted** | root-owned; whoever can write them already controls the process. They hold no secret |
 | The org pack (`org/` or `/etc/cti-agent/org/`) | the operator, or the fork's owner | **trusted, and checked** | it steers the beat, so the install refuses one that isn't root-owned and writable by root only (below, The org pack) |
 | `layout.env` | the fork's owner, in a checkout | **trusted, and checked** | read as `KEY=value` lines, never sourced by the root installer (below, Where it is installed) |
 | Environment from systemd | the host | **trusted** | same reasoning |
@@ -123,14 +123,14 @@ the model has **no tools at all**. Each request is passed on stdin to
 directory. It cannot read, write, run or send anything; it returns one JSON
 object. Its environment is stripped (`scrub_env` in the runner) to what the
 CLI needs to run and authenticate, with `HOME` and `TMPDIR` pointing at an
-empty folder. The fleet's secrets reach every runner through `fleet.env`, and
-without the strip the CLI and anything it spawned would have held the Falcon
-secret and the mail and Jira credentials, and could have read a `CLAUDE.md` or
+empty folder. A runner can read its unit's secrets, and without the strip the
+CLI and anything it spawned would have held the Falcon secret and the mail
+and Jira credentials, and could have read a `CLAUDE.md` or
 settings planted in the service account's home between installs. The strip
 unsets variables instead of passing them to `env -i`, so the API key never
 appears on a command line. Each request gets a fresh empty home. What
 `compgen -e` can't name (exported functions, names that aren't valid shell
-names) would pass through. None can come from `fleet.env`, because sourcing
+names) would pass through. None can come from a `fleet.d` file, because sourcing
 it would fail first. The standing instructions are root-owned
 (`/opt/cti-agent/agents/supplier/CLAUDE.md`), and the sender, subject, form and
 text are all inside an untrusted block whose markers are removed from hostile
@@ -186,11 +186,11 @@ eval:supplier`) runs the same arguments.
 
 ## Secrets: systemd credentials, not the environment
 
-Every unit used to load all of `fleet.env` through `EnvironmentFile=`, and
-the runners re-export it, so every process held every secret: the check-in
-beat (a model with tools, reading untrusted text), the supplier model, and
-anything either started. Step 2 of the split (RUNBOOK §11n) changes how a
-secret reaches a program:
+No secret is in a settings file or in a unit's environment. If they were,
+every process would hold every secret: the check-in beat (a model with tools,
+reading untrusted text), the supplier model, and anything either started.
+This is how a secret reaches a program
+([configuration guide 11n](docs/guides/configuration.md#11n-secrets-in-systemd-credentials)):
 
 - **At rest.** `/etc/credstore.encrypted/NAME`, encrypted by `systemd-creds`
   to this machine's TPM where it has one, else its host key. Files are 0600
@@ -204,7 +204,7 @@ secret reaches a program:
 - **In the program.** `fleetenv.Secret` (Go), `secret()` (Python) and
   `fleet_secret` (bash) read the file first. A runner unsets the environment
   copy of every secret it has as a file, and `fleetenv.Load` won't copy one
-  back from `fleet.env`, so children don't inherit it. The model token is
+  back from a settings file, so children don't inherit it. The model token is
   exported only in the subshell that starts `claude`. The check-in beat's
   model still holds `CREDENTIALS_DIRECTORY` (a path), because the commands
   it is granted read their secrets there. `checkin-bash-guard` refuses
@@ -221,9 +221,10 @@ marked `credential: yes` and moves with it, so a lane that doesn't use a
 system holds none of its login. `TENANT_ID` is discoverable from the domain
 anyway; the gain is that each lane sees only the systems it uses.
 
-**Settings, too.** After the split (RUNBOOK §11o), each unit loads only
-`fleet.d/00-core.env` and its own lane's file. A lane no longer sees another
-lane's recipients or switches. These files hold no secret, and stay plain
+**Settings, too.** Each unit loads only `fleet.d/00-core.env` and its own
+lane's file
+([11o](docs/guides/configuration.md#11o-settings-per-lane)). A lane does
+not see another lane's recipients or switches. These files hold no secret, and stay plain
 text.
 
 **The unit that reads untrusted mail holds six secrets.** The check-in beat
@@ -259,10 +260,10 @@ tokens and Falcon's. Shell and Python comment lines are no longer read, so a
 grant now follows the code, not prose about it.
 
 **Limits.** The grants are generated as "could read", so wider than needed:
-a runner gets the secrets of every program it calls. Until a secret's line is
-deleted from `fleet.env`, the unit's own starting environment still holds it
-(the runner drops it before starting anything). `cti-agent-secrets` runs as
-root, encrypts values passed on stdin, and never prints one.
+a runner gets the secrets of every program it calls. A secret line left in
+a settings file would put it in the unit's starting environment (the runner
+drops it before starting anything); `fleet-config check` reports one.
+`cti-agent-secrets` runs as root, encrypts values passed on stdin, and never prints one.
 
 ---
 
@@ -546,7 +547,7 @@ tickets rather than guessing.** With `DOMAINS_MAIL_GATEWAY=pod` the domains lane
 reads the Proofpoint on Demand log for the last N days and keeps header-From
 domain counts and DMARC pass/fail counts: no address, subject, recipient or
 message is stored or printed, and the client makes no write to the service.
-The token comes from `fleet.env` only and is the fleet's own (one session per
+The token comes from its systemd credential only and is the fleet's own (one session per
 token). If the read fails or is incomplete the lane does not assume a "sends
 nothing" domain is silent: it produces no lock-down actions, marks the actions
 file held, and `cti-jira` files, comments and resolves nothing that run. Off
@@ -588,7 +589,7 @@ is unset, but the pseudonyms in it are not meaningfully protective.
 The fleet stores sensitive things on one host: the findings database and
 reports (named machines and their exposure), the AppSec reports, the owners
 database (people and who gets which email), the memory database, the
-heartbeat's traces, and `fleet.env` (credentials: see the next section). Mode
+heartbeat's traces, and the settings files (no credentials: see the next section). Mode
 0600 and a 0700 directory are **access control**, not encryption: they stop
 another account on the host, not someone holding the disk or a snapshot of it.
 
@@ -619,8 +620,8 @@ shorter**, which is where the effort goes:
   timeline carries the same model text separately.
 - **The audit trail carries no content**: recipients, keys and outcomes, never
   bodies or credentials, and is pruned after 120 days.
-- **Credentials are not in the data stores**: they are in `fleet.env`, never
-  in a report, a trace or the database.
+- **Credentials are not in the data stores**: they are systemd credentials,
+  never in a settings file, a report, a trace or the database.
 
 **To confirm the control** (the fleet cannot check this itself; it is an Azure
 setting): in the portal, or with `az vm show -g RESOURCE_GROUP -n VM_NAME
@@ -636,15 +637,17 @@ by hand (an exported report, a downloaded trace) are the operator's to protect.
 
 ## Credentials and secrets
 
-- All credentials live in one file — `fleet.env` in production, `.env` in a
-  checkout — never in code, never in systemd unit files, never in arguments.
-  Both names, and anything else ending `.env`, are gitignored. That gap was
-  real until recently: only `.env` was listed, so a `fleet.env` copied into a
-  checkout to replay a run locally could be committed.
+- In production every credential is a systemd credential
+  (`sudo cti-agent-secrets set NAME`), encrypted to the machine in
+  `/etc/credstore.encrypted`; in a checkout they are in `.env`. Never in code,
+  never in a settings file, never in systemd unit files, never in arguments.
+  Anything ending `.env` is gitignored. That gap was real until recently: only
+  `.env` was listed, so a production settings file copied into a checkout to
+  replay a run locally could be committed.
 - `internal/fleetenv` is the single reader for the Go commands, and the
-  `cti-agent` wrapper loads `fleet.env` as the service account before any hand
-  run (the Python lanes and `fleet-db` included), so a run by hand gets the
-  same configuration as a run by systemd, and there is one place to audit. A lane
+  `cti-agent` wrapper loads the command's `fleet.d` files (`FLEET_ENV_FILES`)
+  as the service account before any hand run (the Python lanes and
+  `fleet-db` included), so a run by hand gets the same configuration as a run by systemd, and there is one place to audit. A lane
   test fails any command that loads config without calling it (`cti-domains`
   calls it before its flag defaults are read, so `DOMAINS_FILE` applies to a
   run by hand too): `cti-appscan` shipped without, and worked under its timer while failing by hand with
@@ -668,7 +671,7 @@ by hand (an exported report, a downloaded trace) are the operator's to protect.
   No delete, transition or admin scope is granted because the fleet never
   deletes or moves a ticket. The value must be a UUID, so the credentials can
   only be sent to `api.atlassian.com` and never to a host an edited
-  `fleet.env` names. Tokens expire within 365 days. `cti-jira --check` reports
+  settings file names. Tokens expire within 365 days. `cti-jira --check` reports
   each permission as ok or MISSING without writing anything.
 - **`CLIENT_SECRET` also keys the self-sent header signature** (below,
   Mailbox modification). Rotating it is still the right response to exposure;
@@ -678,7 +681,7 @@ by hand (an exported report, a downloaded trace) are the operator's to protect.
   refuses to start rather than guessing an address.
 - Each command validates only the credentials it uses, so a missing-variable
   error names things that are actually required.
-- On Fedora the installer relabels for SELinux. A `fleet.env` staged in a home
+- On Fedora the installer relabels for SELinux. A settings file staged in a home
   directory and moved into `/etc` keeps its original label and systemd cannot
   read it, which presents as every timer failing while manual runs work.
 
@@ -832,7 +835,7 @@ check say so. The spreadsheet is the network team's, so its cell text is treated
 as untrusted data: it is HTML-escaped in the email, and in the CSV worksheet any
 cell that starts with `=`, `+`, `-` or `@` is made inert so it cannot run as a
 formula when the teams open it. The drive and item ids are tenant-specific and
-live in `fleet.env`, never in the repository.
+live in `fleet.d/vmscan.env`, never in the repository.
 
 **Nothing in this codebase can permanently delete mail.** `internal/graph`
 implements move-to-folder and nothing else; Graph's `DELETE /messages/{id}`
@@ -870,7 +873,7 @@ with a depth limit, and wildcard references (`$*_ALLOW_TO`, `${*}`) are refused
 by name rather than expanded to whatever happens to match.
 
 `cti-mailer --to-dev` is a development preview: it sends only to
-`FLEET_DEV_EMAIL` from root-owned `fleet.env`, pre-approved the way the
+`FLEET_DEV_EMAIL` from root-owned `fleet.d/00-core.env`, pre-approved the way the
 operator's address is, never Cc'd, subject prefixed `[DEV TEST]`, and it
 refuses to combine with `--lane`, `--to` or `--to-operator`. It cannot widen
 who receives a report; it can only narrow it to one person.
@@ -1056,8 +1059,8 @@ with a `NAME=value` prefix. It finds the single-quoted spans by reading quotes
 the way bash does, so a `'` inside double quotes is not mistaken for one, and it
 refuses a backslash outside single quotes and an unbalanced quote, either of
 which moves where bash thinks a quote ends. It also exits 2 on any input it cannot read: it
-fails closed. `$` is refused even as plain `$NAME`, because the beat's
-environment carries the `fleet.env` secrets, so `$CLIENT_SECRET` could reach the
+fails closed. `$` is refused even as plain `$NAME`, because a variable in the
+beat's environment (a model token, a path to its credentials) could then reach the
 board or a `cti-alert` mail. Single-quoted text is literal, so `'cti-agent-*'`
 is fine; the beat types absolute paths, never `$FLEET_CODE`. A hook whose
 command is missing fails open, and so does a guard that is broken, so
@@ -1134,7 +1137,7 @@ that could `record` its results could talk the quota brake out of engaging, and
 
 **`cti-kev --enriched` opens only an enrich output.** The beat is granted
 `cti-kev` with any arguments, and `--enriched PATH` opened any file the service
-account could read, `fleet.env` included, where a parse error could quote the
+account could read, the settings files included, where a parse error could quote the
 start of the file back into the beat's context. It now accepts only a regular
 file named `enriched-*.json`; symlinks are resolved first, and when `FLEET_HOME`
 is set the file must sit directly in `$FLEET_HOME/state`.
@@ -1157,11 +1160,13 @@ the beat has no `cti-patchtuesday` grant at all; the binary's refusals stay.
 `tests/test_lanes.py` fails if a forbidden command becomes
 grantable, or if the instructions tell the agent to run something that is not.
 
-**`fleet.env` is outside the agent's reach by instruction only.** The service
-account must be able to read it, so the operating system will not stop the
-agent's file tools opening it, and the prompt used to tell it to. It now says
-never to, because anything the model reads is sent with its context and the
-file holds every credential the fleet has. Enforcing that with a Claude Code
+**The settings files are outside the agent's reach by instruction only.** The
+service account must be able to read `/etc/cti-agent/fleet.d/`, so the
+operating system will not stop the agent's file tools opening it, and the
+prompt used to tell it to. It now says never to, because anything the model
+reads is sent with its context. The files hold no secret (those are systemd
+credentials, and the bash guard keeps the beat from reading one), so what
+they would expose is recipients, paths and switches. Enforcing that with a Claude Code
 deny rule on the heartbeat command is the stronger control; it is not in
 place yet because the rule syntax has not been verified on the installed
 version, and a malformed flag would stop every beat.
@@ -1248,7 +1253,7 @@ decision. `cti-budget status` prints both counts for that reason.
 
 `cti-podprobe` reads one archived window of the Proofpoint on Demand Log API
 and nothing else: no writes to the service, no mail, no tickets. The token
-comes only from the environment or `fleet.env`, never a flag (shell history,
+comes only from its systemd credential or the environment, never a flag (shell history,
 process list). It never logs or stores a message, address or subject; it keeps
 aggregates only, with every key capped in length and in count, and a byte cap
 on the read. The service allows one session per token, so the fleet's token
@@ -1257,7 +1262,7 @@ is its own.
 `cti-falcon` holds a CrowdStrike Falcon API client that is created with Read
 scopes only (Hosts, Assets, IOC Management, Alerts), and its code has GET for
 queries and no other request method. The secret comes only from the
-environment or `fleet.env`, never a flag. Before any request, `FALCON_BASE_URL`
+environment or its systemd credential, never a flag. Before any request, `FALCON_BASE_URL`
 must be exactly one of the published CrowdStrike API hosts over https, with no
 port, path or credentials, and the client follows no redirect. So neither a
 typo nor a 3xx can send the client secret or the bearer token anywhere else.
@@ -1482,7 +1487,7 @@ without following links.
 Before the move to `owners.db`, the owner lane reads `app-owners.txt` and
 `OWNER_ALLOW_DOMAINS` as it always has, and a process running as the service
 account can override both through its environment. That is the existing
-position of every fleet.env setting, not something this adds; the move to
+position of every setting in the `fleet.d` files, not something this adds; the move to
 `owners.db` is what closes it for the recipient list. A shared fixture (`fleet-kit/tests/testdata/app-owners-sample.txt` and
 `internal/appscan/testdata/owners-snapshot.json`) is read by both languages'
 tests, so they cannot drift apart on the format.
@@ -1513,7 +1518,7 @@ rather than `html/template`, so the email did not change.
 
 Shell is the third language, for the runners and installers only. It
 orchestrates; it does not parse untrusted input or hold credentials beyond
-sourcing `fleet.env`.
+reading its unit's credential files.
 
 ---
 
@@ -1527,7 +1532,7 @@ mode `0750`, under a dedicated service account that owns nothing else.
 
 SELinux is left enforcing. The installer relabels `/etc/cti-agent`,
 `/opt/cti-agent` and `/var/lib/cti-agent` on every run and fails verification
-if `fleet.env` does not match policy, because a config file staged in a home
+if a `fleet.d` file does not match policy, because a config file staged in a home
 directory and moved into `/etc` keeps its original label — which presents as
 every timer failing while manual runs work, with an empty journal.
 
@@ -1803,8 +1808,8 @@ cybersecurity@<org>    200     <- the mailbox the fleet is for
 
 No Application Access Policy and no RBAC for Applications assignment is in
 effect, so the app's permissions apply tenant-wide. With `Mail.Read`,
-`Mail.ReadWrite` and `Mail.Send` consented, the client secret in
-`/etc/cti-agent/fleet.env` can read, move and soft-delete mail in **every**
+`Mail.ReadWrite` and `Mail.Send` consented, the Graph client secret
+(the `CLIENT_SECRET` credential) can read, move and soft-delete mail in **every**
 mailbox in the tenant, and send as any of them.
 
 This is a property of the credential, not of the code. No lane in this
@@ -1846,8 +1851,8 @@ nor the portal reports the effective scope.
   It does not; the default is `full`. The comment now says so, because
   somebody reading it would have drawn the wrong conclusion about what a
   stray report contains.
-- ~~Only `.env` was gitignored.~~ `fleet.env` — the production credentials
-  filename — and anything else ending `.env` are ignored too.
+- ~~Only `.env` was gitignored.~~ Anything ending `.env`, the production
+  settings files included, is ignored too.
 - ~~Anyone could get mail archived by setting `X-CTI-Agent-Sent`.~~ The header
   is signed (Mailbox modification, above).
 - ~~An empty `JIRA_ALLOW_CREATE` still let cti-jira comment and attach.~~
@@ -1954,7 +1959,7 @@ A short checklist, in order:
    you choose `redact` — without it the pseudonyms are not protective.
 7. Add `UMask=0077` to the units, so the Python-written digest and enriched
    JSON are not group-readable.
-8. Confirm `fleet.env` (or each file in `fleet.d/`) is `0640 root:ctiagent`,
+8. Confirm each file in `/etc/cti-agent/fleet.d/` is `0640 root:ctiagent`,
    so the service account can read it and not change it, holds no secret
    (those are in `/etc/credstore.encrypted`), and is correctly labelled if
    SELinux is enforcing.

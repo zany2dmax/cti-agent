@@ -143,7 +143,7 @@ var hints = []struct {
 	re  *regexp.Regexp
 	say string
 }{
-	{regexp.MustCompile(`(?i)missing required environment`), "A required setting is missing from fleet.env - the line quoted names which"},
+	{regexp.MustCompile(`(?i)missing required environment`), "A required setting is missing from the settings files in fleet.d - the line quoted names which, and `sudo cti-agent fleet-config list --by-reader` shows the file it goes in"},
 	{regexp.MustCompile(`(?i)AADSTS|invalid_client|\b401\b|unauthori[sz]ed`), "Signing in failed; a client secret or API token has probably expired or been rotated"},
 	{regexp.MustCompile(`(?i)\b403\b|forbidden|Authorization_RequestDenied|access is denied`), "The service refused the request; the app registration or account probably lacks a permission, or an access policy excludes this mailbox"},
 	{regexp.MustCompile(`(?i)\b429\b|rate.?limit|throttl`), "A service throttled the requests"},

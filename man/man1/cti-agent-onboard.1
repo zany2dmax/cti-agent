@@ -63,14 +63,16 @@ Ask, then write the settings and store the secrets. Root only.
 .BI \-\-lanes " LANE,..."
 The lanes this box runs, comma-separated, instead of asking.
 .SH FILES
-It writes where the box keeps its settings: on a split box the
+It writes each setting to the
 .I /etc/cti\-agent/fleet.d/
-file each setting belongs in
+file it belongs in
 .RB ( file:
 in
-.IR settings.manifest ),
-else
-.IR /etc/cti\-agent/fleet.env .
+.IR settings.manifest ):
+.I 00\-core.env
+for a shared setting,
+.IR <lane>.env
+for a lane's own.
 A setting's line is replaced, a commented-out one is uncommented, anything
 else is appended with the example's comment. Each file keeps its owner and
 mode (root:ctiagent 0640) and is replaced atomically. A value with a quote, a

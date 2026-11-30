@@ -79,7 +79,7 @@ func ExpandAllow(name, raw string, lookup func(string) (string, bool)) ([]string
 			v, ok := lookup(ref)
 			if !ok {
 				return fmt.Errorf(
-					"%s references $%s, which is not set in fleet.env. This is "+
+					"%s references $%s, which is not set in any settings file. This is "+
 						"refused rather than treated as empty: an unset reference "+
 						"silently removes every recipient inherited through it, "+
 						"and the error you would see next names the recipients "+

@@ -103,8 +103,8 @@ func SPFVendor(host string) (what string, known bool) {
 // podIPs reads PROOFPOINT_POD_IPS: the Proofpoint on Demand addresses some
 // SPF records list directly because adding the include would push them over
 // SPF's limit of 10 DNS lookups. Entries are addresses or CIDR ranges,
-// separated by commas (spaces are tolerated here, but fleet.env is sourced by
-// the shell, where an unquoted space would run the second entry as a command).
+// separated by commas (spaces are tolerated here, but the settings files are
+// sourced by the shell, where an unquoted space would run the second entry as a command).
 // Empty means none.
 func podIPs() []netip.Prefix {
 	var out []netip.Prefix

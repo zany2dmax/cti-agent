@@ -42,12 +42,10 @@ ORCHESTRATOR = ROOT / "fleet-kit" / "fleet" / "CLAUDE.md"
 VERDICT_LANES = ROOT / "internal" / "checkin" / "lanes_gen.go"
 COMMANDS = ROOT / "fleet-kit" / "fleet" / "commands.manifest"
 LANE_LIST = ROOT / "fleet-kit" / "fleet" / "lanes.list"
-EXAMPLE = ROOT / "fleet-kit" / "fleet" / "fleet.env.example"
 SETTINGS = ROOT / "fleet-kit" / "fleet" / "settings.manifest"
 EXAMPLES = ROOT / "fleet-kit" / "fleet" / "fleet.d.example"
 REFERENCE = ROOT / "docs" / "lanes.md"
 LANE_SETTINGS = ROOT / "fleet-kit" / "fleet" / "lane-settings.list"
-KEY_LINE = re.compile(r"^(#?)\s?([A-Z][A-Z0-9_]{2,})=")
 RUN_CHECKIN = ROOT / "fleet-kit" / "fleet" / "bin" / "run-checkin"
 GRANT_RE = re.compile(r"^(Bash\([a-z][a-z-]*(:\*| [^()]+)?\)|Read\([a-z]+/\*\*\))$")
 PROGRAM_DIRS = (ROOT / "cmd", ROOT / "fleet-kit" / "fleet" / "bin")
@@ -120,15 +118,14 @@ LogsDirectoryMode=0750
 
 ENV = """\
 WorkingDirectory=/var/lib/cti-agent
-# EnvironmentFile FIRST, then Environment=. systemd applies these in
-# written order and the last assignment wins, so with the file last a
-# stale FLEET_HOME in fleet.env silently replaced the layout this unit
-# specifies. The unit owns the layout; fleet.env owns the settings.
+# The settings files FIRST, then Environment=. systemd applies these in
+# written order and the last assignment wins, so with a file last a stale
+# FLEET_HOME in it silently replaced the layout this unit specifies. The
+# unit owns the layout; the fleet.d files own the settings.
 {settings}
 Environment=HOME=/var/lib/cti-agent
 Environment=FLEET_HOME=/var/lib/cti-agent
 Environment=FLEET_CODE=/opt/cti-agent
-Environment=FLEET_ENV=/etc/cti-agent/fleet.env
 Environment=FLEET_FEEDS=/etc/cti-agent/feeds.txt
 
 {credentials}
@@ -167,8 +164,9 @@ StandardError=journal
 SyslogIdentifier=cti-agent-{name}
 """
 
-# What a new unit gets until settings-manifest --write fills the two blocks.
-SETTINGS_PLACEHOLDER = "EnvironmentFile=/etc/cti-agent/fleet.env"
+# What a new unit gets until settings-manifest --write fills the two blocks:
+# an empty settings block, which that --write fills in place.
+SETTINGS_PLACEHOLDER = SETTINGS_BEGIN + "\n" + SETTINGS_END
 CREDS_PLACEHOLDER = ""
 
 
@@ -570,39 +568,90 @@ def setting_files():
             for k, v in out.items()}
 
 
-def render_examples(lanes):
-    """{file name: text}: fleet.env.example cut into the fleet.d files a split
-    box has, each setting (set or commented out) with the comment above it, in
-    the example's order. A secret or login is left out: it is stored with
-    cti-agent-secrets set NAME, never written in a file."""
+SECTION_RE = re.compile(r"^# ══ (.+?) ═")
+# A whole line that is a setting, set or commented out - not prose that starts
+# with one ("# WINDOW_BEATS=4 therefore does not bind"). The same rule as
+# scripts/settings-manifest's KEY_LINE, so both read the same keys.
+SETTING_LINE = re.compile(r'^#?\s?([A-Z][A-Z0-9_]{2,})=("[^"]*"|\'[^\']*\'|\S*)\s*$')
+
+
+def example_paths():
+    """The example files, 00-core.env first: the order their settings are read in."""
+    return sorted(EXAMPLES.glob("*.env"), key=lambda p: (p.name != "00-core.env", p.name))
+
+
+def example_blocks(paths):
+    """[(file name, section, key, text)] from the example files, in order: each
+    setting line (set or commented out) with the comment lines directly above
+    it, and the section (a "# ══ NAME ══" line) it is under."""
+    out = []
+    for p in paths:
+        section, comments = "", []
+        for raw in p.read_text(encoding="utf-8").splitlines():
+            s = raw.strip()
+            sm = SECTION_RE.match(s)
+            m = SETTING_LINE.match(s)
+            if sm:
+                section, comments = sm.group(1).strip(), []
+            elif m:
+                out.append((p.name, section, m.group(1), "\n".join(comments + [raw])))
+                comments = []
+            elif s.startswith("#"):
+                comments.append(raw)
+            else:
+                comments = []
+    return out
+
+
+def section_line(name):
+    return f"# ══ {name} " + "═" * max(3, 79 - len(f"# ══ {name} "))
+
+
+def render_examples(lanes, blocks=None):
+    """{path: text}: the fleet.d example files, each setting (set or commented
+    out) with the comment above it, under its section, in the order read.
+
+    The examples are their own source: edit a setting's text in whichever
+    file it is in. What this decides is the file - the one settings.manifest's
+    file: names - so a setting whose readers change moves to its new file on
+    the next --write. A setting the manifest does not know yet (just added by
+    hand) stays where it was put, until scripts/settings-manifest --write has
+    given it a file. A secret or login is refused: it is stored with
+    cti-agent-secrets set NAME, never written in a settings file."""
     where = setting_files()
-    files, comments = {}, []
-    for raw in EXAMPLE.read_text(encoding="utf-8").splitlines():
-        s = raw.strip()
-        m = KEY_LINE.match(s)
-        if m and m.group(2) in where:
-            f = where[m.group(2)]
-            if f:
-                files.setdefault(f, []).append("\n".join(comments + [raw]))
-            comments = []
-        elif not s or s.startswith("# ══"):
-            comments = []
-        elif s.startswith("#"):
-            comments.append(raw)
-        else:
-            comments = []
     names = {"00-core.env"} | {f"{m['lane']}.env" for m in lanes.values()}
+    files = {}
+    for src, section, key, text in (example_blocks(example_paths()) if blocks is None else blocks):
+        if key in where and where[key] is None:
+            raise ManifestError(f"{shown(EXAMPLES / src)}: {key} is a secret or login, which no settings "
+                                "file holds - delete it there (cti-agent-secrets set stores it)")
+        f = where.get(key) or (src if src in names else "00-core.env")
+        files.setdefault(f, []).append((section, text))
     out = {}
     for f in sorted(names):
         lane = "core" if f == "00-core.env" else f[:-len(".env")]
-        head = [f"# {f} - the {lane} settings, as a split box keeps them in /etc/cti-agent/fleet.d/{f}.",
-                "# Generated by scripts/lanes from fleet.env.example and settings.manifest: edit those.",
+        head = [f"# {f} - the {lane} settings; a box keeps them in /etc/cti-agent/fleet.d/{f}.",
+                "# Edit a setting's text here. scripts/lanes keeps each setting in the file",
+                "# settings.manifest's file: names, so one whose readers change moves itself.",
                 "# Lines starting with # are optional; set the others. Secrets are not here:",
                 "# store each with `sudo cti-agent-secrets set NAME` (cti-agent-onboard does it for you)."]
-        blocks = files.get(f, [])
-        if not blocks:
+        if lane == "core":
+            head += ["#",
+                     "# Every unit loads this file first, then its lane's own. Syntax: KEY=value, one",
+                     "# per line. No `export`, no spaces around `=`. Values are read literally - do",
+                     "# not quote unless the value contains a space. A later duplicate of a key wins.",
+                     "# Check a box's files with `sudo cti-agent fleet-config check`; it never prints",
+                     "# a value."]
+        blocks_f = files.get(f, [])
+        if not blocks_f:
             head.append("# (this lane has no settings of its own)")
-        out[EXAMPLES / f] = "\n".join(head) + "\n" + "".join("\n" + b + "\n" for b in blocks)
+        body, prev = "", ""
+        for section, text in blocks_f:
+            if section and section != prev:
+                body += "\n" + section_line(section) + "\n"
+            prev = section or prev
+            body += "\n" + text + "\n"
+        out[EXAMPLES / f] = "\n".join(head) + "\n" + body
     return out
 
 

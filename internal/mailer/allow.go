@@ -3,6 +3,8 @@ package mailer
 import (
 	"fmt"
 	"strings"
+
+	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 )
 
 // THE VM ALLOWLIST'S NAME
@@ -40,15 +42,15 @@ func VMAllow(lookup func(string) (string, bool)) (raw, note string, err error) {
 		if !sameList(vm, legacy) {
 			return "", "", fmt.Errorf(
 				"%s and %s are both set, to different lists. %s is the old "+
-					"name for %s: delete the %s line from fleet.env",
-				VMAllowVar, LegacyAllowVar, LegacyAllowVar, VMAllowVar, LegacyAllowVar)
+					"name for %s: delete the %s line from %s",
+				VMAllowVar, LegacyAllowVar, LegacyAllowVar, VMAllowVar, LegacyAllowVar, fleetenv.CoreFile())
 		}
 		return vm, fmt.Sprintf("%s is the old name for %s and is set to the "+
-			"same list - delete the %s line from fleet.env",
-			LegacyAllowVar, VMAllowVar, LegacyAllowVar), nil
+			"same list - delete the %s line from %s",
+			LegacyAllowVar, VMAllowVar, LegacyAllowVar, fleetenv.CoreFile()), nil
 	case legacySet:
-		return legacy, fmt.Sprintf("%s is deprecated - rename it to %s in fleet.env",
-			LegacyAllowVar, VMAllowVar), nil
+		return legacy, fmt.Sprintf("%s is deprecated - rename it to %s in %s",
+			LegacyAllowVar, VMAllowVar, fleetenv.CoreFile()), nil
 	default:
 		return vm, "", nil
 	}
@@ -56,7 +58,7 @@ func VMAllow(lookup func(string) (string, bool)) (raw, note string, err error) {
 
 // AllowLookup wraps lookup so a lane list referencing either name -
 // "$VM_ALLOW_TO" or the old "$FLEET_ALLOW_TO" - gets the VM allowlist
-// VMAllow resolved, whichever name fleet.env actually sets.
+// VMAllow resolved, whichever name the settings files actually set.
 func AllowLookup(lookup func(string) (string, bool), vmAllow string) func(string) (string, bool) {
 	return func(name string) (string, bool) {
 		if name == VMAllowVar || name == LegacyAllowVar {

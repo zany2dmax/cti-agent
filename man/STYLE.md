@@ -16,7 +16,7 @@ Read one locally with `man ./man/man1/cti-domains.1`.
 | `DESCRIPTION` | yes | What it does, who runs it (timer, runner, operator), and what it will **not** do |
 | `COMMANDS` | if it has subcommands | One `.TP` per subcommand with its own arguments |
 | `OPTIONS` | if it has flags | One `.TP` per flag: type, default, and what changes when it is set. Every flag the code accepts, including dry-run and debugging flags |
-| `ENVIRONMENT` | if it reads any | Every variable it reads, its default, and which `fleet.env` section it lives in |
+| `ENVIRONMENT` | if it reads any | Every variable it reads, its default, and where it lives: the `fleet.d` file (`00-core.env` or the lane's own), or a systemd credential for a secret |
 | `FILES` | if it reads or writes any | Paths in the Fedora layout (`/etc/cti-agent`, `/var/lib/cti-agent`, `/opt/cti-agent`), modes where they matter |
 | `EXIT STATUS` | yes | Every exit code and what it means, including "always 0" where that is deliberate |
 | `EXAMPLES` | yes | The commands an operator actually types, through `sudo cti-agent` |

@@ -91,7 +91,7 @@ class Layout(unittest.TestCase):
 
     def test_the_rewrite(self):
         text = ("ExecStart=/opt/cti-agent/bin/run-domains --for-real\n"
-                "User=ctiagent\nGroup=ctiagent\nchown root:ctiagent /etc/cti-agent/fleet.env\n"
+                "User=ctiagent\nGroup=ctiagent\nchown root:ctiagent /etc/cti-agent/fleet.d/00-core.env\n"
                 "Environment=FLEET_HOME=/var/lib/cti-agent\nLogsDirectory=cti-agent\n"
                 "snapshots: /var/lib/cti-agent-update/x\nunit cti-agent-checkin.service\n"
                 "audit trail in /var/log/cti-agent.\n\"/opt/cti-agent\"\nstaged in /opt/cti-agent.next\n")
@@ -99,7 +99,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, (
             "ExecStart=/srv/fleet/code/bin/run-domains --for-real\n"
-            "User=fleet\nGroup=fleet\nchown root:fleet /srv/fleet/etc/fleet.env\n"
+            "User=fleet\nGroup=fleet\nchown root:fleet /srv/fleet/etc/fleet.d/00-core.env\n"
             "Environment=FLEET_HOME=/srv/fleet/state\nReadWritePaths=/srv/fleet/log\n"
             "snapshots: /var/lib/cti-agent-update/x\nunit cti-agent-checkin.service\n"
             "audit trail in /srv/fleet/log.\n\"/srv/fleet/code\"\nstaged in /opt/cti-agent.next\n"))

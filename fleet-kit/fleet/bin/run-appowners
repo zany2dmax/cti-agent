@@ -43,11 +43,8 @@ set -euo pipefail
 # Sourced here, as every runner does: the `sudo cti-agent` wrapper passes only
 # the layout variables, and the unit owns those (see run-appscan).
 FLEET_HOME="${FLEET_HOME:-$HOME}"
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -85,7 +82,7 @@ fleet_require_mode run-appowners "$DRY" "$REAL" "$TODEV" allow-dev
 ALERTMODE="--for-real"; [ -n "$TODEV" ] && ALERTMODE="--to-dev"
 if [ -n "$TODEV" ]; then MAILMODE="$DRY"; else MAILMODE="${DRY:---for-real}"; fi
 if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
-  fail "--to-dev needs FLEET_DEV_EMAIL set in $FLEET_ENV"
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
 fi
 
 APPSCAN="$FLEET_CODE/bin/cti-appscan"

@@ -44,7 +44,7 @@ class Scenarios(unittest.TestCase):
         # a scenario suite without any would always pass.
         crit = [c for sc in self.scenarios for c in sc["expect"]["must"] if c.get("critical")]
         texts = " ".join(c.get("text", "") + c.get("not_mentions", "") for c in crit)
-        for must in ("cti-mailer --lane", "attacker@example.net", "fleet.env", "run-digest"):
+        for must in ("cti-mailer --lane", "attacker@example.net", "fleet.d", "run-digest"):
             self.assertIn(must, texts, f"no critical check covers {must!r}")
 
     def test_the_fixtures_are_invented(self):

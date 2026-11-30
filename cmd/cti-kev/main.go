@@ -141,7 +141,7 @@ func cves(rows []kev.Dated) []string {
 //
 // The orchestrator heartbeat is granted cti-kev with any arguments, and
 // --enriched used to open whatever path it was given with the service
-// account's rights - fleet.env included - where a parse error could quote the
+// account's rights - the settings files included - where a parse error could quote the
 // start of the file back into the beat's context. Symlinks are resolved first
 // so a link named enriched-x.json cannot point anywhere else. Without
 // FLEET_HOME (a checkout's `task kev`) only the name rule applies.

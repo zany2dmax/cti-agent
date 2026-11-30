@@ -16,7 +16,8 @@
 //
 // # SETTINGS
 //
-// POD_CLUSTER_ID and POD_API_TOKEN, from the environment or fleet.env. There
+// POD_CLUSTER_ID and POD_API_TOKEN, from systemd credentials (or the
+// environment, for a test). There
 // is deliberately no flag for the token: a flag lands in shell history and in
 // the process list. The token allows one session at a time (a second gets HTTP
 // 409), so do not run this while another client uses the same token.
@@ -82,7 +83,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	cluster := strings.TrimSpace(fleetenv.Secret("POD_CLUSTER_ID"))
 	token := strings.TrimSpace(fleetenv.Secret("POD_API_TOKEN"))
 	if cluster == "" || token == "" {
-		logf("error  : POD_CLUSTER_ID and POD_API_TOKEN must be set (environment or fleet.env)")
+		logf("error  : POD_CLUSTER_ID and POD_API_TOKEN must be set (credentials: `sudo cti-agent-secrets set NAME`)")
 		return exitErr
 	}
 

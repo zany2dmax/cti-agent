@@ -45,7 +45,7 @@ it was in `mailer.py`, up to three attempts, honouring `Retry-After`; unlike
 POST may have been accepted and a retry would mail the team twice. Two things
 are better by accident of the language:
 
-- `fleet.env` is read through `internal/fleetenv`, which also handles
+- The settings files are read through `internal/fleetenv`, which also handles
   `export KEY=value`. `mailer.py`'s own parser turned that into a variable
   named `export KEY`.
 - Everything reaching the journal goes through `internal/safelog`, so a
@@ -150,10 +150,11 @@ Setup:
    the renewal.
 6. Find the cloud id (a UUID) at `https://<site>.atlassian.net/_edge/tenant_info`.
 
-Switch: in `fleet.env` set `JIRA_EMAIL` to the service account's own address
-(`...@serviceaccount.atlassian.com`, not a person's), `JIRA_API_TOKEN` to its
-token, and `JIRA_CLOUD_ID=11111111-2222-3333-4444-555555555555` (your own
-UUID). Then `sudo cti-agent cti-jira --check` (every permission should read
+Switch: store the service account's login as credentials, with
+`sudo cti-agent-secrets set NAME` for each: `JIRA_EMAIL` is its own address
+(`...@serviceaccount.atlassian.com`, not a person's), `JIRA_API_TOKEN` its
+token, and `JIRA_CLOUD_ID` the cloud id (a UUID like
+`11111111-2222-3333-4444-555555555555`, your own). Then `sudo cti-agent cti-jira --check` (every permission should read
 `ok`), a `--to-dev` run, then a real run.
 
 Roll back: remove `JIRA_CLOUD_ID` and restore the old email and token.
@@ -247,7 +248,7 @@ To file the held ones deliberately:
 sudo cti-agent cti-jira --from-enriched <file> --for-real --approve
 ```
 
-`--approve` is a command-line flag and not a `fleet.env` setting on purpose:
+`--approve` is a command-line flag and not a setting on purpose:
 `run-digest` never passes it, so the scheduled 06:00 run can only ever file
 KEV, CVSS 9.0+ and QDS 91+ entries. Making it configuration would turn "the fleet decided to file
 this" into something that happens overnight with nobody watching.
@@ -498,7 +499,7 @@ While the directory is unwritable no lane stops: the events go to the journal
 with one warning per run.
 
 **Ship it to a SIEM.** Nothing is bundled; this only sends the lines on. In
-`/etc/cti-agent/fleet.env`:
+`/etc/cti-agent/fleet.d/00-core.env`:
 
 ```
 AUDIT_SYSLOG_ADDR=siem.example.com:6514
@@ -517,7 +518,7 @@ is reported once. `AUDIT_DIR=off` is refused inside a systemd unit. Without any 
 **Retention.** The daily mailbox cleanup lane prunes first, before it touches
 mail: `cti-audit --prune --days $AUDIT_RETAIN_DAYS`, default 120. It deletes
 only `audit-YYYY-MM-DD.log` files older than that. To change it, set
-`AUDIT_RETAIN_DAYS` in `fleet.env`. A value that is not a number, or is zero,
+`AUDIT_RETAIN_DAYS` in `fleet.d/00-core.env`. A value that is not a number, or is zero,
 falls back to 120 with a board WARN. A prune failure is a board WARN and never
 fails the unit. To see what it would delete:
 
@@ -659,7 +660,7 @@ missing environment variables and the mailbox lane.
 
 Two that catch everyone:
 
-**Works by hand, every timer fails.** Not permissions — SELinux. A `fleet.env`
+**Works by hand, every timer fails.** Not permissions — SELinux. A settings file
 staged in a home directory and moved into `/etc` keeps its original label,
 `init_t` cannot read it, and the unit fails before `ExecStart` with an empty
 journal. `sudo restorecon -RFv /etc/cti-agent /opt/cti-agent /var/lib/cti-agent`.

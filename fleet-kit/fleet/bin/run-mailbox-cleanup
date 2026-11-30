@@ -36,14 +36,11 @@ done
 fleet_require_mode run-mailbox-cleanup "$DRY" "$REAL" ""
 
 FLEET_HOME="${FLEET_HOME:-$HOME/fleet}"
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
 
-# See run-digest: fleet.env must not overwrite the layout the unit injected.
+# See run-digest: a settings file must not overwrite the layout the unit injected.
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -103,8 +100,8 @@ PLAN="$FLEET_HOME/state/mailbox-cleanup-$(date +%F).json"
 
 # Pass the threshold through only when it is set, so the binary's own default
 # stays the single source of truth for what it is. A variable documented in
-# fleet.env.example that no consumer reads is the bug this repo already went
-# looking for once.
+# the settings examples that no consumer reads is the bug this repo already
+# went looking for once.
 THRESH=()
 if [ -n "${FLEET_MAILBOX_BACKLOG_THRESHOLD:-}" ]; then
   THRESH=(--backlog-threshold "$FLEET_MAILBOX_BACKLOG_THRESHOLD")

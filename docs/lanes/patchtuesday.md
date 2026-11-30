@@ -156,7 +156,7 @@ are text the cleaner changed (a burst of them means a feed or mail carried
 hidden characters). The first trip of a day posts a board line; the second
 emails the operator once (`cti-alert --kind HOLD`); a third sends nothing more
 that day. The next beat starts fresh. If the limits are too tight for real
-work, raise them in `/etc/cti-agent/fleet.env`: `CHECKIN_MAX_BASH` (20),
+work, raise them in `/etc/cti-agent/fleet.d/checkin.env`: `CHECKIN_MAX_BASH` (20),
 `CHECKIN_MAX_ALERTS` (2), `CHECKIN_MAX_BOARD_WRITES` (4),
 `CHECKIN_MAX_DB_WRITES` (6), `CHECKIN_MAX_BOARD_GROWTH` (8). Counter files
 older than 7 days are deleted by `run-checkin`.

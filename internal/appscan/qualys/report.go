@@ -30,7 +30,7 @@ import (
 // NOT YET VERIFIED AGAINST THE LIVE API. The element names below follow the
 // WAS API guide. cti-appreport --dump-request prints the exact body sent, and
 // --request-file sends a corrected one without a rebuild, so a field-name
-// mismatch is a fleet.env-free fix on the box while probing.
+// mismatch is fixed on the box while probing, with no settings change.
 
 // Name implements appscan.ReportFetcher: the same key as the notification parser.
 func (a *API) Name() string { return Provider{}.Name() }

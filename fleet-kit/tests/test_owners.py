@@ -311,13 +311,13 @@ class Sync(unittest.TestCase):
         exe = os.path.join(code, "bin", "cti-agent")
         with open(exe, "w", encoding="utf-8") as f:
             # The wrapper is how the scanner runs as the service account with
-            # /etc/cti-agent/fleet.env; sync must call it, never cti-appscan.
+            # the fleet.d settings; sync must call it, never cti-appscan.
             f.write(f"#!/bin/sh\n[ \"$1 $2 $3\" = 'cti-appscan --list-apps --json' ] || exit 9\n"
-                    f"[ -z \"$FLEET_ENV$FLEET_HOME$FLEET_CODE\" ] || exit 8\ncat '{out}'\n"
+                    f"[ -z \"$FLEET_ENV_FILES$FLEET_HOME$FLEET_CODE\" ] || exit 8\ncat '{out}'\n"
                     f"printf '%s' '{stderr}' >&2\nexit {rc}\n")
         os.chmod(exe, mode)
         self.env["FLEET_OWNERS_WRAPPER"] = exe
-        self.env["FLEET_ENV"] = "/var/lib/cti-agent/fleet.env"   # must not reach the scanner
+        self.env["FLEET_ENV_FILES"] = "/var/lib/cti-agent/planted.env"   # must not reach the scanner
 
     @staticmethod
     def jlisting(apps, unscanned=(), coverage=True):

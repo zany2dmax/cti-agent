@@ -396,9 +396,7 @@ Compact the database. Prints
 .BR vacuumed .
 .SH ENVIRONMENT
 .B fleet\-db
-does not read
-.I fleet.env
-itself.
+does not read the settings files itself.
 .TP
 .B FLEET_HOME
 State directory; the database is
@@ -410,7 +408,7 @@ Default:\~\fI~/fleet\fR. Set to
 .I /var/lib/cti\-agent
 by the systemd units and
 .BR cti\-agent (1)
-(\fIfleet.env\fR section 3, PATHS, records the same value).
+(\fIfleet.d/00\-core.env\fR records the same value).
 .SH FILES
 .TP
 .I /var/lib/cti\-agent/state/memory.db

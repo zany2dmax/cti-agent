@@ -194,7 +194,7 @@ func (o Owners) add(where string, n int, f []string) []string {
 // problem, not an error: the lane still reports and still files tickets,
 // unassigned.
 func LoadOwners(path string) (Owners, []string) {
-	f, err := os.Open(path) // #nosec G304 -- operator config path from fleet.env or the default
+	f, err := os.Open(path) // #nosec G304 -- operator config path from the settings files or the default
 	if err != nil {
 		return Owners{}, []string{fmt.Sprintf("no application owners file at %s (%v) - every ticket is unassigned", path, err)}
 	}

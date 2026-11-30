@@ -2,7 +2,7 @@
 // it polls: vendor advisories, Microsoft's release API, the organisation's own
 // websites.
 //
-// # WHY A CONTACT, AND WHY FROM fleet.env
+// # WHY A CONTACT, AND WHY FROM THE SETTINGS
 //
 // In November 2026 www.cisa.gov began answering every scout fetch with 403.
 // The agent was a bare product token, `cti-agent-fleet/1.0`, which gives a
@@ -26,7 +26,7 @@ import (
 )
 
 // mailbox is deliberately narrow: an address that could carry a ")" or a
-// line break would let a fleet.env typo reshape the header.
+// line break would let a settings typo reshape the header.
 var mailbox = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$`)
 
 // String returns the agent for one component. FLEET_USER_AGENT, when set,

@@ -210,7 +210,9 @@ sudo grep 'run="b3f2' /var/log/cti\-agent/audit\-*.log
 .PP
 Ship the trail to a collector: set
 .B AUDIT_SYSLOG_ADDR=siem.example.com:6514
-in fleet.env, then run the check above.
+in
+.IR /etc/cti\-agent/fleet.d/00\-core.env ,
+then run the check above.
 .SH FILES
 .TP
 .B /var/log/cti\-agent/audit\-YYYY\-MM\-DD.log

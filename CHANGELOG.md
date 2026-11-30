@@ -50,6 +50,12 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Fixed
 
+- **The manual prints each drawing once, where its text puts it.** The
+  release-flow drawing is in README and in SECURITY's build gates, so the
+  manual showed it twice, and as a float LaTeX moved the first copy into the
+  middle of another section. A drawing two documents share is now printed
+  once, where it appears last, and every drawing stays in place, capped at 80%
+  of the page height.
 - **The Weekly Brief names what each CVE is about, as the daily does.** The
   daily shows each finding's product ("Google Chrome") beside the CVE. The
   weekly is built from the stored findings (`fleet-db rollup`), and the
@@ -58,6 +64,18 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `memory.db` gains the two columns on its next use. Rows stored before the
   fix get their product the next time a daily upserts them. Until then they
   show no name, as before, not "product not identified".
+
+### Changed
+
+- **Settings come only from `fleet.d`; `fleet.env` is no longer read.** Each
+  unit loads `/etc/cti-agent/fleet.d/00-core.env`, then its lane's own file,
+  and a hand run through `sudo cti-agent` loads the same ones.
+  `FLEET_ENV_FILES` is the list a run loads; the `FLEET_ENV` variable is gone.
+  A box still holding `/etc/cti-agent/fleet.env` from 1.x is told so by
+  `cti-agent-doctor`, `fleet-config check` and the installer, and
+  `cti-agent-settings` and `cti-agent-secrets` still convert it (see "Coming
+  from 1.x" in [docs/guides/configuration.md](docs/guides/configuration.md#coming-from-1x)).
+  The docs and man pages now describe `fleet.d` only.
 
 ## 2.0-rc6 — 2026-11-29
 

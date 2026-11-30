@@ -83,7 +83,7 @@ task test:kev           # deadline bands, sign convention, present-only filterin
 task test:budget        # quota ceilings, backoff growth, rate-limit classification
 task test:patchtuesday  # release dates, source parsing, exposure, QQL, the QID table
 task test:mailbox       # the processed-message gate and the cleanup decision table
-task test:env           # fleet.env parsing, and which credentials each command needs
+task test:env           # settings-file parsing, and which credentials each command needs
 task test:safelog       # the log sanitiser: control characters, rune-safe truncation
 task test:graph         # URL construction, sendMail, error diagnosis
 task test:report        # hostname redaction and file permissions
@@ -104,7 +104,7 @@ task ship           # fmt, build, test, lint, scan, gosec, govulncheck, ruff, ba
 # KIT = wherever the kit checkout lives. Not ~, because the deploy runs
 # under sudo and $HOME is then root's.
 sudo "$KIT/fleet-kit/update-fedora.sh" --for-real   # pull the kit, then install (= sudo cti-agent-update --for-real)
-sudo vi /etc/cti-agent/fleet.env            # any new settings
+sudo cti-agent fleet-config check          # any new settings: set them in the fleet.d file it names
 sudo cti-agent cti-mailer --check           # token + granted roles
 sudo cti-agent run-digest daily --dry-run   # read it before enabling anything
 sudo systemctl enable --now cti-agent-digest.timer

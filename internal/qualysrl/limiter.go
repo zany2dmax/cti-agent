@@ -51,7 +51,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/httpx"
 )
 
-// Defaults for the two settings. Both can be changed in fleet.env without a
+// Defaults for the two settings. Both can be changed in fleet.d/00-core.env without a
 // rebuild (QUALYS_RL_RESERVE, QUALYS_RL_MAX_WAIT).
 const (
 	DefaultReserve = 5

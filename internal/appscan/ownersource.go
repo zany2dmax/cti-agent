@@ -91,7 +91,7 @@ func (s SnapshotOwners) Load() (Owners, []string, error) {
 	} else if err := rootOnly(filepath.Dir(s.Path), dst); err != nil {
 		return Owners{}, nil, err
 	}
-	f, err := os.Open(s.Path) // #nosec G304 G703 -- operator config path from fleet.env or the default
+	f, err := os.Open(s.Path) // #nosec G304 G703 -- operator config path from the settings files or the default
 	if err != nil {
 		return Owners{}, nil, err
 	}
@@ -227,7 +227,7 @@ func oneEach(vs []string) []string {
 
 // AllowedDomains is the owner lane's domain allowlist when the source keeps
 // one (owners.db does; app-owners.txt does not, and OWNER_ALLOW_DOMAINS in
-// fleet.env applies). managed is false when the source keeps none.
+// fleet.d/00-core.env applies). managed is false when the source keeps none.
 func (o Owners) AllowedDomains() (domains []string, managed bool) {
 	return o.allow, o.managed
 }

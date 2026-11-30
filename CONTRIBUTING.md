@@ -115,8 +115,10 @@ added to the check-in beat must be declared in a lane's `beat_grants`, or
 tracked.
 
 **Settings come from code.** A new setting goes in
-`fleet-kit/fleet/fleet.env.example` with a comment, and
-`scripts/settings-manifest --write` records which programs read it. Fill in
+`fleet-kit/fleet/fleet.d.example/` with a comment (its lane's file, or
+`00-core.env` for a shared one), and `scripts/settings-manifest --write`
+records which programs read it. `scripts/lanes --write` then moves it to the
+file `settings.manifest` names. Fill in
 the hand-kept fields (secret or not, when required, the default). A test
 fails when the code, the example and the manifest disagree.
 

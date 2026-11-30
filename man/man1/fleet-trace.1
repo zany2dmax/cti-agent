@@ -62,7 +62,9 @@ needs. The model's private reasoning is kept as a length.
 .B \-\-keep full
 (set
 .B CHECKIN_TRACE_KEEP=full
-in fleet.env) keeps every event as it came, for an investigation; untrusted
+in
+.IR fleet.d/00\-core.env )
+keeps every event as it came, for an investigation; untrusted
 advisory and mail text then sits in the file, so set it back afterwards.
 .PP
 Either way a trace is handled like a report: mode 0600 in a 0700 directory,

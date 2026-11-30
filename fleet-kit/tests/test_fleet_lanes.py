@@ -136,7 +136,7 @@ class FleetConfig(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
 
     def check(self, text, manifest):
-        p = self.dir / "fleet.env"
+        p = self.dir / "00-core.env"
         p.write_text(text)
         return self.fc.check([p], manifest)
 

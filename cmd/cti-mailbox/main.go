@@ -96,9 +96,10 @@ func run() int {
 	}
 	forReal := mode.ForReal
 
-	// fleet.env, for a run by hand. The cti-agent wrapper exports only the
-	// FLEET_* layout, so without this every credential reads as missing even
-	// though it is sitting in the file the wrapper just pointed at.
+	// The settings files, for a run by hand. The cti-agent wrapper names them
+	// in FLEET_ENV_FILES but does not source them, so without this every
+	// setting reads as missing even though it is sitting in the file the
+	// wrapper just pointed at.
 	fleetenv.Load()
 
 	// Graph only. This lane reads the inbox and moves messages; it never asks
@@ -107,7 +108,7 @@ func run() int {
 	cfg, err := config.LoadGraphOnly()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cti-mailbox: config: %s\n", safelog.Line(err.Error()))
-		fmt.Fprintf(os.Stderr, "cti-mailbox: read %s\n", safelog.Line(fleetenv.Path()))
+		fmt.Fprintf(os.Stderr, "cti-mailbox: settings read: %s\n", safelog.Line(fleetenv.Sources()))
 		return exitFailure
 	}
 
@@ -232,7 +233,7 @@ func run() int {
 	counts := mailbox.Summarise(plan)
 
 	// State the window and the grace. "Why was that not archived?" should be
-	// answerable from the output rather than from fleet.env, and the answer
+	// answerable from the output rather than from the settings files, and the answer
 	// is almost always one of these two numbers.
 	fmt.Printf("  window %s, archive grace %s, own-report grace %s\n",
 		window, cfg.MailboxMinAge, cfg.MailboxSelfMinAge)
@@ -444,7 +445,7 @@ func writePlan(path, mbox string, plan []mailbox.Decision, counts mailbox.Counts
 	})
 }
 
-// splitList parses a comma-separated fleet.env list, dropping empties.
+// splitList parses a comma-separated settings list, dropping empties.
 func splitList(s string) []string {
 	var out []string
 	for _, a := range strings.Split(s, ",") {

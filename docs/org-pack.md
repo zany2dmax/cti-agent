@@ -18,8 +18,8 @@ means:
 
 | Kind of thing | Where it lives | Examples |
 |---|---|---|
-| Who you are and where things are | `fleet.env` settings | `FLEET_ORG`, `FLEET_ATTRIBUTION`, every `*_TO` recipient list, mailbox, Jira project, `SUPPLIER_BOARD_NAME`, `SUPPLIER_TPRM`, `VMSCAN_GAP_TEAMS` |
-| What you run and what you have | `fleet.env` settings, `feeds.txt`, the domain and site files | vendor URLs, asset groups, feeds |
+| Who you are and where things are | settings in `fleet.d/` | `FLEET_ORG`, `FLEET_ATTRIBUTION`, every `*_TO` recipient list, mailbox, Jira project, `SUPPLIER_BOARD_NAME`, `SUPPLIER_TPRM`, `VMSCAN_GAP_TEAMS` |
+| What you run and what you have | settings in `fleet.d/`, `feeds.txt`, the domain and site files | vendor URLs, asset groups, feeds |
 | How your organization wants things done | **the org pack** | your escalation habits, who owns what, what matters most this quarter, house terms, extra criteria for supplier requests |
 | How the fleet works | **core** (this repository) | the lanes, the grant, the hard rules, the bash guard, report layout |
 

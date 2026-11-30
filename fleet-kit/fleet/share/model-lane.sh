@@ -126,7 +126,7 @@ ml_auth_check() {
     echo "  claude picks one, and the one it picks is probably not the one you" >&2
     echo "  meant - ANTHROPIC_API_KEY bills a Console balance, while" >&2
     echo "  CLAUDE_CODE_OAUTH_TOKEN draws on a subscription seat." >&2
-    echo "  Blank all but one in ${FLEET_ENV:-fleet.env}." >&2
+    echo "  Keep one and remove the rest: sudo cti-agent-secrets remove NAME." >&2
     ML_AUTH_VIA="$set"
     return 1
   fi
@@ -144,7 +144,7 @@ ml_auth_check() {
     return 0
   fi
   echo "$name: claude is not authenticated for this lane." >&2
-  echo "  Set one of these in ${FLEET_ENV:-fleet.env}:" >&2
+  echo "  Store one of these with sudo cti-agent-secrets set NAME:" >&2
   echo "    ANTHROPIC_API_KEY        Console key, billed per token" >&2
   echo "    CLAUDE_CODE_OAUTH_TOKEN  subscription token from 'claude setup-token'" >&2
   if [ "$mode" = "env-only" ]; then

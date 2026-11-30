@@ -2,8 +2,9 @@
 """cti-agent-onboard: lanes, their settings, their secrets.
 
 Run against a scratch install (the generated lanes.list, lane-settings.list,
-fleet.d examples and settings.manifest, and a copy of fleet.env.example as a
-new box's fleet.env), with the operator's answers given by a function.
+fleet.d examples and settings.manifest, and the examples copied into fleet.d
+as the installer does on a new box), with the operator's answers given by a
+function.
 
     python3 -m unittest discover -s fleet-kit/tests
 """
@@ -41,9 +42,13 @@ class Onboard(unittest.TestCase):
         shutil.copytree(FLEET / "fleet.d.example", code / "share" / "fleet.d.example")
         shutil.copy(FLEET / "settings.manifest", code / "settings.manifest")
         shutil.copy(FLEET / "bin" / "fleet-config", code / "bin" / "fleet-config")
-        self.env = self.conf / "fleet.env"
-        shutil.copy(FLEET / "fleet.env.example", self.env)
-        os.chmod(self.env, 0o640)
+        # A new box: the installer copies every example into fleet.d. The
+        # settings these tests set (FLEET_LANES, DIGEST_TO, GRAPH_MAILBOX) are core's.
+        self.fleetd = self.conf / "fleet.d"
+        shutil.copytree(FLEET / "fleet.d.example", self.fleetd)
+        for f in self.fleetd.iterdir():
+            os.chmod(f, 0o640)
+        self.env = self.fleetd / "00-core.env"
         self.calls = self.dir / "calls"
         fake = self.dir / "cti-agent-secrets"
         fake.write_text(f'#!/bin/sh\necho "$@" >> {self.calls}\n')
@@ -80,8 +85,8 @@ class Onboard(unittest.TestCase):
         self.assertEqual((rc, asked), (0, []))
         self.assertEqual(self.env.read_text(), before)
         self.assertIn("would set FLEET_LANES=checkin,digest,scout", out)
-        self.assertIn("  DIGEST_TO\n", out)
-        self.assertIn("  GRAPH_MAILBOX\n", out)
+        self.assertIn("  DIGEST_TO -> 00-core.env\n", out)
+        self.assertIn("  GRAPH_MAILBOX -> 00-core.env\n", out)
         # Another lane's settings are not this box's to fill in.
         for other in ("DOMAINS_SMTP", "PROOFPOINT_POD_TENANT", "SUPPLIER_JIRA_PROJECT", "VMSCAN_TO"):
             self.assertNotIn(other, out)
@@ -133,14 +138,11 @@ class Onboard(unittest.TestCase):
         self.assertIn("a value may not hold a quote, a backslash, a $ or a newline; try again", out)
         self.assertEqual(self.value(self.env, "DIGEST_TO"), "soc@example.com")
 
-    def test_a_split_box_gets_each_setting_in_its_lanes_file(self):
-        d = self.conf / "fleet.d"
-        d.mkdir()
-        ex = self.m.CODE / "share" / "fleet.d.example"
-        for f in ("00-core.env", "vmscan.env"):
-            shutil.copy(ex / f, d / f)
-        os.chmod(d / "vmscan.env", 0o640)
-        self.env.unlink()
+    def test_each_setting_goes_in_its_lanes_file(self):
+        d = self.fleetd
+        for f in d.iterdir():
+            if f.name not in ("00-core.env", "vmscan.env"):
+                f.unlink()
         rc, out, err, _ = self.run_it(["--for-real", "--lanes", "checkin,digest,vmscan"], {
             "VMSCAN_TO=": "vm@example.com", "Store ": "n"})
         self.assertEqual(rc, 0, err)
@@ -160,10 +162,28 @@ class Onboard(unittest.TestCase):
         self.assertIn("not a lane: nosuch", err)
 
     def test_before_the_installer(self):
-        self.env.unlink()
+        shutil.rmtree(self.fleetd)
         rc, _, err, _ = self.run_it(["--dry-run"])
         self.assertEqual(rc, 1)
         self.assertIn("run install-fedora.sh first", err)
+
+    def test_a_1x_fleet_env_alone_is_not_written_to(self):
+        # Nothing reads it since 2.0: onboard never writes it, and says how to move it.
+        shutil.rmtree(self.fleetd)
+        old = self.conf / "fleet.env"
+        old.write_text("GRAPH_MAILBOX=cti@example.com\n")
+        rc, _, err, _ = self.run_it(["--for-real", "--lanes", "digest"], {"DIGEST_TO=": "soc@example.com"})
+        self.assertEqual(rc, 1)
+        self.assertEqual(old.read_text(), "GRAPH_MAILBOX=cti@example.com\n")
+        self.assertIn("nothing reads it since 2.0", err)
+        self.assertIn("sudo cti-agent-settings split --dry-run", err)
+
+    def test_a_leftover_fleet_env_beside_fleet_d_is_warned_about(self):
+        (self.conf / "fleet.env").write_text("DIGEST_TO=old@example.com\n")
+        rc, out, _, _ = self.run_it(["--dry-run", "--lanes", "digest"])
+        self.assertEqual(rc, 0)
+        self.assertIn("is still here, and nothing reads it since 2.0", out)
+        self.assertIn("  DIGEST_TO", out)  # fleet.d's empty DIGEST_TO is still asked
 
     def test_a_mode_is_required(self):
         with self.assertRaises(SystemExit) as cm:

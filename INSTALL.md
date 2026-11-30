@@ -102,8 +102,9 @@ sudo /root/cti-agent-kit/fleet-kit/install-fedora.sh --for-real
 
 It creates the service account, builds every binary, installs the units, man
 pages, tab completion and the `cti-agent` wrapper, and verifies what it
-installed. On a new box it writes `/etc/cti-agent/fleet.env` from the example,
-with empty secrets. It enables no timer.
+installed. On a new box it writes the settings files in `/etc/cti-agent/fleet.d/`
+from the examples (`00-core.env` and one file per lane). Secrets are not in
+them. It enables no timer.
 
 Read its verification output, not just its exit status. A new box ends with:
 
@@ -161,7 +162,7 @@ commands, and never asks for a secret.
 
 More in [RUNBOOK 9](docs/guides/setup.md#9-enabling-the-timers-in-order) and
 `man cti-agent-onboard`. Secrets:
-[RUNBOOK 11n](docs/guides/configuration.md#11n-moving-secrets-into-systemd-credentials).
+[RUNBOOK 11n](docs/guides/configuration.md#11n-secrets-in-systemd-credentials).
 
 ## 6. Check the settings
 
@@ -173,9 +174,9 @@ sudo cti-agent fleet-config check
 
 It reports settings that are required and missing, misspelt, set twice or in
 the wrong file. It never prints a value. Fix each one it names, in the file it
-names. A new box keeps every setting in `fleet.env`; splitting it into one
-file per lane is optional ([RUNBOOK 11o](docs/guides/configuration.md#11o-settings-per-lane)).
-What each setting means: [RUNBOOK 11m](docs/guides/configuration.md#11m-what-is-in-fleetenv).
+names: `fleet.d/00-core.env` for what the lanes share, or the lane's own
+`fleet.d/<lane>.env` ([RUNBOOK 11o](docs/guides/configuration.md#11o-settings-per-lane)).
+What each setting means: [RUNBOOK 11m](docs/guides/configuration.md#11m-checking-the-settings).
 
 ## 7. Claude Code for the check-in
 
@@ -302,7 +303,8 @@ sudo cti-agent-update --dry-run
 It prints the version now, the version available and the incoming commits.
 Nothing is pulled. Read the kit's `CHANGELOG.md` for every version in between:
 it says when a setting moves, a timer is added, or the box needs a command run
-once.
+once. Updating from 1.x: read
+[Coming from 1.x](docs/guides/configuration.md#coming-from-1x) first.
 
 Then update:
 

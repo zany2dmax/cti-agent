@@ -47,7 +47,7 @@ the tree.
 ### 2. The GoDaddy token
 
 Create a Personal Access Token in the GoDaddy developer portal with **only**
-`domains.domain:read`. Put it in `GODADDY_PAT` in `/etc/cti-agent/fleet.env`.
+`domains.domain:read`. Store it as a credential: `sudo cti-agent-secrets set GODADDY_PAT`.
 The lane makes one call, `GET /v1/domains`, and never requests auth codes.
 
 | Error | Means |
@@ -62,7 +62,7 @@ carries `[REGISTRAR NOT CHECKED]`.
 ### 3. Recipients and the first run
 
 ```bash
-# in fleet.env
+# in /etc/cti-agent/fleet.d/domains.env
 DOM_TO=$FLEET_OPERATOR_EMAIL           # or the security team's list
 DOM_ALLOW_TO=$DOM_TO
 
@@ -96,7 +96,7 @@ never stops the report. Read DNS CHANGES FOR IT in a `--dry-run` before the
 first Tuesday run: every unmarked domain gets a null MX in it.
 
 **Filing the lock-down ticket in another project (INF).** By default it goes to
-`JIRA_PROJECT_KEY`. To send it elsewhere set, in `fleet.env`:
+`JIRA_PROJECT_KEY`. To send it elsewhere set, in `fleet.d/00-core.env`:
 
 ```bash
 JIRA_DOMAINS_PROJECT_KEY=INF
@@ -196,10 +196,11 @@ syslog licence and the token. There is no console toggle for
 1. **A token for the fleet alone.** Email Protection portal, Settings > API
    Key Management > Create New (or ask Proofpoint support). The service allows
    **one session per token**: a second connection with the same token gets
-   HTTP 409, so never share it with a SIEM or a hand test. Store it in
-   `fleet.env` as `POD_API_TOKEN` (0600, never in the repository).
+   HTTP 409, so never share it with a SIEM or a hand test. Store it as a
+   credential: `sudo cti-agent-secrets set POD_API_TOKEN` (never in the
+   repository).
 2. **The cluster ID**, shown at the top right of the management interface next
-   to the release number. `fleet.env` setting `POD_CLUSTER_ID`.
+   to the release number. Store it the same way, as `POD_CLUSTER_ID`.
 3. **Remote syslog licence.** A 401 can also mean the licence for the cluster
    is missing or expired; ask that the `message` stream is enabled.
 4. **Egress** from the box to `logstream.proofpoint.com` on TCP 443.
@@ -249,8 +250,8 @@ to disk or sent in any report.
 **Off by default, and nothing changes until you add the first line below.**
 Without `DOMAINS_MAIL_GATEWAY=pod` the weekly never touches the Log API: the
 run prints no `gateway:` lines and the report has no gateway findings. With
-`POD_CLUSTER_ID` and `POD_API_TOKEN` already in `fleet.env` (the same pair
-`cti-podprobe` uses), add:
+`POD_CLUSTER_ID` and `POD_API_TOKEN` already stored (the same pair
+`cti-podprobe` uses), add to `fleet.d/domains.env`:
 
 ```bash
 DOMAINS_MAIL_GATEWAY=pod      # off (or unset) is the default
@@ -323,7 +324,7 @@ weekly holds its tickets for the week.
 sudo cti-agent cti-podprobe --since 2026-11-02T10:00:00-0500 --to 2026-11-02T11:00:00-0500
 ```
 
-It needs `POD_CLUSTER_ID` and `POD_API_TOKEN` in `fleet.env` (there is no
+It needs `POD_CLUSTER_ID` and `POD_API_TOKEN` stored as credentials (there is no
 token flag) and a window that began more than an hour ago. It prints **counts
 only**: events per direction, route names, DMARC and SPF results, outbound
 header-From domains and DKIM data, and inbound mail using our domains. It

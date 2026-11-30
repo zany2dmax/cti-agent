@@ -11,7 +11,7 @@
 #   already expect:
 #
 #     /opt/cti-agent      code, root-owned, read-only to the service
-#     /etc/cti-agent      config; fleet.env is 0640 root:ctiagent
+#     /etc/cti-agent      config; fleet.d/*.env are 0640 root:ctiagent
 #     /var/lib/cti-agent  state, created and chowned by systemd StateDirectory
 #
 #   Nothing lives under /home, so the units can set ProtectHome=yes and hide it
@@ -193,7 +193,7 @@ replace_file() {
   return 1
 }
 
-# cfgval KEY [FILE] - last value of KEY=... from fleet.env, or empty.
+# cfgval KEY [FILE] - last value of KEY=... from the settings files, or empty.
 #
 # WHY A HELPER AND NOT A grep PIPELINE
 #
@@ -214,11 +214,12 @@ replace_file() {
 # sed returns 0 when it substitutes nothing, so an absent key reads as empty,
 # which is what every caller here already handles.
 # settings_files - every file the fleet's settings live in, in load order:
-# fleet.env (before the split, RUNBOOK 11o), then fleet.d/00-core.env and the
-# lane files. Paths here have no spaces.
+# fleet.d/00-core.env, then the lane files. Paths here have no spaces. A 1.x
+# box's single settings file is not one of them: nothing reads it since 2.0
+# (Config reports one that is left over).
 settings_files() {
   local f
-  for f in "$CONF_DIR/fleet.env" "$CONF_DIR/fleet.d/00-core.env" "$CONF_DIR"/fleet.d/*.env; do
+  for f in "$CONF_DIR/fleet.d/00-core.env" "$CONF_DIR"/fleet.d/*.env; do
     [ -f "$f" ] && printf '%s\n' "$f"
   done | awk '!seen[$0]++'
 }
@@ -453,7 +454,7 @@ info "$LOG_DIR  audit trail  ($FLEET_USER:$FLEET_GROUP 0750, RFC 5424 syslog lin
 # Everything else lives where a Linux admin would look for it. Listed here so
 # the install says so, and RUNBOOK "Where it lives" has the same table.
 info "the systemd journal  every run's output (journalctl -u 'cti-agent-*'; hand runs: -u 'cti-manual-*')"
-info "$CONF_DIR/fleet.env  settings, or $CONF_DIR/fleet.d/ once split per lane (root:$FLEET_GROUP 0640)"
+info "$CONF_DIR/fleet.d/  settings: 00-core.env, then one file per lane (root:$FLEET_GROUP 0640)"
 info "$CREDSTORE_DIR  secrets as systemd credentials (root-only; systemd-creds, TPM-bound where present)"
 info "$UNIT_DIR/cti-agent-*  units and timers (root:root 0644)"
 info "/usr/local/bin/cti-agent  the wrapper for hand runs (root:root 0755)"
@@ -522,7 +523,7 @@ done
 # about it: `cti-agent` with no arguments, `cti-agent CMD --help`, and the TAB
 # completions all read this one file.
 run install -m 0644 -o root -g root "$SRC/fleet/commands.manifest" "$CODE_DIR/commands.manifest"
-# Every fleet.env setting and which program reads it: fleet-config reads it.
+# Every setting and which program reads it: fleet-config reads it.
 run install -m 0644 -o root -g root "$SRC/fleet/settings.manifest" "$CODE_DIR/settings.manifest"
 # Which secrets each command needs: the wrapper gives a hand run its timer's
 # grants from it. Generated with the units' ImportCredential= lines.
@@ -559,7 +560,7 @@ done
 # from the names-only list cti-agent-secrets writes, not by listing here.
 if [ ! -d "$CREDSTORE_DIR" ]; then run install -d -m 0700 -o root -g root "$CREDSTORE_DIR"; fi
 run install -m 0755 -o root -g root "$SRC/bin/cti-agent-secrets" /usr/local/sbin/cti-agent-secrets
-# Splits fleet.env into core plus one file per lane (RUNBOOK 11o).
+# Splits a 1.x box's single settings file into core plus one file per lane (RUNBOOK 11o).
 run install -m 0755 -o root -g root "$SRC/bin/cti-agent-settings" /usr/local/sbin/cti-agent-settings
 # Setting up a box: which lanes, their settings, their secrets (RUNBOOK section 9).
 run install -m 0755 -o root -g root "$SRC/bin/cti-agent-onboard" /usr/local/sbin/cti-agent-onboard
@@ -570,11 +571,11 @@ if command -v systemctl >/dev/null 2>&1; then
   case "$sdv" in
     ''|*[!0-9]*) warn "could not read the systemd version: ImportCredential= needs 254 or later" ;;
     *) if [ "$sdv" -lt 254 ]; then
-         warn "systemd $sdv: units cannot import credentials (needs 254); secrets stay in fleet.env"
+         warn "systemd $sdv: units cannot import credentials (needs 254), so no lane can read its secrets"
        elif [ "$MODE" != dryrun ] && ! systemd-run --quiet --wait --collect --expand-environment=no \
               -p ImportCredential=CTI_AGENT_INSTALL_PROBE /bin/true >/dev/null 2>&1; then
          # Hand runs use exactly these options once a secret is stored.
-         warn "a transient unit refused ImportCredential= - hand runs could not get credentials; keep secrets in fleet.env"
+         warn "a transient unit refused ImportCredential= - hand runs could not get their secrets"
        fi ;;
   esac
 fi
@@ -796,10 +797,10 @@ fi
 # would mean to a beat is checked by run-checkin --audit below.
 
 # ───────────────────────────────────────────────────────────── config ────────
-# check_layout_paths - the path settings, wherever they live (fleet.env, or the
-# fleet.d files it was split into: cfgval reads them all).
+# check_layout_paths - the path settings, in whichever fleet.d file they live
+# (cfgval reads them all).
 check_layout_paths() {
-  # Path settings are layout, not secrets - and an existing fleet.env skips the
+  # Path settings are layout, not secrets - and an existing fleet.d skips the
   # rewrite below, so a file copied from a developer's laptop keeps that
   # laptop's paths. run-digest then fails with "CTI_AGENT_DIR not found", which
   # names the variable but not the reason. Validate and print the right value;
@@ -839,46 +840,69 @@ check_layout_paths() {
 }
 
 bold "Config"
-if [ ! -f "$CONF_DIR/fleet.env" ] && [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
-  # Split into per-lane files (RUNBOOK 11o): keep them, and own them as
-  # fleet.env was owned - root writes, the service account reads.
-  ok "$CONF_DIR/fleet.d exists (settings split per lane), keeping its contents"
-  run chown root:"$FLEET_GROUP" "$CONF_DIR/fleet.d"
-  run chmod 0750 "$CONF_DIR/fleet.d"
-  for f in "$CONF_DIR"/fleet.d/*.env; do
-    [ -f "$f" ] || continue
-    run chown root:"$FLEET_GROUP" "$f"
-    run chmod 0640 "$f"
-  done
-  check_layout_paths
-elif [ -f "$CONF_DIR/fleet.env" ]; then
-  ok "$CONF_DIR/fleet.env exists, keeping its contents"
+# A LEFTOVER 1.x fleet.env. Since 2.0 the settings are only the fleet.d files
+# (each unit's FLEET_ENV_FILES), and nothing reads /etc/cti-agent/fleet.env:
+# a setting or secret that is only there is not set at all, and the lane
+# that needs it runs without it. That must be loud, so it is said here, by
+# fleet-config check and by cti-agent-doctor - but it does not stop the
+# install: the box is no worse for being installed, and the fix is the
+# operator's to make (the file holds their settings and secrets).
+if [ -f "$CONF_DIR/fleet.env" ]; then
+  warn "$CONF_DIR/fleet.env is still here, and nothing reads it since 2.0:"
+  info "  a setting or secret that is only in it is not set."
+  if [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
+    info "  fleet.d is split already: store any secret still in it (sudo cti-agent-secrets status,"
+    info "  then import), copy any setting still needed into fleet.d, then delete it."
+  else
+    info "  Store its secrets (sudo cti-agent-secrets import), delete their lines, then split the"
+    info "  rest into fleet.d: sudo cti-agent-settings split --dry-run, then --for-real."
+  fi
+fi
+if [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
+  # Keep them, and own them: root writes, the service account reads.
+  ok "$CONF_DIR/fleet.d exists, keeping its contents"
   # Contents are the operator's; ownership and mode are this installer's job.
   # A file staged by hand arrives owned by whoever ran the editor, often 0400,
   # which root can still read - so nothing appears wrong until the service
   # account tries and the verification step fails with no obvious cause.
   # Correcting it here is safe: it changes no secret, only who may read one.
-  before="$(stat -c '%a %U:%G' "$CONF_DIR/fleet.env")"
-  run chown root:"$FLEET_GROUP" "$CONF_DIR/fleet.env"
-  run chmod 0640 "$CONF_DIR/fleet.env"
-  after="$(stat -c '%a %U:%G' "$CONF_DIR/fleet.env" 2>/dev/null || echo "$before")"
-  [ "$before" = "$after" ] || warn "corrected $before -> $after"
-
+  run chown root:"$FLEET_GROUP" "$CONF_DIR/fleet.d"
+  run chmod 0750 "$CONF_DIR/fleet.d"
+  for f in "$CONF_DIR"/fleet.d/*.env; do
+    [ -f "$f" ] || continue
+    before="$(stat -c '%a %U:%G' "$f")"
+    run chown root:"$FLEET_GROUP" "$f"
+    run chmod 0640 "$f"
+    after="$(stat -c '%a %U:%G' "$f" 2>/dev/null || echo "$before")"
+    [ "$before" = "$after" ] || warn "${f#"$CONF_DIR"/}: corrected $before -> $after"
+  done
   check_layout_paths
+elif [ -f "$CONF_DIR/fleet.env" ]; then
+  # A 1.x box not split yet. No fleet.d is written beside it: split refuses
+  # once one exists, and it is split that carries the operator's settings
+  # over. The paths are checked on the next run, once fleet.d is there.
+  info "no $CONF_DIR/fleet.d yet - none written, so the split above can make it"
 else
-  run install -m 0640 -o root -g "$FLEET_GROUP" \
-      "$SRC/fleet/fleet.env.example" "$CONF_DIR/fleet.env"
-  # Rewrite the example's /home/ctiagent defaults to the FHS layout.
+  # A new box: every example file, as fleet.d holds them. Optional settings
+  # are commented out; the rest are empty until set, by hand or with
+  # cti-agent-onboard. No secret is in any of them: each is stored with
+  # cti-agent-secrets set NAME.
+  run install -d -m 0750 -o root -g "$FLEET_GROUP" "$CONF_DIR/fleet.d"
+  for f in "$SRC"/fleet/fleet.d.example/*.env; do
+    run install -m 0640 -o root -g "$FLEET_GROUP" "$f" "$CONF_DIR/fleet.d/$(basename "$f")"
+  done
+  # Rewrite the example's paths to this layout's.
   if [ "$MODE" != dryrun ]; then
     sed -i \
       -e "s#^FLEET_HOME=.*#FLEET_HOME=$STATE_DIR#" \
       -e "s#^QUALYS_KB_CACHE=.*#QUALYS_KB_CACHE=$STATE_DIR/state/qualys_kb_cache.json#" \
       -e "s#^REPORT_PATH=.*#REPORT_PATH=$STATE_DIR/reports/raw-latest.md#" \
       -e "s#^CTI_AGENT_DIR=.*#CTI_AGENT_DIR=$CODE_DIR/agent#" \
-      "$CONF_DIR/fleet.env"
-    layout_relocate_files "$CONF_DIR/fleet.env"
+      "$CONF_DIR/fleet.d/00-core.env"
+    layout_relocate_files "$CONF_DIR"/fleet.d/*.env
   fi
-  warn "created $CONF_DIR/fleet.env with PLACEHOLDER secrets - edit it now"
+  warn "created $CONF_DIR/fleet.d from the examples - set them now: sudo cti-agent-onboard --for-real"
+  info "  (it asks each lane's settings, and stores its secrets with cti-agent-secrets)"
 fi
 
 # The organisation profile belonged to the first advisory-triage design (one
@@ -901,16 +925,16 @@ else
   info "$CONF_DIR/domains.txt not present - the domains lane will not run until it is"
   info "  one domain per line, 'send' after those that send mail; root:$FLEET_GROUP 0640"
 fi
-info "mode $(stat -c '%a %U:%G' "$CONF_DIR/fleet.env" 2>/dev/null || echo "0640 root:$FLEET_GROUP")"
+info "mode $(stat -c '%a %U:%G' "$CONF_DIR/fleet.d" 2>/dev/null || echo "0750 root:$FLEET_GROUP") (fleet.d; its files 0640)"
 
 # ────────────────────────────────────────────────────── outbound connectivity ───
-# Every connectivity check in one place, after config so the hosts fleet.env
-# names can be checked beside the fixed ones. firewalld does not filter egress
+# Every connectivity check in one place, after config so the hosts the
+# settings name can be checked beside the fixed ones. firewalld does not filter egress
 # by default, so a failure here is almost always an Azure NSG or a proxy.
 #
 # reach HOST [PORT] - one TCP connect, 6 seconds. The host is passed to bash as
 # an argument, never spliced into the -c string: the second set of hosts comes
-# from fleet.env, and this script runs as root.
+# from the settings files, and this script runs as root.
 reach() {
   if timeout 6 bash -c '</dev/tcp/$1/$2' _ "$1" "${2:-443}" 2>/dev/null; then
     ok "$1:${2:-443}"
@@ -936,12 +960,12 @@ urlhost() {
   h="${h%%/*}"; h="${h%%\?*}"; h="${h%%:*}"
   printf '%s' "$h"
 }
-# reach_cfg WHAT HOST [PORT] - reach a host taken from fleet.env.
+# reach_cfg WHAT HOST [PORT] - reach a host taken from the settings.
 reach_cfg() {
   case "$2" in
     "")  return ;;
     *example*|yourorg.*|*'<'*) info "$1: $2 is still a placeholder - not checked" ;;
-    *[!A-Za-z0-9.-]*|-*) warn "$1: '$2' is not a host name - fix it in fleet.env" ;;
+    *[!A-Za-z0-9.-]*|-*) warn "$1: '$2' is not a host name - fix it in $CONF_DIR/fleet.d" ;;
     *) reach "$2" "${3:-443}" ;;
   esac
 }
@@ -972,10 +996,10 @@ if [ -n "$(settings_files)" ]; then
   if [ -n "$(cfgval ANTHROPIC_API_KEY)$(cfgval ANTHROPIC_AUTH_TOKEN)$(cfgval CLAUDE_CODE_OAUTH_TOKEN)" ]; then
     reach_cfg "Claude (check-in)" api.anthropic.com; checked=1
   fi
-  [ "$checked" = 1 ] || info "nothing in fleet.env names a further host to check yet"
+  [ "$checked" = 1 ] || info "nothing in the settings names a further host to check yet"
   info "port 25 for the domains lane's SMTP probe: RUNBOOK section 4b"
 else
-  info "no readable $CONF_DIR/fleet.env - the hosts it names were not checked"
+  info "no readable $CONF_DIR/fleet.d - the hosts the settings name were not checked"
 fi
 
 # ────────────────────────────────────────────────────────── the Go agent ─────
@@ -1127,14 +1151,14 @@ if [ "$MODE" != dryrun ]; then
   ok "built $CODE_DIR/bin/cti-scout"
 
   # Read-only probe of the Proofpoint on Demand Log API: prints counts only.
-  # Needs outbound 443 to logstream.proofpoint.com and POD_* in fleet.env.
+  # Needs outbound 443 to logstream.proofpoint.com and the POD_* credentials.
   ( cd "$AGENT_SRC" && go build -ldflags "$LDFLAGS" -o "$CODE_DIR/bin/cti-podprobe" ./cmd/cti-podprobe )
   chmod 0755 "$CODE_DIR/bin/cti-podprobe"
   ok "built $CODE_DIR/bin/cti-podprobe"
 
   # Read-only check of the CrowdStrike Falcon API client (advisory triage,
-  # phase 1). Needs outbound 443 to the FALCON_BASE_URL host and FALCON_* in
-  # fleet.env; nothing runs it on a timer.
+  # phase 1). Needs outbound 443 to the FALCON_BASE_URL host and the FALCON_*
+  # credentials; nothing runs it on a timer.
   ( cd "$AGENT_SRC" && go build -ldflags "$LDFLAGS" -o "$CODE_DIR/bin/cti-falcon" ./cmd/cti-falcon )
   chmod 0755 "$CODE_DIR/bin/cti-falcon"
   ok "built $CODE_DIR/bin/cti-falcon"
@@ -1329,7 +1353,7 @@ if [ -n "$FLEET_TZ" ]; then
       if [ "$MODE" != dryrun ]; then
         install -d -m 0755 "$UNIT_DIR/$unit.d"
         cat > "$UNIT_DIR/$unit.d/timezone.conf" <<DROPIN
-# Written by install-fedora.sh from FLEET_TIMEZONE in fleet.env.
+# Written by install-fedora.sh from FLEET_TIMEZONE in fleet.d/00-core.env.
 # The empty OnCalendar= clears the inherited schedule; OnCalendar is a list,
 # and appending without clearing would run the job twice.
 [Timer]
@@ -1356,7 +1380,7 @@ DROPIN
 else
   info "FLEET_TIMEZONE unset - timers use the system timezone ($(date +%Z))"
   info "On a UTC server a 06:00 digest arrives at 02:00 US Eastern. Set"
-  info "FLEET_TIMEZONE in $CONF_DIR/fleet.env to pin it to local time."
+  info "FLEET_TIMEZONE in $CONF_DIR/fleet.d/00-core.env to pin it to local time."
   if [ "$VMSCAN_DAY" != Mon ] || [ "$VMSCAN_AT" != 08:00:00 ]; then
     # The FLEET_*_TIME and _DAY settings are applied only with a timezone.
     warn "FLEET_VMSCAN_DAY/FLEET_VMSCAN_TIME are not applied without FLEET_TIMEZONE:"
@@ -1367,7 +1391,7 @@ fi
 # ───────────────────────────────────────────────────────── SELinux labels ────
 # The FHS layout was chosen so the default policy already permits everything,
 # and it does - but only for files that carry the label their location implies.
-# A fleet.env staged in a home directory and moved into /etc keeps its
+# A settings file staged in a home directory and moved into /etc keeps its
 # original context, because mv preserves labels. systemd then refuses to read
 # it with "Failed to load environment files: Permission denied", as PID 1,
 # as root - which reads like an impossible error and sends you looking at
@@ -1420,7 +1444,7 @@ else
 fi
 
 # Installed BEFORE verification, deliberately. Verification can fail - a
-# hand-staged fleet.env with the wrong ownership is the common case - and
+# hand-staged settings file with the wrong ownership is the common case - and
 # the wrapper is the tool an operator needs to diagnose and re-check. When
 # it was written after the gate, a failed verification left the box with no
 # way to run a fleet command except by retyping four environment variables.
@@ -1454,11 +1478,10 @@ if [ "$MODE" != dryrun ]; then
 set -euo pipefail
 export FLEET_HOME=$STATE_DIR
 export FLEET_CODE=$CODE_DIR
-export FLEET_ENV=$CONF_DIR/fleet.env
 export FLEET_FEEDS=$CONF_DIR/feeds.txt
 export HOME=$STATE_DIR
 # Run from the state directory, as the systemd units do (WorkingDirectory=).
-# Without this a relative path in fleet.env - QUALYS_KB_CACHE's old default,
+# Without this a relative path in a settings file - QUALYS_KB_CACHE's old default,
 # ./qualys_kb_cache.json - resolved against whatever directory the operator
 # typed the command in, so a hand run and the timer read different files and
 # the hand run failed where the timer did not.
@@ -1479,7 +1502,7 @@ if [ \$# -eq 1 ]; then
 fi
 # A fleet command by NAME, nothing else. \$cmd used to be joined onto bin/
 # as given, so "cti-agent ../../../usr/bin/env" ran env as the service
-# account with fleet.env loaded - every secret printed - and ../../bin/bash
+# account with its settings loaded - every secret printed - and ../../bin/bash
 # was a shell as an account that is meant to have none. A name is letters,
 # digits, dots and dashes with no slash, and it must be a regular file this
 # installer put in bin/: not a symlink. (There is no lanes/ any more: the
@@ -1492,21 +1515,22 @@ if [ ! -f "\$target" ] || [ -L "\$target" ]; then
   echo "cti-agent: '\$cmd' is not a fleet command (no \$target)" >&2
   exit 2
 fi
-# fleet.env is loaded as $FLEET_USER, the way every runner loads it, before
-# the command starts. Without this a hand run saw only the five layout
-# variables: cti-kev, the lanes, fleet-db and cti-budget ran on their
-# built-in defaults, and a hand run could disagree with the timer it was
-# meant to reproduce. The layout set here is restored afterwards, so a stale
-# FLEET_HOME in fleet.env cannot point a hand run at different files.
-LOADENV='_h="\$FLEET_HOME" _c="\$FLEET_CODE" _e="\$FLEET_ENV" _f="\$FLEET_FEEDS"
-set -a; if [ -r "\$FLEET_ENV" ]; then . "\$FLEET_ENV"; fi; for f in \${FLEET_ENV_FILES:-}; do if [ -r "\$f" ]; then . "\$f"; fi; done; set +a
+# The settings files (FLEET_ENV_FILES, below) are loaded as $FLEET_USER, the
+# way every runner loads them, before the command starts. Without this a hand
+# run saw only the layout variables: cti-kev, the lanes, fleet-db and
+# cti-budget ran on their built-in defaults, and a hand run could disagree
+# with the timer it was meant to reproduce. The layout set here is restored
+# afterwards, so a stale FLEET_HOME in a settings file cannot point a hand run
+# at different files.
+LOADENV='_h="\$FLEET_HOME" _c="\$FLEET_CODE" _f="\$FLEET_FEEDS"
+set -a; for f in \${FLEET_ENV_FILES:-}; do if [ -r "\$f" ]; then . "\$f"; fi; done; set +a
 if [ -n "\${CREDENTIALS_DIRECTORY:-}" ]; then for f in "\$CREDENTIALS_DIRECTORY"/*; do n="\${f##*/}"; case "\$n" in *[!A-Z0-9_]*|[!A-Z]*) continue ;; esac; [ -f "\$f" ] && unset "\$n"; done; fi
-export FLEET_HOME="\$_h" FLEET_CODE="\$_c" FLEET_ENV="\$_e" FLEET_FEEDS="\$_f" HOME="\$_h"
+export FLEET_HOME="\$_h" FLEET_CODE="\$_c" FLEET_FEEDS="\$_f" HOME="\$_h"
 exec "\$@"'
 # fleet-owners is the one command that runs as ROOT, not as $FLEET_USER: it
 # writes owners.db and owners.json, which decide who outside the company is
 # mailed our vulnerability reports, and the service account must be able to
-# read them and not change them. No fleet.env: it needs none. SUDO_USER
+# read them and not change them. No settings: it needs none. SUDO_USER
 # reaches it, so the change history names the person and not "root".
 if [ "\$cmd" = fleet-owners ]; then
   [ "\$(id -u)" = 0 ] || { echo "cti-agent: fleet-owners runs as root - sudo cti-agent fleet-owners ..." >&2; exit 2; }
@@ -1516,10 +1540,10 @@ if [ "\$cmd" = fleet-owners ]; then
   exec env -i PATH=/usr/bin:/bin FLEET_GROUP=$FLEET_GROUP SUDO_USER="\${SUDO_USER:-}" \\
        /usr/bin/python3 -I "\$target" "\$@"
 fi
-# SETTINGS PER LANE (step 3, RUNBOOK 11o). A runner gets exactly the fleet.d
-# files its unit loads, read from the installed unit's FLEET_ENV_FILES line;
-# any other command (a check, a probe) gets every file. fleet.env is still
-# sourced first while it exists.
+# SETTINGS PER LANE (RUNBOOK 11o). A runner gets exactly the fleet.d files
+# its unit loads, read from the installed unit's FLEET_ENV_FILES line; any
+# other command (a check, a probe) gets every file. These are the only
+# settings a hand run reads.
 FLEET_ENV_FILES=""
 case "\$cmd" in
   run-*)
@@ -1536,7 +1560,7 @@ if [ -z "\$FLEET_ENV_FILES" ]; then
   done
 fi
 export FLEET_ENV_FILES
-# SECRETS AS CREDENTIALS (step 2 of splitting fleet.env, RUNBOOK 11n). Once a
+# SECRETS AS CREDENTIALS (RUNBOOK 11n). Once a
 # secret this command needs is stored in /etc/credstore.encrypted, the hand
 # run becomes a transient systemd unit with the grants its timer has
 # (share/credentials.map, generated with the units' ImportCredential= lines):
@@ -1575,16 +1599,16 @@ if [ "\$use_creds" = 1 ] && command -v systemd-run >/dev/null 2>&1; then
   rc=0
   systemd-run --quiet --wait --pipe --collect --expand-environment=no \\
        --unit="\$unit" --description="manual: \$cmd (by \${SUDO_USER:-root})" \\
-       --setenv=FLEET_HOME=$STATE_DIR --setenv=FLEET_CODE=$CODE_DIR --setenv=FLEET_ENV=$CONF_DIR/fleet.env \\
+       --setenv=FLEET_HOME=$STATE_DIR --setenv=FLEET_CODE=$CODE_DIR \\
        --setenv=FLEET_FEEDS=$CONF_DIR/feeds.txt --setenv=HOME=$STATE_DIR --setenv=SUDO_USER="\${SUDO_USER:-}" \\
        --setenv=FLEET_ENV_FILES="\$FLEET_ENV_FILES" \\
        "\${props[@]}" "\${run[@]}" "\$target" "\$@" || rc=\$?
   exit "\$rc"
 fi
 case "\$cmd" in
-  *.py) exec sudo -u $FLEET_USER --preserve-env=FLEET_HOME,FLEET_CODE,FLEET_ENV,FLEET_ENV_FILES,FLEET_FEEDS,HOME \\
+  *.py) exec sudo -u $FLEET_USER --preserve-env=FLEET_HOME,FLEET_CODE,FLEET_ENV_FILES,FLEET_FEEDS,HOME \\
               /bin/bash -c "\$LOADENV" cti-agent /usr/bin/python3 "\$target" "\$@" ;;
-  *)    exec sudo -u $FLEET_USER --preserve-env=FLEET_HOME,FLEET_CODE,FLEET_ENV,FLEET_ENV_FILES,FLEET_FEEDS,HOME \\
+  *)    exec sudo -u $FLEET_USER --preserve-env=FLEET_HOME,FLEET_CODE,FLEET_ENV_FILES,FLEET_FEEDS,HOME \\
               /bin/bash -c "\$LOADENV" cti-agent "\$target" "\$@" ;;
 esac
 WRAP
@@ -1630,7 +1654,7 @@ if [ -n "${LAYOUT_RELOCATED:-}" ] && [ "$MODE" != dryrun ] && command -v systemc
   systemctl daemon-reload   # the units were rewritten after the reload above
 fi
 bold "Verification"
-# Settings: fleet.env, or the per-lane files it was split into.
+# Settings: the fleet.d files.
 # A path that cannot work is not a warning. The previous run reported three
 # wrong paths, printed "Installed", and the next command failed on the first
 # of them - so the install said success about a box that could not run.
@@ -1685,7 +1709,7 @@ if [ "$MODE" != dryrun ]; then
   # nothing in its HOME or config dir that would steer a beat. As root, -w
   # is always true, so this must run as $FLEET_USER.
   if audit_out="$(sudo -u "$FLEET_USER" env HOME="$STATE_DIR" FLEET_HOME="$STATE_DIR" \
-        FLEET_CODE="$CODE_DIR" FLEET_ENV="$CONF_DIR/fleet.env" FLEET_ENV_FILES="$(split_settings_files)" \
+        FLEET_CODE="$CODE_DIR" FLEET_ENV_FILES="$(split_settings_files)" \
         "$CODE_DIR/bin/run-checkin" --audit 2>&1)"; then
     ok "run-checkin --audit: orchestrator files root-owned, no steering files"
   else
@@ -1699,9 +1723,12 @@ if [ "$MODE" != dryrun ]; then
   # while systemd reads it as init_t and a mislabelled file denies only the
   # latter. Testing the easy one and shipping is how a box passes install and
   # then fails every timer.
-  # Every settings file: fleet.env, or the fleet.d files it was split into.
+  # Every settings file: the fleet.d files.
   if [ -z "$(settings_files)" ] && [ "$MODE" != dryrun ]; then
-    bad "no settings: neither $CONF_DIR/fleet.env nor $CONF_DIR/fleet.d/00-core.env exists"
+    bad "no settings: $CONF_DIR/fleet.d/00-core.env does not exist"
+    if [ -f "$CONF_DIR/fleet.env" ]; then
+      info "the 1.x $CONF_DIR/fleet.env is not read: split it (Config, above, says how)"
+    fi
     FAIL=1
   fi
   for envf in $(settings_files); do

@@ -437,7 +437,7 @@ these steps, and the tests below fail when one is missed.
    vendor package isn't imported where it is chosen, or a scanner vendor is
    named outside the wiring file.
 4. **Configuration.** Add the environment variables to
-   `fleet-kit/fleet/fleet.env.example`, with `none` or empty meaning "off",
+   `fleet-kit/fleet/fleet.d.example/`, with `none` or empty meaning "off",
    and make config validation require the credentials only when that provider
    is selected.
 5. **Tests with a fake server.** Use invented data only: `example.com`,
@@ -485,7 +485,8 @@ after 3.4 is built.
 4. For the scanner's own report on each ticket, implement `ReportFetcher` and
    add one case to `reportProvider` in `cmd/cti-appreport`. Nothing in
    `cti-jira` or the runner changes.
-5. Credentials, if any, go in `internal/config` and `fleet.env`.
+5. Credentials, if any, go in `internal/config` and `settings.manifest`
+   (`secret: yes`); they are stored as systemd credentials.
 
 ---
 

@@ -61,7 +61,7 @@ const (
 	StateUnreadable FormState = "unreadable"
 )
 
-// Config is the operator's wording and word list, from fleet.env. The defaults
+// Config is the operator's wording and word list, from the settings files. The defaults
 // are generic: no organisation, address or supplier is named in this repo.
 type Config struct {
 	// Question is the question as the organisation asks it.

@@ -10,7 +10,7 @@ import (
 // write puts content in a temp file and returns the path.
 func write(t *testing.T, content string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "fleet.env")
+	path := filepath.Join(t.TempDir(), "00-core.env")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("writing fixture: %v", err)
 	}
@@ -44,8 +44,8 @@ func TestLoadFromSetsValuesAndCountsThem(t *testing.T) {
 }
 
 // The bug that made this a package: `sudo cti-agent cti-mailbox` reported
-// seven variables missing that were all sitting in fleet.env. The wrapper
-// exports only the FLEET_* layout, so the file is the only source. If this
+// seven variables missing that were all sitting in the settings file. The
+// wrapper never sources the files itself, so this package is the only reader. If this
 // test fails, that failure is back.
 func TestTheSevenVariablesCtiMailboxReportedMissingAreAllRead(t *testing.T) {
 	names := []string{
@@ -55,7 +55,7 @@ func TestTheSevenVariablesCtiMailboxReportedMissingAreAllRead(t *testing.T) {
 	clear(t, names...)
 
 	var b strings.Builder
-	b.WriteString("# fleet.env, as the installer writes it\n")
+	b.WriteString("# a settings file, as the installer writes it\n")
 	for _, n := range names {
 		b.WriteString(n + "=value-of-" + n + "\n")
 	}
@@ -70,8 +70,8 @@ func TestTheSevenVariablesCtiMailboxReportedMissingAreAllRead(t *testing.T) {
 }
 
 // `export KEY=value` is a natural thing to write in a file that looks like
-// shell, and run-digest/run-patchtuesday do source it as shell, so it is
-// valid there. The old Go parser produced a variable named "export KEY", and
+// shell, and the shell runners do source the settings files, so it is valid
+// there. The old Go parser produced a variable named "export KEY", and
 // the real name stayed empty -- a config file that reads fine to a human and
 // silently supplies nothing.
 func TestExportPrefixIsStripped(t *testing.T) {
@@ -185,42 +185,39 @@ func TestMissingFileIsNotAnError(t *testing.T) {
 	}
 }
 
-func TestPathPrefersFleetEnvThenFleetHomeThenDefault(t *testing.T) {
-	cases := []struct {
-		name           string
-		fleetEnv, home string
-		want           string
-	}{
-		{"FLEET_ENV wins outright", "/etc/cti/custom.env", "/var/lib/cti-agent", "/etc/cti/custom.env"},
-		{"FLEET_ENV wins even with no FLEET_HOME", "/etc/cti/custom.env", "", "/etc/cti/custom.env"},
-		{"fleet.env under FLEET_HOME", "", "/home/jleggett/fleet", "/home/jleggett/fleet/fleet.env"},
-		{"the Fedora default", "", "", DefaultHome + "/fleet.env"},
-		// The wrapper exports FLEET_HOME unconditionally, so an unset value
-		// arrives as the empty string rather than absent. Treating that as a
-		// real home yields "/fleet.env" at the filesystem root.
-		{"whitespace-only is not a home", "", "   ", DefaultHome + "/fleet.env"},
-		{"whitespace-only FLEET_ENV falls through", "  ", "/home/jleggett/fleet", "/home/jleggett/fleet/fleet.env"},
+func TestFilesAreFleetEnvFilesInOrder(t *testing.T) {
+	t.Setenv("FLEET_ENV_FILES", "  /etc/cti-agent/fleet.d/00-core.env\t/etc/cti-agent/fleet.d/digest.env ")
+	got := Files()
+	want := []string{"/etc/cti-agent/fleet.d/00-core.env", "/etc/cti-agent/fleet.d/digest.env"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("Files() = %q, want %q", got, want)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("FLEET_ENV", c.fleetEnv)
-			t.Setenv("FLEET_HOME", c.home)
-			if got := Path(); got != c.want {
-				t.Errorf("Path() = %q, want %q (FLEET_ENV=%q FLEET_HOME=%q)",
-					got, c.want, c.fleetEnv, c.home)
-			}
-		})
+	if s := Sources(); s != strings.Join(want, " ") {
+		t.Errorf("Sources() = %q", s)
 	}
 }
 
-func TestLoadReadsThePathPathReports(t *testing.T) {
+// With FLEET_ENV_FILES unset there is no fallback file: a message must say
+// so, not name a path that was never read.
+func TestNoFleetEnvFilesLoadsNothingAndSaysSo(t *testing.T) {
+	clear(t, "TEST_FE_NOWHERE")
+	t.Setenv("FLEET_ENV_FILES", "   ")
+	if f := Files(); len(f) != 0 {
+		t.Fatalf("Files() = %q, want none", f)
+	}
+	if n := Load(); n != 0 {
+		t.Errorf("Load() set %d variable(s) with no files named, want 0", n)
+	}
+	if s := Sources(); !strings.Contains(s, "FLEET_ENV_FILES is unset") {
+		t.Errorf("Sources() = %q, want it to say FLEET_ENV_FILES is unset", s)
+	}
+}
+
+func TestLoadReadsTheFilesFilesReports(t *testing.T) {
 	clear(t, "TEST_FE_VIA_LOAD")
 	path := write(t, "TEST_FE_VIA_LOAD=found\n")
-	t.Setenv("FLEET_ENV", path)
+	t.Setenv("FLEET_ENV_FILES", path)
 
-	if got := Path(); got != path {
-		t.Fatalf("Path() = %q, want %q", got, path)
-	}
 	if n := Load(); n != 1 {
 		t.Fatalf("Load() set %d variable(s), want 1", n)
 	}

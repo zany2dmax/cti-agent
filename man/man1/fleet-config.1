@@ -1,6 +1,6 @@
 .TH FLEET-CONFIG 1 "2026-11-21" "cti-agent" "CTI Fleet Manual"
 .SH NAME
-fleet-config \- fleet.env checked against the settings the code reads
+fleet-config \- the settings files checked against the settings the code reads
 .SH SYNOPSIS
 .B fleet\-config check
 .RB [ \-\-env
@@ -14,12 +14,14 @@ fleet-config \- fleet.env checked against the settings the code reads
 .PP
 .B sudo cti\-agent fleet\-config check
 .SH DESCRIPTION
-Step 1 of splitting
-.I fleet.env
-(RUNBOOK 11m). The file holds about 165 settings; before the split, every
-unit loaded all of it, so every lane carried every secret.
+The settings live in
+.I /etc/cti\-agent/fleet.d/00\-core.env
+(shared) and
+.I /etc/cti\-agent/fleet.d/<lane>.env
+(each lane's own); each unit loads core, then its lane's file (RUNBOOK 11m).
 .B fleet\-config
-shows what the file holds before anything is moved.
+checks those files against what the code reads, and shows which program
+reads each setting.
 .PP
 .B It never prints a value.
 Only key names, counts and line numbers, so its output is safe to paste
@@ -32,9 +34,9 @@ read it, and whether it is a secret, when it is required, and its default.
 .SH COMMANDS
 .TP
 .B check
-Read
-.I fleet.env
-and report, in this order:
+Read the
+.I fleet.d
+files and report, in this order:
 settings that are required and not set (or set to nothing);
 settings no code reads, with the nearest known name, as for a typo;
 keys set more than once (the last one wins);
@@ -46,7 +48,12 @@ to a key not set above the line using them, which bash expands to nothing;
 helpers, keys no code reads that other settings use as
 .BR $NAME ;
 settings equal to their default, and settings set to nothing, which can be
-removed; and each secret that is set, with the programs that read it.
+removed; a setting in the wrong file (one its lane does not load); each
+secret still set in a file, with the programs that read it (secrets belong in
+systemd credentials); and a leftover
+.I /etc/cti\-agent/fleet.env
+from 1.x, which nothing reads any more (see \(lqComing from 1.x\(rq in
+.IR docs/guides/configuration.md ).
 .TP
 .B list
 Every setting the code reads, with its flags and readers.
@@ -54,16 +61,14 @@ Every setting the code reads, with its flags and readers.
 lists only the secrets.
 .B \-\-by\-reader
 lists, for each program, how many settings and which secrets it reads: the
-map step 2 of the split grants credentials from.
+map each unit's credential grants are built from.
 .SH OPTIONS
 .TP
 .BI \-\-env " FILE"
-Check one file. Default: every settings file \-
-.I /etc/cti\-agent/fleet.env
-if it exists, then
+Check one file. Default: every settings file,
 .I fleet.d/00\-core.env
-and the lane files it was split into. After a split it also reports a
-setting in the wrong file, and a
+first, then the lane files. With every file it also reports a setting in
+the wrong file, and a
 .B $NAME
 set in a lane file the referring lane does not load.
 .TP

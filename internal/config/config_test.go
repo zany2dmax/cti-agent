@@ -45,8 +45,8 @@ var (
 )
 
 // blank clears every variable load() reads, so a test sees the same
-// environment whether or not the developer has fleet.env exported in their
-// shell. Without this, "is TENANT_ID reported missing?" answers differently
+// environment whether or not the developer has the settings files exported in
+// their shell. Without this, "is TENANT_ID reported missing?" answers differently
 // on the prod box than on a laptop.
 func blank(t *testing.T) {
 	t.Helper()
@@ -67,7 +67,7 @@ func set(t *testing.T, names ...string) {
 
 // missingNames pulls the variable names back out of the error. The message is
 // the whole user interface of this function: an operator reads that list and
-// goes looking in fleet.env, so the list is what is worth asserting on.
+// goes looking in the settings files, so the list is what is worth asserting on.
 func missingNames(t *testing.T, err error) []string {
 	t.Helper()
 	if err == nil {
@@ -120,7 +120,7 @@ func TestEachLoaderAsksOnlyForWhatItsCommandUses(t *testing.T) {
 
 		// cti-mailbox. It reads the inbox and moves messages; it never asks the
 		// scanner anything. This is the run that failed on a box with a
-		// complete fleet.env, naming three variables it has no use for.
+		// complete set of settings, naming three variables it has no use for.
 		{"LoadGraphOnly wants Graph only", LoadGraphOnly, nil, graphVars},
 		{"LoadGraphOnly runs on Graph alone, no Qualys", LoadGraphOnly, graphVars, nil},
 	}

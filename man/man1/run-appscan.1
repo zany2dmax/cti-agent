@@ -165,14 +165,15 @@ as well, nothing is mailed.
 .PP
 Anything else is refused with exit status 1.
 .SH ENVIRONMENT
-.I fleet.env
-is sourced with every assignment exported, and its values replace the
-process environment, except
+The settings files
+.B FLEET_ENV_FILES
+names are sourced in order, core first, with every assignment exported, and
+their values replace the process environment, except
 .B FLEET_HOME
 and
 .BR FLEET_CODE ,
-which keep the value the unit or wrapper injected. The Go binaries read
-their credentials only from the environment, so this is how they arrive.
+which keep the value the unit or wrapper injected. The Go binaries it
+starts inherit these settings; their secrets arrive as systemd credentials.
 .TP
 .B FLEET_HOME
 State directory.
@@ -183,19 +184,24 @@ Default:\~\fB$HOME\fR (not \fI$HOME/fleet\fR); the unit sets
 Code directory.
 Default:\~\fB$FLEET_HOME\fR; the unit sets \fI/opt/cti\-agent\fR.
 .TP
-.B FLEET_ENV
-The config file.
-Default:\~\fI$FLEET_HOME/fleet.env\fR.
+.B FLEET_ENV_FILES
+The settings files to source, space-separated, core first:
+.I /etc/cti\-agent/fleet.d/00\-core.env
+then
+.IR /etc/cti\-agent/fleet.d/appscan.env .
+The unit and the
+.BR cti\-agent (1)
+wrapper set it. Unset, no file is sourced.
 .TP
 .BR WAS_TO ", " WAS_ALLOW_TO
 The audience and its allowlist, read by
 .B cti\-mailer
-(section 4, "application security"). No fallback.
+(in \fIfleet.d/00\-core.env\fR, "application security"). No fallback.
 .TP
 .B FLEET_OPERATOR_EMAIL
 Where
 .B cti\-alert
-sends an authentication fault (section 4).
+sends an authentication fault (in \fIfleet.d/00\-core.env\fR).
 .TP
 .B WAS_ATTACH_REPORT
 .B 1
@@ -207,7 +213,7 @@ Default:\~\fB0\fR.
 Read by
 .BR cti\-appreport (1).
 .PP
-Graph and Qualys credentials (sections 1 and 2) are read by
+Graph and Qualys credentials (systemd credentials) are read by
 .BR cti\-appscan (1).
 .SH FILES
 Under
@@ -266,7 +272,7 @@ anything; it never waits and never runs beside the real run. A real run
 waits for it up to
 .B FLEET_LOCK_WAIT_SECONDS
 (from
-.IR fleet.env ,
+.IR fleet.d/00\-core.env ,
 default 600, under the unit's
 .BR TimeoutStartSec ),
 then, if another real run still holds it, fails with exit status 1, so the

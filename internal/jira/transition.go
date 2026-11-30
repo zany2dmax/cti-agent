@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 )
 
 // CLOSING A TICKET
@@ -234,7 +236,7 @@ func CheckCloseAllowed(projectKey, allowRaw string) error {
 		}
 	}
 	return fmt.Errorf("project %q is not in JIRA_ALLOW_CLOSE (%q); "+
-		"add it to fleet.env to let the fleet close tickets there", projectKey, allowRaw)
+		"add it to JIRA_ALLOW_CLOSE in %s to let the fleet close tickets there", projectKey, allowRaw, fleetenv.CoreFile())
 }
 
 // ClosePermissions are needed only when closing is enabled.

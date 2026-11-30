@@ -583,20 +583,15 @@ so the daily digest (and the weekly, which borrows the newest daily map) still
 shows them.
 Default:\~off.
 .SH ENVIRONMENT
-.I fleet.env
-is loaded at start from
-.B FLEET_ENV
-(else
-.IR $FLEET_HOME/fleet.env ,
-else
-.IR /var/lib/cti\-agent/fleet.env );
-variables already in the environment win.
+The settings files
+.B FLEET_ENV_FILES
+names are loaded at start, core first; variables already in the environment
+win.
 .TP
 .BR JIRA_BASE_URL ", " JIRA_EMAIL ", " JIRA_API_TOKEN
 The Jira site and the account the token belongs to; the token carries all
 of that account's permissions. Required.
-.I fleet.env
-section 9.
+Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B JIRA_CLOUD_ID
 Optional. The site's cloud id (a UUID only; see
@@ -610,11 +605,11 @@ Unset, both use
 .TP
 .B JIRA_PROJECT_KEY
 The project tickets are searched for and filed in. Required, no default.
-Section 9.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B JIRA_ISSUE_TYPE
 The issue type name exactly as the project spells it. Required, no default.
-Section 9.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B JIRA_DOMAINS_PROJECT_KEY
 Optional. The project the domains lock-down ticket is searched for and filed in;
@@ -638,7 +633,7 @@ The project must also be in
 .TP
 .B JIRA_ALLOW_CREATE
 The write allowlist. Optional; empty means write nothing to Jira.
-Section 9.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B JIRA_TRUSTED_REPORTERS
 Comma\-separated Jira account ids whose tickets the fleet adopts besides its own.
@@ -655,22 +650,22 @@ application's ticket may be closed (see
 .BR \-\-appscan\-tickets ).
 Optional; empty means never close. Independent of
 .BR JIRA_ALLOW_CREATE .
-Section 9.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B JIRA_CLOSE_TRANSITION
 Optional. The name (case-insensitive) of the transition to use when several
-lead to a Done-category status. Section 9.
+lead to a Done-category status. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B JIRA_CLOSE_RESOLUTION
 Optional. The resolution set when the close transition's screen asks for one.
-Default "Done", Jira's stock name; set it if the project renamed it. Section 9.
+Default "Done", Jira's stock name; set it if the project renamed it. In \fIfleet.d/00\-core.env\fR.
 .TP
 .BR QUALYS_BASE_URL ", " QUALYS_USERNAME ", " QUALYS_PASSWORD
 The scanner the host lists come from. Required when
 .B LOOKUP_PROVIDER
 is
 .B qualys
-(the default); the lookups always use Qualys. Section 2.
+(the default); the lookups always use Qualys. Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B QUALYS_KB_CACHE
 The CVE-to-QID cache. With
@@ -681,10 +676,10 @@ it is loaded (or built) before any finding or ticket is looked at; if that
 fails, nothing is filed and no ticket is
 re-checked; the run warns and exits 0. A relative path resolves against the
 working directory.
-Default:\~\fI./qualys_kb_cache.json\fR. Section 3.
+Default:\~\fI./qualys_kb_cache.json\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B QUALYS_KB_MAX_AGE_HOURS
-How long the cache is trusted. Default:\~\fB168\fR. Section 3.
+How long the cache is trusted. Default:\~\fB168\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_CODE
 Where
@@ -699,13 +694,16 @@ Not used, but validated by the shared configuration loader; an invalid
 value stops the run. See
 .BR cti\-agent (1).
 .TP
-.BR FLEET_ENV ", " FLEET_HOME
-Locate
-.IR fleet.env .
+.B FLEET_ENV_FILES
+The settings files to load, space-separated, core first. Each unit and the
+.BR cti\-agent (1)
+wrapper set it; unset, no file is loaded.
 .SH FILES
 .TP
-.I /etc/cti\-agent/fleet.env
-Jira and Qualys credentials.
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/<lane>.env
+Settings, core then the calling lane's own. The Jira and Qualys credentials
+are systemd credentials in
+.IR /etc/credstore.encrypted/ .
 .TP
 .I /var/lib/cti\-agent/state/enriched\-YYYY\-MM\-DD.json
 The day's enriched findings, written by the digest's enrich step.

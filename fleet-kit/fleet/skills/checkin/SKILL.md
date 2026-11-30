@@ -37,19 +37,19 @@ tells you where. Use these variables, never a literal path:
 |---|---|
 | `$FLEET_CODE` | `bin/` and `lanes/` — the executables |
 | `$FLEET_HOME` | state: `state/`, `reports/`, `board.md`, `logs/` |
-| `$FLEET_ENV` | the config file itself |
+| `$FLEET_ENV_FILES` | the settings files (never opened by you) |
 | `$FLEET_FEEDS` | the scout feed list |
 
 On the FHS layout these are `/opt/cti-agent`, `/var/lib/cti-agent`,
-`/etc/cti-agent/fleet.env`. There is no `/home/ctiagent`, so a command written
+`/etc/cti-agent/fleet.d/*.env`. There is no `/home/ctiagent`, so a command written
 against a literal `~/fleet` either fails or silently creates a second state
-directory nothing else reads. If a variable is somehow unset, read `$FLEET_ENV`
-and say so on the board rather than guessing.
+directory nothing else reads. If a variable is somehow unset, say so on the board
+rather than guessing.
 
 ## 1. Orient
 
-- Note the current time and day of week. **Do not read `$FLEET_ENV`** - it
-  holds the fleet's credentials, and what you read is sent with your context.
+- Note the current time and day of week. **Do not read the settings files**
+  (`$FLEET_ENV_FILES`) - what you read is sent with your context.
   The tools already have the configuration in their environment.
 - `$FLEET_CODE/bin/fleet-board read` — lines for `@you` and `@all`.
 - `$FLEET_CODE/bin/fleet-db recent` — last 20 memory rows, open tasks, unacked mailbox.

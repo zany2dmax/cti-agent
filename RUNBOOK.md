@@ -119,13 +119,13 @@ Moved to [Advisory triage](docs/lanes/triage.md#11k-advisory-triage-by-hand).
 
 Moved to [Operating the fleet](docs/guides/operations.md#11l-the-audit-trail).
 
-## 11m. What is in fleet.env
+## 11m. Checking the settings
 
-Moved to [Configuring the fleet](docs/guides/configuration.md#11m-what-is-in-fleetenv).
+Moved to [Configuring the fleet](docs/guides/configuration.md#11m-checking-the-settings).
 
-## 11n. Moving secrets into systemd credentials
+## 11n. Secrets in systemd credentials
 
-Moved to [Configuring the fleet](docs/guides/configuration.md#11n-moving-secrets-into-systemd-credentials).
+Moved to [Configuring the fleet](docs/guides/configuration.md#11n-secrets-in-systemd-credentials).
 
 ## 11o. Settings per lane
 

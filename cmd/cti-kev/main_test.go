@@ -14,7 +14,7 @@ func TestEnrichedIsConfinedToTheFleetsState(t *testing.T) {
 	}
 	good := filepath.Join(state, "enriched-2026-11-03.json")
 	outside := filepath.Join(home, "enriched-2026-11-03.json")
-	secret := filepath.Join(home, "fleet.env")
+	secret := filepath.Join(home, "00-core.env")
 	link := filepath.Join(state, "enriched-link.json")
 	wrongName := filepath.Join(state, "budget.json")
 	for _, p := range []string{good, outside, secret, wrongName} {
@@ -37,7 +37,7 @@ func TestEnrichedIsConfinedToTheFleetsState(t *testing.T) {
 	}
 	for _, p := range []string{
 		secret, outside, link, wrongName, filepath.Join(state, "enriched-dir.json"),
-		filepath.Join(state, "..", "fleet.env"), filepath.Join(state, "missing-enriched.json"),
+		filepath.Join(state, "..", "00-core.env"), filepath.Join(state, "missing-enriched.json"),
 	} {
 		if _, err := confineEnriched(p, home); err == nil {
 			t.Errorf("%s accepted, want refused", p)

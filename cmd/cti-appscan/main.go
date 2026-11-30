@@ -131,13 +131,14 @@ func run() int {
 		return doStampTickets(*stampTickets, *ticketsOut, *out, *textOut)
 	}
 
-	// fleet.env, so a run by hand gets the same settings systemd gives it.
+	// The settings files, so a run by hand gets the same settings systemd
+	// gives it.
 	// Existing environment always wins.
 	//
 	// Every other command that reads credentials does this, and this one did
 	// not. That - not the runner - was the real cause of "missing required
 	// environment variables: CLIENT_ID CLIENT_SECRET GRAPH_MAILBOX TENANT_ID"
-	// on a box where all four were set. Making run-appscan source the file
+	// on a box where all four were set. Making run-appscan source the settings
 	// fixed the timer path and left `sudo cti-agent cti-appscan ...` broken,
 	// which is the path anyone takes to run a one-off.
 	fleetenv.Load()

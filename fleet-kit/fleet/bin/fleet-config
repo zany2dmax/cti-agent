@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""fleet-config - what is in fleet.env, checked against what the code reads.
+"""fleet-config - what is in the fleet.d settings files, checked against what the code reads.
 
-    fleet-config check              check /etc/cti-agent/fleet.env (or $FLEET_ENV)
-    fleet-config check --env FILE   check another file
+    fleet-config check              check /etc/cti-agent/fleet.d/*.env, core first
+    fleet-config check --env FILE   check one file
     fleet-config list               every setting the code reads, and who reads it
     fleet-config list --secrets     only the secrets
     fleet-config list --by-reader   for each program, the settings it reads
     add --json to any of them
 
-STEP 1 OF SPLITTING fleet.env (BACKLOG). The file holds about 165 settings and
-every unit loads all of it, so every lane carries every secret. Before moving
-anything, this shows what the file holds: settings no code reads (a typo, or
-left over), settings equal to their default (they can simply go), required
-settings that are missing, keys set twice, and - for step 2 - which program
-reads each secret.
+The settings live in /etc/cti-agent/fleet.d: 00-core.env, which every unit
+loads, and one file per lane. check reads them in that order, the later file
+winning, as the units do, and shows: settings no code reads (a typo, or left
+over), settings equal to their default (they can simply go), required
+settings that are missing, keys set twice, a setting in a file its lane does
+not load, a $NAME that expands to nothing - and any secret written in a
+settings file, which belongs in a systemd credential instead.
+
+A LEFTOVER fleet.env IS A PROBLEM. A 1.x box kept everything in
+/etc/cti-agent/fleet.env. Nothing reads it since 2.0, so a setting or secret
+that is only there is silently not set: check says so and how to move it
+(cti-agent-secrets import, cti-agent-settings split).
 
 IT NEVER PRINTS A VALUE. Only key names, counts and line numbers: the output
-is safe to paste into a ticket or a chat. It reads fleet.env, which holds
-secrets, so it is run as the fleet: `sudo cti-agent fleet-config check`.
+is safe to paste into a ticket or a chat. The files are readable by the fleet
+only, so it is run as the fleet: `sudo cti-agent fleet-config check`.
 
 What the code reads comes from settings.manifest, installed beside the
 commands; scripts/settings-manifest keeps it in step with the code.
@@ -32,8 +38,8 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
-# Which secrets have moved out of fleet.env into systemd credentials (step 2):
-# names only, written by cti-agent-secrets. The store itself is root-only.
+# Which secrets are stored as systemd credentials: names only, written by
+# cti-agent-secrets. The store itself is root-only.
 STORED_LIST = pathlib.Path(os.environ.get("CTI_CREDSTORE_LIST", "/etc/cti-agent/credentials.stored"))
 
 
@@ -203,17 +209,30 @@ CONF_DIR = pathlib.Path(os.environ.get("CTI_CONF_DIR", "/etc/cti-agent"))
 
 
 def default_files():
-    """Every settings file, in load order: fleet.env (only before the split,
-    RUNBOOK 11o), then fleet.d/00-core.env and the lane files."""
+    """Every settings file, in load order: fleet.d/00-core.env, then the lane
+    files."""
     out = []
-    if (CONF_DIR / "fleet.env").is_file():
-        out.append(CONF_DIR / "fleet.env")
     d = CONF_DIR / "fleet.d"
     if (d / "00-core.env").is_file():
         out.append(d / "00-core.env")
     if d.is_dir():
         out += sorted(p for p in d.glob("*.env") if p.name != "00-core.env" and p.is_file())
     return out
+
+
+# The 1.x settings file. Nothing reads it since 2.0; check reports one that
+# is still there, since what is set only in it is not set at all.
+LEFTOVER = CONF_DIR / "fleet.env"
+
+
+def leftover_fix():
+    """How to move a leftover fleet.env, which depends on whether fleet.d
+    exists yet: cti-agent-settings split refuses once it does."""
+    if (CONF_DIR / "fleet.d" / "00-core.env").is_file():
+        return ("fleet.d is split already: store any secret still in it (sudo cti-agent-secrets status,"
+                " then import), copy any setting still needed into fleet.d, then delete it.")
+    return ("Store its secrets (sudo cti-agent-secrets import), delete their lines, then split the rest"
+            " into fleet.d: sudo cti-agent-settings split --dry-run, then --for-real.")
 
 
 def expected_file(entry):
@@ -293,8 +312,6 @@ def check(paths, manifest):
     use, no_lane = lanes_in_use(values.get("FLEET_LANES", ""), lane_list())
     listed = stored_names()
     in_store = {k for k, e in manifest.items() if (e["secret"] or e["credential"]) and k in listed}
-    logins_in_env = sorted(k for k, e in manifest.items()
-                           if e["credential"] and values.get(k) and k not in listed)
     for k, e in sorted(manifest.items()):
         need, why = required_now(e.get("required", ""), values, manifest)
         if need and use is not None and e.get("file") not in (None, "", "core") and e["file"] not in use:
@@ -311,8 +328,12 @@ def check(paths, manifest):
                 empty.append(k)
         elif e.get("default") is not None and v == e["default"]:
             at_default.append(k)
+    # A secret, or the login half of one, written in a settings file: every
+    # lane that loads the file has it in its environment. It belongs in a
+    # credential (cti-agent-secrets set NAME), and its line can then go.
     secrets = [{"key": k, "readers": manifest[k]["readers"]}
-               for k in sorted(values) if k in manifest and manifest[k]["secret"] and values[k] != ""]
+               for k in sorted(values) if k in manifest and (manifest[k]["secret"] or manifest[k]["credential"])
+               and values[k] != ""]
     return {
         "file": " ".join(str(p) for p in paths),
         "settings": len(values),
@@ -329,11 +350,8 @@ def check(paths, manifest):
         "empty": empty,
         "secrets_set": secrets,
         "secrets_known": sum(1 for e in manifest.values() if e["secret"]),
-        # Moved to a credential and still in fleet.env: the line can go once
-        # each lane's dry run has passed (cti-agent-secrets status says the same).
-        "stored_and_in_env": sorted(k for k in in_store if values.get(k)),
         "stored": sorted(in_store),
-        "logins_in_env": logins_in_env,
+        "leftover": None,
     }
 
 
@@ -341,7 +359,12 @@ def print_check(r, out):
     p = lambda s="": print(s, file=out)  # noqa: E731
     p(f"{r['file']}: {r['settings']} settings")
     problems = (len(r["unknown"]) + len(r["missing"]) + len(r["duplicates"]) + len(r.get("unknown_lanes", []))
-                + len(r["unparsed_lines"]) + len(r["late_references"]) + len(r["misplaced"]))
+                + len(r["unparsed_lines"]) + len(r["late_references"]) + len(r["misplaced"])
+                + (1 if r.get("leftover") else 0))
+    if r.get("leftover"):
+        p(f"\nLEFTOVER - {r['leftover']} is still here, and nothing reads it since 2.0:")
+        p("  a setting or secret that is only in it is not set.")
+        p("  " + leftover_fix())
     if r.get("unknown_lanes"):
         p(f"\nFLEET_LANES NAMES NO LANE - the installer will refuse it: {', '.join(r['unknown_lanes'])}")
         p(f"  the lanes: {' '.join(lane_list() or [])}")
@@ -386,26 +409,22 @@ def print_check(r, out):
     if r["stored"]:
         p(f"\nSTORED AS CREDENTIALS: {len(r['stored'])} - each reaches only the units that import it")
         p("  " + " ".join(r["stored"]))
-    if r["stored_and_in_env"]:
-        p(f"\nSTORED, AND STILL IN fleet.env - delete these lines once each lane's dry run passes: {len(r['stored_and_in_env'])}")
-        p("  " + " ".join(r["stored_and_in_env"]))
-    if r["logins_in_env"]:
-        p(f"\nLOGINS NOT MOVED YET - the login half of a secret, still in fleet.env: {len(r['logins_in_env'])}")
-        p("  " + " ".join(r["logins_in_env"]) + "   (sudo cti-agent-secrets import)")
-    p(f"\nSECRETS IN fleet.env: {len(r['secrets_set'])} of the {r['secrets_known']} the fleet knows."
-      " Every lane's environment holds these; each is read by:")
-    for s in r["secrets_set"]:
-        p(f"  {s['key']:<26} {', '.join(s['readers']) or 'nothing'}")
+    if r["secrets_set"]:
+        p(f"\nSECRETS IN A SETTINGS FILE - every lane that loads the file has them: {len(r['secrets_set'])}."
+          " Store each (sudo cti-agent-secrets set NAME), then delete its line. Each is read by:")
+        for s in r["secrets_set"]:
+            p(f"  {s['key']:<26} {', '.join(s['readers']) or 'nothing'}")
     to_move = f"; {len(r['in_core'])} to move out of core" if r.get("in_core") else ""
     p(f"\nresult: {problems} problem(s){to_move}; {removable} setting(s) can be removed"
       f" ({r['settings'] - removable} would remain)")
 
 
 def main(argv=None, out=sys.stdout, err=sys.stderr):
-    ap = argparse.ArgumentParser(prog="fleet-config", description="fleet.env, checked against what the code reads. Never prints a value.")
+    ap = argparse.ArgumentParser(prog="fleet-config",
+                                 description="The fleet.d settings, checked against what the code reads. Never prints a value.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("check", help="check fleet.env against the settings the code reads")
-    c.add_argument("--env", help="check one file (default: every settings file - fleet.env, or the fleet.d files it was split into)")
+    c = sub.add_parser("check", help="check the settings files against the settings the code reads")
+    c.add_argument("--env", help="check one file (default: every fleet.d file, core first)")
     c.add_argument("--json", action="store_true", help="print the result as JSON")
     ls = sub.add_parser("list", help="every setting the code reads, and which programs read it")
     ls.add_argument("--secrets", action="store_true", help="only the secrets")
@@ -448,20 +467,25 @@ def main(argv=None, out=sys.stdout, err=sys.stderr):
         return 0
 
     paths = [a.env] if a.env else default_files()
+    # Checking the box (not one named file): a leftover fleet.env is a problem.
+    leftover = None if a.env else (str(LEFTOVER) if LEFTOVER.is_file() else None)
     if not paths:
-        print(f"fleet-config: no settings in {CONF_DIR} (neither fleet.env nor fleet.d/00-core.env)", file=err)
+        print(f"fleet-config: no settings in {CONF_DIR}: there is no fleet.d/00-core.env", file=err)
+        if leftover:
+            print(f"  {leftover} is still here, and nothing reads it since 2.0. " + leftover_fix(), file=err)
         return 1
     r = check(paths, manifest)
     if "error" in r:
         print("fleet-config: " + r["error"], file=err)
         return 1
+    r["leftover"] = leftover
     if a.json:
         json.dump(r, out, indent=2)
         print(file=out)
     else:
         print_check(r, out)
     return 1 if (r["unknown"] or r["missing"] or r["duplicates"] or r["unparsed_lines"]
-                 or r["late_references"] or r["misplaced"]) else 0
+                 or r["late_references"] or r["misplaced"] or r["leftover"]) else 0
 
 
 if __name__ == "__main__":

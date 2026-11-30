@@ -141,8 +141,8 @@ func run() int {
 		}
 	}
 
-	// fleet.env, so a run by hand or by cron gets the same settings systemd
-	// gives it. Existing environment always wins.
+	// The settings files (FLEET_ENV_FILES), so a run by hand or by cron gets
+	// the same settings systemd gives it. Existing environment always wins.
 	fleetenv.Load()
 
 	mailbox := *fromMailbox
@@ -166,7 +166,7 @@ func run() int {
 
 	if mailbox == "" {
 		return die("GRAPH_MAILBOX is not set in %s - set it there, or pass "+
-			"--from-mailbox", safelog.Line(fleetenv.Path()))
+			"--from-mailbox", safelog.Line(fleetenv.CoreFile()))
 	}
 	if (*htmlPath != "") == (*message != "") {
 		return die("pass exactly one of --html (a rendered digest) or --message " +
@@ -305,7 +305,7 @@ func run() int {
 		}
 
 		// The developer's own address is pre-approved the way the
-		// operator's is: it is set in root-owned fleet.env, and a test send
+		// operator's is: it is set in a root-owned settings file, and a test send
 		// goes there and nowhere else.
 		preapproved := operator
 		if *toDev {
@@ -433,8 +433,8 @@ func run() int {
 func ownerAllowlist(o appscan.Owners) (list, name string) {
 	if domains, managed := o.AllowedDomains(); managed {
 		if strings.TrimSpace(os.Getenv(mailer.OwnerAllowVar)) != "" {
-			logf("note   : %s in fleet.env is ignored - the allowed domains are in owners.db "+
-				"(fleet-owners domain list); delete the line", mailer.OwnerAllowVar)
+			logf("note   : %s in %s is ignored - the allowed domains are in owners.db "+
+				"(fleet-owners domain list); delete the line", mailer.OwnerAllowVar, fleetenv.CoreFile())
 		}
 		return strings.Join(domains, ","), "the allowed domains in owners.db"
 	}
@@ -575,7 +575,7 @@ var optional = [][2]string{
 	{"CLAUDE_CODE_OAUTH_TOKEN", "heartbeat only; digests do not need it"},
 }
 
-// versionManifest is written by install-fedora.sh beside fleet.env, so a
+// versionManifest is written by install-fedora.sh in the config directory, so a
 // binary can be compared against what the last install believed it put there.
 var versionManifest = layout.Conf("version")
 
@@ -610,7 +610,7 @@ func reportVersion() {
 
 func preflight(mailbox string) int {
 	reportVersion()
-	logf("config: %s", safelog.Line(fleetenv.Path()))
+	logf("config: %s", safelog.Line(fleetenv.Sources()))
 	missing := 0
 	for _, kv := range required {
 		state := "OK  "
@@ -647,8 +647,9 @@ func preflight(mailbox string) int {
 	}
 	if missing > 0 {
 		logf("")
-		logf("%d required setting(s) unset or in conflict. Edit %s, then rerun.",
-			missing, safelog.Line(fleetenv.Path()))
+		logf("%d required setting(s) unset or in conflict. Set a secret with "+
+			"`sudo cti-agent-secrets set NAME` and the rest in %s, then rerun.",
+			missing, safelog.Line(fleetenv.CoreFile()))
 		// Stop here deliberately: requesting a token without a tenant produces
 		// an Entra error that describes the wrong problem.
 		return exitFailure

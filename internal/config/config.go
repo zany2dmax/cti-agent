@@ -225,7 +225,7 @@ func LoadVulnLookup() (Config, error) { return load(false, true, false) }
 // the mailbox.
 //
 // cti-mailbox reads the inbox and moves messages. It never asks the scanner
-// anything, and it failed on a box with a complete fleet.env with:
+// anything, and it failed on a box with complete settings with:
 //
 //	missing required environment variables: [CLIENT_ID CLIENT_SECRET
 //	GRAPH_MAILBOX QUALYS_BASE_URL QUALYS_PASSWORD QUALYS_USERNAME TENANT_ID]

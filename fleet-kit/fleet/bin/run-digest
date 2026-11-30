@@ -53,20 +53,20 @@ FLEET_HOME="${FLEET_HOME:-$HOME/fleet}"
 # Code, config and state are not necessarily the same directory. The simple
 # layout puts all three under ~/fleet; the FHS layout used on Fedora splits
 # them: code in /opt/cti-agent, config in /etc/cti-agent, state in
-# /var/lib/cti-agent. Each has its own override and defaults to FLEET_HOME.
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
+# /var/lib/cti-agent. Code has its own override and defaults to FLEET_HOME;
+# the settings files are whatever FLEET_ENV_FILES names (the unit, or the
+# cti-agent wrapper, sets it), and there is no default: a file in the state
+# directory, which the service account can write, must never be read as one.
 FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
 
 # Layout variables belong to whoever launched us - the systemd unit or the
-# cti-agent wrapper - not to fleet.env. Sourcing with `set -a` assigns
-# unconditionally, so a stale FLEET_HOME in the config file silently replaced
+# cti-agent wrapper - not to the settings files. Sourcing with `set -a` assigns
+# unconditionally, so a stale FLEET_HOME in a settings file silently replaced
 # the correct one and the pipeline then tried to write under a path it does
 # not own. Remember what was injected, source, then put it back.
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 _inj_feeds="${FLEET_FEEDS:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -79,7 +79,7 @@ fleet_secrets_from_credentials
 [ -n "$_inj_code" ]  && FLEET_CODE="$_inj_code"
 [ -n "$_inj_feeds" ] && FLEET_FEEDS="$_inj_feeds"
 export FLEET_HOME FLEET_CODE
-# Only reachable when nothing injected one and fleet.env did not set one.
+# Only reachable when nothing injected one and no settings file set one.
 FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
 
 DAY=$(date +%F)
@@ -106,7 +106,7 @@ fail() { say "FAILED: $*"; [ -n "$TODEV" ] || "$BOARD" post @brief @you ERROR "$
 
 # Before any work: a test send with nowhere to go is a usage error.
 if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
-  say "--to-dev needs FLEET_DEV_EMAIL set in $FLEET_ENV"; exit 2
+  say "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"; exit 2
 fi
 
 # One run of this digest at a time, taken before the already-sent check so a

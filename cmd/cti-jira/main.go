@@ -137,11 +137,11 @@ func run() int {
 		}
 	}
 
-	// fleet.env, then the environment wins, same as every other lane. A
-	// missing file is zero variables, not an error: the lane may be
-	// configured entirely from the unit's Environment= lines.
+	// The settings files (FLEET_ENV_FILES), then the environment wins, same
+	// as every other lane. A missing file is zero variables, not an error:
+	// the lane may be configured entirely from the unit's Environment= lines.
 	if n := fleetenv.Load(); n > 0 {
-		logf("config: %s (%d variables)", fleetenv.Path(), n)
+		logf("config: %s (%d variables)", safelog.Line(fleetenv.Sources()), n)
 	}
 
 	cfg, err := config.LoadJira()
@@ -282,7 +282,7 @@ func doCheck(ctx context.Context, c *jira.Client, cfg config.Config) int {
 		if !known {
 			// This is the Service Management trap: a required request-type or
 			// similar custom field that cti-jira does not set, so every create
-			// 400s until fleet.env or the screen changes.
+			// 400s until the settings or the screen change.
 			mark = "<-"
 		}
 		logf("    required: %-40s %s", safelog.Line(r), mark)
@@ -705,7 +705,7 @@ func doFromEnriched(ctx context.Context, c *jira.Client, cfg config.Config,
 		}
 		logf("WARNING: CVE lookup unavailable (%s) - %s this run. "+
 			"For Qualys: the KB cache is at %s; a relative QUALYS_KB_CACHE resolves against "+
-			"the directory the command was run from, so set it to an absolute path in fleet.env. "+
+			"the directory the command was run from, so set it to an absolute path in "+fleetenv.CoreFile()+". "+
 			"For anything else, check LOOKUP_PROVIDER",
 			safelog.Line(err.Error()), skipped, safelog.Line(cfg.QualysKBCachePath))
 		// The digest still lists every fleet ticket - the spreadsheet and
@@ -873,7 +873,7 @@ func fileOrUpdate(ctx context.Context, c *jira.Client, cfg config.Config,
 	// --approve is the person saying so, and it is a FLAG rather than a
 	// config setting on purpose: the scheduled run in run-digest does not
 	// pass it, so the automatic path only ever files KEV, CVSS 9.0+ and QDS 91+. Putting
-	// this in fleet.env would make "the fleet decided to file this" a thing
+	// this in a settings file would make "the fleet decided to file this" a thing
 	// that happens at 10:00 with nobody watching.
 	if jira.NeedsApproval(f) && !approve {
 		logf("%s is Sev5 but not on KEV, not CVSS 9.0+ and not QDS 91+ - held for approval "+

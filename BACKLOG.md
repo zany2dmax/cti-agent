@@ -31,7 +31,7 @@ The reuse work for 2.0 is built. What is left is checking it.
   header continuation inside `<pre>`, a base64-encoded `Cookie` outside the
   verbose XML's own tags (in a `<pre>` or `<td>`), and a percent-encoded
   `Cookie%3A%20...` in plain text. What it covers today is in
-  `internal/appscan/redact.go`. Also: a `TMPDIR` set in `fleet.env` moves the
+  `internal/appscan/redact.go`. Also: a `TMPDIR` set in a settings file moves the
   runners' staging out of PrivateTmp, so the runners could ignore one from
   there.
 
@@ -192,7 +192,7 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   a time, testing each with only its grants. The same per-function reads
   would shrink `00-core.env`, which holds anything a shared program names.
 - **1Password as the source of truth for secrets**: one field per secret, a
-  committed `fleet.env.tpl` of `op://` references rendered with `op inject` on
+  committed template of `op://` references rendered with `op inject` on
   the operator's Mac at setup or rotation, then stored on the box with
   `cti-agent-secrets set`. No 1Password token on the server.
 - **Fleet housekeeping**: watch and trim the fleet's own data so the box never

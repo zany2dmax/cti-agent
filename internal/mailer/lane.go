@@ -3,6 +3,8 @@ package mailer
 import (
 	"fmt"
 	"strings"
+
+	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 )
 
 // Lane is one report's audience and its own allowlist.
@@ -36,7 +38,7 @@ import (
 type Lane struct {
 	// Name is the lane, for error messages: "was", "vm", "patchtuesday".
 	Name string
-	// ToVar and AllowVar are the fleet.env variable names, quoted verbatim in
+	// ToVar and AllowVar are the setting names, quoted verbatim in
 	// every error this type produces.
 	ToVar    string
 	AllowVar string
@@ -71,8 +73,8 @@ func (l Lane) Resolve(approved bool) ([]string, error) {
 		return nil, fmt.Errorf(
 			"%s is not set, so the %s lane will not send. This does NOT fall "+
 				"back to another lane's recipients: that is how a report reaches "+
-				"an audience nobody chose. Set %s in fleet.env",
-			allowVar, l.Name, allowVar)
+				"an audience nobody chose. Set %s in %s",
+			allowVar, l.Name, allowVar, fleetenv.WhichFile())
 	}
 
 	to := SplitList(l.To)
@@ -125,9 +127,9 @@ func (l Lane) Resolve(approved bool) ([]string, error) {
 	}
 	if len(outside) > 0 && !approved {
 		return nil, fmt.Errorf(
-			"recipients outside %s: %s. Add them to %s in fleet.env for a "+
+			"recipients outside %s: %s. Add them to %s in %s for a "+
 				"standing recipient, or re-run with --approve for a one-off",
-			allowVar, strings.Join(outside, ", "), allowVar)
+			allowVar, strings.Join(outside, ", "), allowVar, fleetenv.WhichFile())
 	}
 	return to, nil
 }

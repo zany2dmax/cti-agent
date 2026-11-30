@@ -24,7 +24,6 @@
 package mailer
 
 import (
-	"errors"
 	"fmt"
 	"html"
 	"regexp"
@@ -32,6 +31,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
+	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 )
 
 // addressRE matches what mailer.py accepted: something, an @, something with a
@@ -56,7 +56,7 @@ func SplitList(s string) []string {
 
 // Truthy reads a boolean out of hand-edited configuration.
 //
-// fleet.env is edited by hand, so "true", "True", "1", "yes" and "on" all have
+// The settings files are edited by hand, so "true", "True", "1", "yes" and "on" all have
 // to work. Anything unrecognised is false: a flag that turns a security
 // control into a distribution list must not be enabled by a typo.
 func Truthy(s string) bool {
@@ -95,14 +95,14 @@ func (a Audience) Resolve() (to, cc []string, err error) {
 	case a.ToDev && (a.ToOperator || a.ToFlag != ""):
 		return nil, nil, fmt.Errorf("--to-dev cannot be combined with --to or --to-operator")
 	case a.ToDev && strings.TrimSpace(a.Dev) == "":
-		return nil, nil, fmt.Errorf("FLEET_DEV_EMAIL is not set in fleet.env - --to-dev has nobody to send to")
+		return nil, nil, fmt.Errorf("FLEET_DEV_EMAIL is not set in %s - --to-dev has nobody to send to", fleetenv.CoreFile())
 	case a.ToDev:
 		to = SplitList(a.Dev)
 	case a.ToOperator && a.ToFlag != "":
 		return nil, nil, fmt.Errorf("--to-operator and --to are mutually exclusive")
 	case a.ToOperator && strings.TrimSpace(a.Operator) == "":
-		return nil, nil, fmt.Errorf("FLEET_OPERATOR_EMAIL is not set in fleet.env - " +
-			"the fleet has nowhere to escalate to")
+		return nil, nil, fmt.Errorf("FLEET_OPERATOR_EMAIL is not set in %s - "+
+			"the fleet has nowhere to escalate to", fleetenv.CoreFile())
 	case a.ToOperator:
 		to = SplitList(a.Operator)
 	default:
@@ -113,10 +113,10 @@ func (a Audience) Resolve() (to, cc []string, err error) {
 		to = SplitList(raw)
 	}
 	if len(to) == 0 {
-		return nil, nil, errors.New(
-			"no recipients - set DIGEST_TO in fleet.env or " +
-				"pass --to. There is no default; the fleet will not guess who " +
-				"receives security findings")
+		return nil, nil, fmt.Errorf(
+			"no recipients - set DIGEST_TO in %s or "+
+				"pass --to. There is no default; the fleet will not guess who "+
+				"receives security findings", fleetenv.CoreFile())
 	}
 
 	// Escalations are never CC'd: a question addressed to one person should
@@ -216,9 +216,9 @@ func CheckAllowed(to, cc []string, allowRaw, digestTo, operator string, approved
 	if len(outside) > 0 && !approved {
 		return fmt.Errorf(
 			"recipients outside VM_ALLOW_TO: %s. Add them to "+
-				"VM_ALLOW_TO in fleet.env for a standing recipient, or post the "+
+				"VM_ALLOW_TO in %s for a standing recipient, or post the "+
 				"draft to the board tagged [APPROVE] and re-run with --approve for "+
-				"a one-off", strings.Join(outside, ", "))
+				"a one-off", strings.Join(outside, ", "), fleetenv.CoreFile())
 	}
 	return nil
 }

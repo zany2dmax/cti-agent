@@ -44,14 +44,11 @@ fleet_require_mode run-patchtuesday "$SEND_DRY" "$FOR_REAL" "$TODEV" allow-dev
 [ -n "$TODEV" ] && DRY="--dry-run"
 
 FLEET_HOME="${FLEET_HOME:-$HOME/fleet}"
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
 
-# See run-digest: fleet.env must not overwrite the layout the unit injected.
+# See run-digest: a settings file must not overwrite the layout the unit injected.
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -77,7 +74,7 @@ fail() { say "FAILED: $*"; [ -n "$TODEV" ] || "$BOARD" post @patchtuesday @you E
          "${DRY:+DRY RUN }run-patchtuesday failed: $*" 2>/dev/null || true; exit 1; }
 
 if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
-  say "--to-dev needs FLEET_DEV_EMAIL set in $FLEET_ENV"; exit 2
+  say "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"; exit 2
 fi
 
 [ -x "$PT" ] || fail "cti-patchtuesday not found at $PT - rerun the installer"

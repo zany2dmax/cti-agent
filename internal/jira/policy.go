@@ -29,6 +29,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 )
 
 // MaxSummary is Jira's limit on the summary field. Exceeding it is a 400 on
@@ -432,8 +434,8 @@ func CheckAllowed(projectKey, allowRaw string) error {
 		}
 	}
 	return fmt.Errorf("project %q is not in JIRA_ALLOW_CREATE (%q); "+
-		"add it to fleet.env to let the fleet file tickets there",
-		projectKey, allowRaw)
+		"add it to JIRA_ALLOW_CREATE in %s to let the fleet file tickets there",
+		projectKey, allowRaw, fleetenv.CoreFile())
 }
 
 // CriticalCVSS is the CVSS base score at and above which a finding earns a

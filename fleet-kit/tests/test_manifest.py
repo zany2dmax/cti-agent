@@ -231,7 +231,7 @@ class TestEveryEffectCommandMustBeToldHowToRun(unittest.TestCase):
             r = subprocess.run([str(exe), "--lane", "owner", "--armed"], check=False,
                                capture_output=True, text=True,
                                env={"PATH": "/usr/bin:/bin", "HOME": tmp, "FLEET_HOME": tmp,
-                                    "FLEET_ENV": str(pathlib.Path(tmp) / "none.env")})
+                                    "FLEET_ENV_FILES": str(pathlib.Path(tmp) / "none.env")})
             self.assertNotIn("say how to run it", r.stderr)
             self.assertNotEqual(r.returncode, 2, r.stdout + r.stderr)
 

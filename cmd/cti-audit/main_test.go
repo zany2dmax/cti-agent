@@ -16,7 +16,7 @@ func runIn(t *testing.T, dir string, args ...string) (int, string, string) {
 	t.Cleanup(func() { stdinText = "" })
 	t.Setenv("AUDIT_DIR", dir)
 	t.Setenv("AUDIT_SYSLOG_ADDR", "")
-	t.Setenv("FLEET_ENV", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("FLEET_ENV_FILES", "")
 	var out, errb strings.Builder
 	code := run(args, strings.NewReader(stdinText), &out, &errb)
 	return code, out.String(), errb.String()

@@ -34,14 +34,11 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../share/model-lane.sh"
 
 # Sourced here AND loaded by the binary, as every runner does: the `sudo
-# cti-agent` wrapper passes only the layout variables, so the credentials can
-# only arrive through fleet.env.
+# cti-agent` wrapper passes only the layout variables, so the settings can
+# only arrive through the files FLEET_ENV_FILES names.
 FLEET_HOME="${FLEET_HOME:-$HOME}"
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -73,7 +70,7 @@ while [ $# -gt 0 ]; do
 done
 fleet_require_mode run-supplier "$DRY" "$REAL" "$TODEV" allow-dev
 if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
-  fail "--to-dev needs FLEET_DEV_EMAIL set in $FLEET_ENV"
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
 fi
 
 SUPPLIER="$FLEET_CODE/bin/cti-supplier"
@@ -166,8 +163,8 @@ fi
 log "${#INPUTS[@]} request(s) for the model; any others were held from it and go to a person"
 
 # ── the model ───────────────────────────────────────────────────────────────
-# THE MODEL'S ENVIRONMENT. The unit loads fleet.env as its environment and this
-# runner sources it with set -a, so every fleet secret is exported and a child
+# THE MODEL'S ENVIRONMENT. The unit loads the settings files as its environment
+# and this runner sources them with set -a, so every setting is exported and a child
 # inherits all of it. The model has no tools, but the CLI and anything it
 # spawns would see it, so each call runs ml_scrub_env (model-lane.sh) in the
 # subshell that starts claude: every variable but what the CLI needs to run
@@ -192,7 +189,7 @@ judge_all() {
   fi
   local claude
   if ! claude="$(ml_find_claude run-supplier)"; then
-    log "warn: the claude binary was not found (install it system-wide, or set CLAUDE_BIN in $FLEET_ENV) - no judgement is run, every request is Unsure"
+    log "warn: the claude binary was not found (install it system-wide, or set CLAUDE_BIN in /etc/cti-agent/fleet.d/00-core.env) - no judgement is run, every request is Unsure"
     return 0
   fi
   # On Linux it must be root-owned: it runs with the fleet's environment in

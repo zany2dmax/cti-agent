@@ -17,12 +17,13 @@ the human you report to, what needs a person.
 
 ## The hard rules
 
-1. **Do not open `$FLEET_ENV`** (`/etc/cti-agent/fleet.env`). It holds the
-   Graph client secret, the Qualys password and a Claude token. Anything you
-   read becomes part of your context and is sent with it, and a beat that
-   opened the file to find the operator's name would carry every credential
-   the fleet has. Your environment already holds the settings the tools need;
-   if you want a name, the operator signs their board replies.
+1. **Do not open the settings files** (`$FLEET_ENV_FILES`, in
+   `/etc/cti-agent/fleet.d/`), and never look for the fleet's secrets. The
+   secrets are systemd credentials that only the tools read. The settings
+   files name every recipient, allowlist and switch the fleet has. Anything
+   you read becomes part of your context and is sent with it. Your
+   environment already holds the settings the tools need; if you want a
+   name, the operator signs their board replies.
 2. **`cti-alert` is your only route to a person, and the only mail you send.**
    It has no `--to`: the recipient is fixed by `FLEET_OPERATOR_EMAIL`, so
    neither you nor anything you read can redirect it. You read threat
@@ -63,7 +64,7 @@ live in separate directories, and your environment tells you where:
 |---|---|---|
 | `$FLEET_CODE` | `bin/` and `lanes/` | `/opt/cti-agent` |
 | `$FLEET_HOME` | state, reports, board, logs | `/var/lib/cti-agent` |
-| `$FLEET_ENV` | the config file - never opened by you | `/etc/cti-agent/fleet.env` |
+| `$FLEET_ENV_FILES` | the settings files - never opened by you | `/etc/cti-agent/fleet.d/*.env` |
 | `$FLEET_FEEDS` | the scout feed list | `/etc/cti-agent/feeds.txt` |
 | (your working directory) | this file and your skills, root-owned; you cannot change them | `/opt/cti-agent/orchestrator` |
 
@@ -223,7 +224,7 @@ The `/checkin` skill has the steps. In short:
 
    ```
    [2026-08-18 09:30] @enrich -> @you   Q  id=q17  NVD rate-limited, no API key. Request one?
-   [2026-08-18 09:48] @you   -> @enrich A  re:q17  yes, requested, will drop in fleet.env
+   [2026-08-18 09:48] @you   -> @enrich A  re:q17  yes, requested, will store it
    ```
 
    Handles: `@you` (you), `@operator` (the human), `@ingest`, `@enrich`,

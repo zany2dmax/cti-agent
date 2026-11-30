@@ -1021,12 +1021,12 @@ class TestFileShape(unittest.TestCase):
                                      capture_output=True, text=True, env=env, check=False)
                 self.assertEqual(out.stdout, want, unit)
 
-    def test_the_hosts_fleet_env_names_are_checked_after_config(self):
+    def test_the_hosts_the_settings_name_are_checked_after_config(self):
         """The installer said "checked after config" and never checked.
 
         It printed "also needed: your Qualys pod (QUALYS_BASE_URL) - checked
         after config", and nothing after config looked at QUALYS_BASE_URL, Jira
-        or any other host fleet.env names. Now a section after config does. Its
+        or any other host the settings name. Now a section after config does. Its
         helpers run here from the installer's own text: a host comes out of a
         URL, a placeholder or anything that is not a plain host name is never
         dialled (the installer runs as root, and the value comes from a file),
@@ -1035,11 +1035,12 @@ class TestFileShape(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[2]
         installer = (root / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")
         # One connectivity section, after config (2026-11-19: it used to be
-        # split, the fixed hosts long before the ones fleet.env names).
+        # split, the fixed hosts long before the ones the settings name).
         self.assertEqual(installer.count('bold "Outbound connectivity'), 1,
                          "every connectivity check belongs in the one section")
         section = installer.find('bold "Outbound connectivity"')
-        config = installer.find('if [ -f "$CONF_DIR/fleet.env" ]; then')
+        config = installer.find('bold "Config"')
+        self.assertGreater(config, 0)
         self.assertGreater(section, config, "connectivity is checked after config")
         self.assertGreater(installer.find("graph.microsoft.com", section), section,
                            "the fixed hosts are checked in that section too")
@@ -1074,19 +1075,22 @@ class TestFileShape(unittest.TestCase):
             self.assertNotIn("DIAL", out, bad)
             self.assertTrue(out.startswith("warn") or out.startswith("info"), (bad, out))
 
-    def test_every_runner_sources_fleet_env(self):
+    def test_every_runner_sources_its_settings_files(self):
         """The runners load the config; the Go binaries only read the environment.
 
-        internal/config reads os.Getenv and never opens fleet.env. The
-        `sudo cti-agent` wrapper passes FLEET_ENV through --preserve-env and
-        strips everything else, so credentials can only reach a lane if its
-        runner sources the file.
+        internal/config reads os.Getenv and never opens a settings file. The
+        `sudo cti-agent` wrapper passes FLEET_ENV_FILES through --preserve-env
+        and strips everything else, so settings can only reach a lane if its
+        runner sources the files.
 
         run-appscan did not, and cti-appscan reported "missing required
         environment variables: CLIENT_ID CLIENT_SECRET GRAPH_MAILBOX
         TENANT_ID" on a box where all four were set. The error was accurate
-        and pointed at the wrong thing - it reads as a fleet.env problem when
-        the file was fine and the runner never read it.
+        and pointed at the wrong thing - it reads as a settings problem when
+        the file was fine and the runner never read it. Since 2.0 the files
+        FLEET_ENV_FILES names are the only settings: no runner reads the 1.x
+        fleet.env, or any default file in FLEET_HOME (which the service
+        account can write).
 
         An unwritten convention that four runners follow and the fifth does
         not is a convention waiting to be broken again.
@@ -1095,11 +1099,13 @@ class TestFileShape(unittest.TestCase):
         missing = []
         for runner in sorted((root / "fleet-kit" / "fleet" / "bin").glob("run-*")):
             text = runner.read_text(encoding="utf-8")
-            if ". \"$FLEET_ENV\"" not in text:
-                missing.append(f"{runner.name} never sources fleet.env, so any "
-                               f"binary it calls runs without credentials")
+            if "for _f in ${FLEET_ENV_FILES:-}; do" not in text:
+                missing.append(f"{runner.name} never sources FLEET_ENV_FILES, so any "
+                               f"binary it calls runs without its settings")
+            elif "FLEET_ENV=" in text or "fleet.env" in text:
+                missing.append(f"{runner.name} still reads the 1.x fleet.env, which nothing reads since 2.0")
             elif "_inj_home" not in text:
-                missing.append(f"{runner.name} sources fleet.env without "
+                missing.append(f"{runner.name} sources its settings without "
                                f"preserving the injected FLEET_HOME, so a stale "
                                f"value in the config file would redirect its output")
         self.assertEqual(missing, [], "\n" + "\n".join(missing))
@@ -1320,7 +1326,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         code.chmod(0o555)
         env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(home),
                "FLEET_HOME": str(home), "FLEET_CODE": str(code),
-               "FLEET_ENV": str(d / "none.env"), "TMPDIR": str(tmp),
+               "FLEET_ENV_FILES": str(d / "none.env"), "TMPDIR": str(tmp),
                "CLAUDE_BIN": str(fake / "claude"),
                "ANTHROPIC_API_KEY": "test-placeholder"}
         env.update(extra_env or {})
@@ -1980,7 +1986,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
             "/opt/cti-agent/bin/fleet-board post @you @all INFO ${HOME}",
             "/opt/cti-agent/bin/fleet-db recent\nid",
             "/opt/cti-agent/bin/fleet-db recent\rid",
-            # Plain expansion: the beat's environment carries fleet.env.
+            # Plain expansion: the beat's environment carries the settings.
             "/opt/cti-agent/bin/fleet-board say @all INFO $CLIENT_SECRET",
             '/opt/cti-agent/bin/cti-alert --reason "$QUALYS_PASSWORD"',
             "$FLEET_CODE/bin/cti-budget status",
@@ -2518,7 +2524,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
 
     def test_the_cti_agent_wrapper_runs_fleet_commands_by_name_only(self):
         """`sudo cti-agent ../../../usr/bin/env` joined the argument onto bin/
-        and ran env as the service account with fleet.env loaded, printing
+        and ran env as the service account with its settings loaded, printing
         every secret; ../../bin/bash was a shell. The wrapper now takes a name
         that is a regular file in bin/ and nothing else."""
         root = pathlib.Path(__file__).resolve().parents[2]
@@ -2568,7 +2574,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
                     self.assertEqual(r.stdout, "", "sudo must not have been reached")
 
     def test_a_hand_run_gets_its_timers_credentials_through_systemd_run(self):
-        """Step 2 of splitting fleet.env: once a secret a command needs is
+        """Secrets as credentials: once a secret a command needs is
         stored as a credential, the wrapper runs the command as a transient
         unit with that command's ImportCredential= grants; until then it uses
         sudo, as before. No secret value ever reaches a command line."""
@@ -2729,7 +2735,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
             f"python3 {F}/lanes/mailer.py --to-operator",
             "systemctl stop cti-agent-digest.timer",
             "systemctl disable cti-agent-digest.timer",
-            "cat /etc/cti-agent/fleet.env",
+            "cat /etc/cti-agent/fleet.d/00-core.env",
         ):
             self.assertFalse(self._allowed(rules, cmd), f"granted: {cmd}")
 
@@ -2756,14 +2762,15 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         self.assertLess(guard, branch, "the refusal comes after the --mark-sent branch")
 
     def test_the_heartbeat_is_never_told_to_read_the_config_file(self):
-        """fleet.env holds the Graph secret, the Qualys password and a Claude
-        token. What the model reads is sent with its context."""
+        """The settings files and the beat's environment hold what the Graph,
+        Qualys and Claude credentials reach. What the model reads is sent with
+        its context."""
         root = pathlib.Path(__file__).resolve().parents[2]
         for name in ("fleet-kit/fleet/CLAUDE.md", "fleet-kit/fleet/skills/checkin/SKILL.md"):
             text = (root / name).read_text(encoding="utf-8")
-            for bad in ("Load `$FLEET_ENV`", "Read those on your first beat",
-                        "cat $FLEET_ENV", "cat \"$FLEET_ENV\""):
-                self.assertNotIn(bad, text, f"{name} tells the agent to read fleet.env")
+            for bad in ("Load `$FLEET_ENV_FILES`", "Read those on your first beat",
+                        "cat $FLEET_ENV_FILES", "cat \"$FLEET_ENV_FILES\"", "cat /etc/cti-agent/fleet.d"):
+                self.assertNotIn(bad, text, f"{name} tells the agent to read the settings files")
 
     def test_every_unit_logs_under_its_own_name(self):
         """A unit that tags its journal lines with another unit's name.
@@ -3001,9 +3008,14 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
                 / "cti-agent-domains.service").read_text(encoding="utf-8")
         self.assertIn("SyslogIdentifier=cti-agent-domains", unit)
 
-        env = (root / "fleet-kit" / "fleet" / "fleet.env.example").read_text(encoding="utf-8")
-        for var in ("DOM_TO=", "DOM_ALLOW_TO=", "GODADDY_PAT=", "DOMAINS_FILE="):
-            self.assertIn("\n" + var, env, f"{var} is not documented in fleet.env.example")
+        env = "".join(p.read_text(encoding="utf-8")
+                      for p in sorted((root / "fleet-kit" / "fleet" / "fleet.d.example").glob("*.env")))
+        for var in ("DOM_TO=", "DOM_ALLOW_TO=", "DOMAINS_FILE="):
+            self.assertIn("\n" + var, env, f"{var} is not documented in fleet.d.example")
+        # GODADDY_PAT is a secret: in the manifest, never in an example.
+        self.assertNotIn("GODADDY_PAT=", env)
+        manifest = (root / "fleet-kit" / "fleet" / "settings.manifest").read_text(encoding="utf-8")
+        self.assertIn("secret: yes", manifest.split("key: GODADDY_PAT\n", 1)[1].split("\n\n", 1)[0])
 
         # The inventory is an operator file. A domains.txt in the public
         # repository is the list this lane exists to keep private.
@@ -3237,13 +3249,13 @@ class RunnersToDev(unittest.TestCase):
         (agent / "cti-agent").chmod(0o755)
         self.log = root / "calls.log"
         self.log.write_text("")
-        self.envfile = root / "fleet.env"
+        self.envfile = root / "00-core.env"
         self.base = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": str(root),
             "FLEET_HOME": str(self.home),
             "FLEET_CODE": str(self.code),
-            "FLEET_ENV": str(self.envfile),
+            "FLEET_ENV_FILES": str(self.envfile),
             "STUB_LOG": str(self.log),
             "CTI_AGENT_DIR": str(agent),
             "GRAPH_MAILBOX": "fleet@example.com",
@@ -4257,7 +4269,7 @@ fi
 
     def run_it(self, *args, env=None):
         e = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "FLEET_HOME": str(self.home),
-             "FLEET_CODE": str(self.code), "FLEET_ENV": str(self.tmp / "none.env"),
+             "FLEET_CODE": str(self.code), "FLEET_ENV_FILES": str(self.tmp / "none.env"),
              "CALLS": str(self.log), "FLEET_DEV_EMAIL": "dev@example.test",
              "CLAUDE_BIN": str(self.code / "bin" / "claude"),
              # One credential, as the model-lane rules require (HARNESS H4).
@@ -4328,7 +4340,7 @@ fi
                                            "ANTHROPIC_API_KEY": "model-key"})
         self.assertEqual(r.returncode, 0, r.stderr)
         env = (self.tmp / "claude.env").read_text()
-        for secret in ("falcon-secret", "graph-secret", "jira-secret", "FLEET_ENV=", "FLEET_HOME="):
+        for secret in ("falcon-secret", "graph-secret", "jira-secret", "FLEET_ENV_FILES=", "FLEET_HOME="):
             self.assertNotIn(secret, env)
         self.assertIn("ANTHROPIC_API_KEY=model-key", env)
         for var in ("HOME", "TMPDIR"):
@@ -4934,8 +4946,8 @@ class NoPythonLane(unittest.TestCase):
                          "fleet-kit/fleet/lanes holds the feed list and no code")
 
 class FleetConfig(unittest.TestCase):
-    """fleet-config check reads fleet.env, which holds secrets, so the one
-    promise that matters is that it never prints a value. The rest: what it
+    """fleet-config check reads the settings files, which may hold secrets, so
+    the one promise that matters is that it never prints a value. The rest: what it
     flags, and that settings.manifest stays in step with the code."""
 
     TOOL = KIT / "fleet" / "bin" / "fleet-config"
@@ -4958,7 +4970,7 @@ class FleetConfig(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "FLEET_CODE": str(self.tmp),
                "CTI_CREDSTORE_LIST": str(self.tmp / "credentials.stored")}
         if env_text is not None:
-            f = self.tmp / "fleet.env"
+            f = self.tmp / "00-core.env"
             f.write_text(env_text)
             args = (*args, "--env", str(f))
         return subprocess.run([sys.executable, str(self.TOOL), *args], env=env,
@@ -5015,7 +5027,7 @@ class FleetConfig(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout)["unknown"], [])
 
     def test_bad_utf8_is_not_a_traceback(self):
-        f = self.tmp / "fleet.env"
+        f = self.tmp / "00-core.env"
         f.write_bytes(b"CLIENT_SECRET=abc\xff\xfedef\nLOOKUP_PROVIDER=none\n")
         r = subprocess.run([sys.executable, str(self.TOOL), "check", "--env", str(f)],
                            env={"PATH": os.environ["PATH"], "FLEET_CODE": str(self.tmp)},
@@ -5063,15 +5075,19 @@ class FleetConfig(unittest.TestCase):
         self.assertEqual(j["missing"], [])
         self.assertEqual(j["stored"], ["CLIENT_SECRET", "TENANT_ID"])
         r = self.run_tool("check", "--json", env_text="LOOKUP_PROVIDER=none\nCLIENT_SECRET=still-here\n")
-        self.assertEqual(json.loads(r.stdout)["stored_and_in_env"], ["CLIENT_SECRET"])
+        self.assertEqual(json.loads(r.stdout)["secrets_set"], [{"key": "CLIENT_SECRET", "readers": ["cti-mailer", "cti-agent"]}])
+        self.assertNotIn("still-here", r.stdout)
 
-    def test_a_login_not_moved_yet_is_listed(self):
+    def test_a_login_in_a_settings_file_is_listed_with_the_secrets(self):
         (self.tmp / "credentials.stored").write_text("CLIENT_SECRET\n")
         r = self.run_tool("check", "--json", env_text="LOOKUP_PROVIDER=none\nTENANT_ID=tenant-guid-x\n")
         j = json.loads(r.stdout)
-        self.assertEqual(j["logins_in_env"], ["TENANT_ID"])
+        self.assertEqual([s["key"] for s in j["secrets_set"]], ["TENANT_ID"])
         self.assertNotIn("tenant-guid-x", r.stdout)
-        self.assertNotIn("still-here", r.stdout)
+        text = self.run_tool("check", env_text="LOOKUP_PROVIDER=none\nTENANT_ID=tenant-guid-x\n").stdout
+        self.assertIn("SECRETS IN A SETTINGS FILE", text)
+        self.assertIn("sudo cti-agent-secrets set NAME", text)
+        self.assertNotIn("fleet.env", text)
 
     def test_an_unreadable_file_is_an_error_not_a_pass(self):
         r = self.run_tool("check", "--env", str(self.tmp / "missing.env"))
@@ -5079,7 +5095,7 @@ class FleetConfig(unittest.TestCase):
         self.assertIn("cannot read", r.stderr)
 
     def test_the_settings_manifest_is_in_step_with_the_code(self):
-        """A key added to the code or fleet.env.example without a manifest
+        """A key added to the code or a fleet.d example without a manifest
         entry, or a manifest key nothing reads, fails here. Fix: run
         scripts/settings-manifest --write and review the diff."""
         r = subprocess.run([sys.executable, str(self.REPO / "scripts" / "settings-manifest"), "--check"],
@@ -5100,8 +5116,8 @@ class FleetConfig(unittest.TestCase):
 
 
 class SecretsAsCredentials(unittest.TestCase):
-    """cti-agent-secrets moves secrets out of fleet.env into systemd
-    credentials; the shell helpers read them. The promises: no value is ever
+    """cti-agent-secrets stores the secrets as systemd credentials (and
+    imports them from a 1.x fleet.env); the shell helpers read them. The promises: no value is ever
     printed or put on a command line, only known secrets are stored, and a
     runner drops the environment copy of a secret it has as a file."""
 
@@ -5122,7 +5138,7 @@ class SecretsAsCredentials(unittest.TestCase):
         fake.chmod(0o755)
         self.env = {"PATH": os.environ["PATH"], "CTI_CREDSTORE": str(self.store),
                     "CTI_CREDSTORE_LIST": str(self.tmp / "credentials.stored"),
-                    "FLEET_CODE": str(self.tmp / "code"), "FLEET_ENV": str(self.tmp / "fleet.env"),
+                    "FLEET_CODE": str(self.tmp / "code"), "CTI_CONF_DIR": str(self.tmp),
                     "SYSTEMD_CREDS": str(fake)}
 
     def run_tool(self, *args, stdin=""):
@@ -5156,6 +5172,20 @@ class SecretsAsCredentials(unittest.TestCase):
         self.assertNotIn("client-value-1", r.stdout)
         r = self.run_tool("import")
         self.assertIn("nothing to import", r.stdout)
+        # The old file's column, and what to do next, while it is still there.
+        r = self.run_tool("status")
+        self.assertIn("fleet.env (read by nothing)", r.stdout)
+        self.assertIn("stored: delete its line", r.stdout)
+        self.assertIn("sudo cti-agent-settings split --dry-run", r.stdout)
+
+    def test_with_no_old_file_status_and_import_say_nothing_of_one(self):
+        r = self.run_tool("status")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("fleet.env", r.stdout)
+        r = self.run_tool("import")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("there is no", r.stdout)
+        self.assertIn("cti-agent-secrets set NAME", r.stdout)
 
     def test_set_reads_stdin_and_refuses_unknown_names(self):
         r = self.run_tool("set", "NVD_API_KEY", stdin="nvd-value\n")
@@ -5182,7 +5212,7 @@ class SecretsAsCredentials(unittest.TestCase):
         self.assertIn("read=from-file jira=jira-env", r.stdout)
 
     def test_every_runner_drops_credential_secrets_once_both_files_are_loaded(self):
-        """The call must come after fleet.env is sourced (or the copy comes
+        """The call must come after the settings files are sourced (or the copy comes
         back) and after fleet-mode.sh defines it (or, under set -e, the lane
         dies with "command not found" - which it did, in three runners, until
         a test ran them)."""
@@ -5196,7 +5226,7 @@ class SecretsAsCredentials(unittest.TestCase):
                 self.assertGreater(call, mode)
 
     def test_no_unit_or_command_gets_a_secret_without_its_login(self):
-        """Once the login halves leave fleet.env, a grant with the secret but
+        """With the login halves stored as credentials, a grant with the secret but
         not its client ID or username would fail - on the box, at night."""
         pairs = {"CLIENT_SECRET": ["TENANT_ID", "CLIENT_ID"],
                  "QUALYS_PASSWORD": ["QUALYS_USERNAME", "QUALYS_BASE_URL"],
@@ -5232,7 +5262,7 @@ class SecretsAsCredentials(unittest.TestCase):
 
 
 class SettingsPerLane(unittest.TestCase):
-    """Step 3 of splitting fleet.env: core plus one plain file per lane, each
+    """Splitting a 1.x fleet.env: core plus one plain file per lane, each
     unit loading core and its own. The promises: no value printed, nothing
     lost, no secret split into a file, no setting left expanding to nothing,
     and every unit and hand run loading the right files."""
@@ -5353,8 +5383,10 @@ class SettingsPerLane(unittest.TestCase):
                 self.assertEqual(files[0], "/etc/cti-agent/fleet.d/00-core.env")
                 for f in files:
                     self.assertIn(f"EnvironmentFile=-{f}", text)
-                self.assertIn("EnvironmentFile=-/etc/cti-agent/fleet.env", text)
-                self.assertNotIn("EnvironmentFile=/etc/cti-agent/fleet.env\n", text)
+                # Since 2.0 the fleet.d files are the only settings: no unit
+                # loads the 1.x fleet.env, or says where one is.
+                self.assertNotIn("fleet.env", text)
+                self.assertNotIn("FLEET_ENV=", text)
         checkin = (units / "cti-agent-checkin.service").read_text()
         for lane in ("supplier", "vmscan", "domains", "digest"):
             self.assertIn(f"fleet.d/{lane}.env", checkin)
@@ -5399,13 +5431,48 @@ class SettingsPerLane(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("SUPPLIER_TO=y", (self.conf / "fleet.d" / "supplier.env").read_text())
 
-    def test_every_runner_sources_its_lane_files_after_fleet_env(self):
+    def test_every_runner_sources_only_its_lane_files(self):
         for f in sorted((KIT / "fleet" / "bin").glob("run-*")):
             with self.subTest(runner=f.name):
                 t = f.read_text()
-                i, j = t.index('. "$FLEET_ENV"'), t.index("for _f in ${FLEET_ENV_FILES:-}; do")
-                self.assertLess(i, j)
+                j = t.index("for _f in ${FLEET_ENV_FILES:-}; do")
+                self.assertLess(t.index("\nset -a\n"), j)
                 self.assertLess(j, t.index("\nset +a\n"))
+                self.assertNotIn('. "$FLEET_ENV"', t)
+
+    def test_a_leftover_fleet_env_is_a_problem_with_the_fix(self):
+        """Nothing reads a 1.x fleet.env since 2.0. fleet-config check says
+        so, and how to move it - split, or, once fleet.d exists, by hand."""
+        (self.conf / "fleet.env").write_text("GRAPH_MAILBOX=leftover-value\n")
+        r = self.config("check")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no fleet.d/00-core.env", r.stderr)
+        self.assertIn("sudo cti-agent-settings split --dry-run, then --for-real", r.stderr)
+        d = self.conf / "fleet.d"
+        d.mkdir()
+        (d / "00-core.env").write_text("GRAPH_MAILBOX=m\n")
+        r = self.config("check")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("LEFTOVER - " + str(self.conf / "fleet.env"), r.stdout)
+        self.assertIn("fleet.d is split already", r.stdout)
+        self.assertIn("result: 1 problem(s)", r.stdout)
+        self.assertNotIn("leftover-value", r.stdout + r.stderr)
+        self.assertEqual(json.loads(self.config("check", "--json").stdout)["leftover"], str(self.conf / "fleet.env"))
+        # One file named with --env is checked as it is: the box is not.
+        r = self.config("check", "--env", str(d / "00-core.env"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        (self.conf / "fleet.env").unlink()
+        r = self.config("check")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("LEFTOVER", r.stdout)
+
+    def test_status_says_a_leftover_is_read_by_nothing(self):
+        d = self.conf / "fleet.d"
+        d.mkdir()
+        (d / "00-core.env").write_text("GRAPH_MAILBOX=m\n")
+        (self.conf / "fleet.env").write_text("GRAPH_MAILBOX=m\n")
+        r = self.tool("status")
+        self.assertIn("nothing reads it", r.stdout)
 
 
 

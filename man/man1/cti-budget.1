@@ -73,11 +73,9 @@ if missing. A ledger that is not valid JSON is reported and replaced by an
 empty one; that loses the history, and the next write makes it permanent.
 .PP
 .B cti-budget
-loads
-.I fleet.env
-itself
-.RB ( $FLEET_ENV ,
-else the fleet default), with variables already in the environment taking
+loads the settings files
+.B FLEET_ENV_FILES
+names itself, with variables already in the environment taking
 precedence. So a hand run through the
 .BR cti\-agent (1)
 wrapper enforces and reports the same
@@ -234,11 +232,10 @@ not on
 which a stopped fleet always satisfies.
 Default:\~off.
 .SH ENVIRONMENT
-Read from the process environment after
-.I fleet.env
-is loaded (existing variables win). All in
-.I fleet.env
-section 8 except
+Read from the process environment after the settings files are loaded
+(existing variables win). All in
+.I fleet.d/checkin.env
+except
 .BR FLEET_HOME .
 A value that is not a positive number is reported on standard error and the
 default is used.
@@ -266,7 +263,7 @@ The ledger. Default:\~\fI$FLEET_HOME/budget.json\fR.
 .TP
 .B FLEET_HOME
 Directory for the default ledger. Unset means the current directory.
-Section 3.
+In \fIfleet.d/00\-core.env\fR.
 .SH FILES
 .TP
 .I /var/lib/cti\-agent/budget.json

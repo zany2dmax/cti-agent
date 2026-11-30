@@ -168,7 +168,7 @@ Datacenter - Example - GA | use Servers,VMs
 Azure - 172.16.0.0/16 | ignore
 ```
 
-To turn it on, set `SUBNETS_DRIVE_ID` and `SUBNETS_ITEM_ID` in `fleet.env` (the
+To turn it on, set `SUBNETS_DRIVE_ID` and `SUBNETS_ITEM_ID` in `fleet.d/vmscan.env` (the
 drive and item of the spreadsheet) and give the Graph app registration an
 application permission that reaches the file: `Sites.Selected` with a read grant
 on the site (preferred), or `Files.Read.All`. Without them the report says the
@@ -242,12 +242,13 @@ sudo cti-agent run-supplier --to-dev    # the digest to FLEET_DEV_EMAIL only; no
 sudo cti-agent run-supplier --for-real  # file the items, send the digest, record the requests as reported
 ```
 
-**To turn it on**, in `/etc/cti-agent/fleet.env` (see `fleet.env.example`): set
-`SUPPLIER_ADDRESS`, `SUPPLIER_TO` and `SUPPLIER_ALLOW_TO` (own pair, no
-fallback), `SUPPLIER_JIRA_PROJECT` (also in `JIRA_ALLOW_CREATE`) with
-`SUPPLIER_OWNER_EMAIL`, and `SUPPLIER_BOARD_URL`. Set `SUPPLIER_MODEL` (an alias
-such as `sonnet`) and make sure `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`
-is set. Then run `--dry-run` and read the digest and the items it says it would
+**To turn it on**, in `/etc/cti-agent/fleet.d/supplier.env` (see
+`fleet-kit/fleet/fleet.d.example/supplier.env`): set `SUPPLIER_ADDRESS`,
+`SUPPLIER_TO` and `SUPPLIER_ALLOW_TO` (own pair, no fallback),
+`SUPPLIER_OWNER_EMAIL`, `SUPPLIER_BOARD_URL` and `SUPPLIER_MODEL` (an alias
+such as `sonnet`). In `fleet.d/00-core.env` set `SUPPLIER_JIRA_PROJECT` (also
+in `JIRA_ALLOW_CREATE`). Make sure `ANTHROPIC_API_KEY` or
+`CLAUDE_CODE_OAUTH_TOKEN` is stored (`sudo cti-agent-secrets status`). Then run `--dry-run` and read the digest and the items it says it would
 file (only the digest is kept, in `dryrun/supplier/`; the request text is
 removed when the dry run ends), then `--to-dev`, then enable the timer. The
 installer builds `cti-supplier` and puts the model's instructions at
@@ -328,8 +329,8 @@ real check.
 **The model's environment.** `claude` runs with only `PATH`, the locale, the
 proxy and CA-bundle variables, and `ANTHROPIC_API_KEY` or
 `CLAUDE_CODE_OAUTH_TOKEN`. Its `HOME` is an empty folder inside the work
-directory. So it authenticates only through one of those two settings in
-`fleet.env`. A login stored in the service account's home isn't seen. If the
+directory. So it authenticates only through one of those two credentials.
+A login stored in the service account's home isn't seen. If the
 judgements suddenly all come back Unsure after an upgrade, check that one of
 them is set.
 
@@ -343,7 +344,7 @@ application's open findings from the Qualys WAS API and mails it to the owner
 Jira, which is why this is email and not a ticket.
 
 The security team is copied on every one of these emails through
-`WAS_OWNER_CC` in `fleet.env`, a separate list from `WAS_TO` (the AppSec
+`WAS_OWNER_CC` in `fleet.d/appowners.env`, a separate list from `WAS_TO` (the AppSec
 weekly's audience). Each address must be at an allowed domain, like a watcher.
 `run-appowners --dry-run` prints how many addresses it will copy and names any
 it will leave off. Unset means no copy.
@@ -408,7 +409,7 @@ Why it is shaped this way:
 ```bash
 sudo cti-agent fleet-owners init
 sudo cti-agent fleet-owners import /etc/cti-agent/app-owners.txt \
-     --allow-domains "$(sudo sed -n 's/^OWNER_ALLOW_DOMAINS=//p' /etc/cti-agent/fleet.env)"
+     --allow-domains "$(sudo sed -n 's/^OWNER_ALLOW_DOMAINS=//p' /etc/cti-agent/fleet.d/00-core.env)"
 sudo cti-agent fleet-owners check          # BLOCKS lines stop a send; notes do not
 sudo cti-agent run-appowners --dry-run     # same plan as before the move
 sudo mv /etc/cti-agent/app-owners.txt /root/app-owners.txt.pre-db
@@ -417,7 +418,7 @@ sudo mv /etc/cti-agent/app-owners.txt /root/app-owners.txt.pre-db
 The import reports every line it could not use (`watchers=` on a `site:` line,
 a placeholder owner, an address that is not one) and imports the rest: fix
 those with the commands below rather than in the file. Delete the
-`OWNER_ALLOW_DOMAINS` line from `fleet.env` afterwards; with `owners.db` in use
+`OWNER_ALLOW_DOMAINS` line from `fleet.d/00-core.env` afterwards; with `owners.db` in use
 it is ignored, and `cti-mailer` says so.
 
 **Day to day:**
@@ -510,7 +511,7 @@ escalation line to the AppSec team for ones that stay open.
 
 ### One Jira ticket per application
 
-**Off unless `WAS_TICKETS=1`** in `fleet.env`. The help desk does not want
+**Off unless `WAS_TICKETS=1`** in `fleet.d/appscan.env`. The help desk does not want
 AppSec tickets in CR and many owners are not in Jira, so the reports now go by
 email (above). With it off, `run-appscan` asks for no ticket input and calls
 no `cti-jira`; the weekly email has no JIRA TICKETS section. What follows
@@ -792,7 +793,7 @@ sudo rm -rf /tmp/r /tmp/probe.xml
 If the request is rejected, correct the field in a copy of the dumped body and
 send it with `--request-file FILE` (`{{APP_ID}}` and `{{NAME}}` are filled in)
 instead of rebuilding. Check the unzipped report opens and the probe shows the
-fields you expect, then set `WAS_ATTACH_REPORT=1` in `fleet.env` and run
+fields you expect, then set `WAS_ATTACH_REPORT=1` in `fleet.d/appscan.env` and run
 `sudo cti-agent run-appscan --to-dev` (previews only; nothing is attached).
 `--to-dev` fetches the reports, as a real run does (created and deleted in
 Qualys), so `appscan-tickets-preview-<date>.txt` names each attachment and its
@@ -822,7 +823,7 @@ the ticket in Jira and `/tmp/report`: the report holds the scan account's
 session cookies. If you used `--keep`, also delete that report in Qualys under
 WAS > Reports.
 
-The other settings are in `fleet.env` section 2 and rarely need touching.
+The other settings are in `fleet.d/00-core.env` and rarely need touching.
 `QUALYS_RL_RESERVE` (default 5) is how many API calls the report work leaves for
 the VM lane and KnowledgeBase lookups; when only that many remain, reports give
 way. `QUALYS_RL_MAX_WAIT` (default 5m) is the longest it sleeps out a rate-limit

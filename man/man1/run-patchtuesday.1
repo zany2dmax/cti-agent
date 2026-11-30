@@ -212,15 +212,16 @@ it also skips the already-sent check, so
 .B run\-patchtuesday \-\-for\-real
 re-sends the current release even if it went out already.
 .SH ENVIRONMENT
-.I fleet.env
-is sourced with every assignment exported, and its values replace the
-process environment, except
+The settings files
+.B FLEET_ENV_FILES
+names are sourced in order, core first, with every assignment exported, and
+their values replace the process environment, except
 .B FLEET_HOME
 and
 .BR FLEET_CODE ,
 which keep the value the unit or wrapper injected.
 .TP
-.BR FLEET_HOME ", " FLEET_CODE ", " FLEET_ENV
+.BR FLEET_HOME ", " FLEET_CODE ", " FLEET_ENV_FILES
 Fleet layout, as for
 .BR run\-digest (1).
 .TP
@@ -229,12 +230,12 @@ Must equal the
 .B \-\-month
 value for a back-dated
 .B \-\-for\-real
-send (section 4). The
+send. The
 .B cti\-agent
 wrapper keeps only
 .BR FLEET_HOME ,
 .BR FLEET_CODE ,
-.BR FLEET_ENV ,
+.BR FLEET_ENV_FILES ,
 .B FLEET_FEEDS
 and
 .B HOME
@@ -242,13 +243,13 @@ at its sudo hop, so a value put on the
 .B sudo
 command line, as the refusal message suggests, does not normally reach the
 runner. Setting it in
-.I fleet.env
+.I fleet.d/patchtuesday.env
 for the one run does.
 .TP
 .BR DIGEST_TO ", " DIGEST_CC ", " VM_ALLOW_TO
 Recipients and the send gate, read by
 .BR cti\-mailer (1)
-(section 4).
+(in \fIfleet.d/00\-core.env\fR).
 .B DIGEST_TO
 is also named in both back-dated messages of step 6, and the runner stops
 with an unbound-variable error there if it is unset.
@@ -324,7 +325,7 @@ anything; it never waits and never runs beside the real run. A real run
 waits for it up to
 .B FLEET_LOCK_WAIT_SECONDS
 (from
-.IR fleet.env ,
+.IR fleet.d/00\-core.env ,
 default 600, under the unit's
 .BR TimeoutStartSec ),
 then, if another real run still holds it, fails with exit status 1, so the

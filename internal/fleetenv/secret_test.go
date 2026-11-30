@@ -51,7 +51,7 @@ func TestLoadDoesNotPutACredentialSecretBackInTheEnvironment(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "CLIENT_SECRET"), []byte("cred"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := filepath.Join(t.TempDir(), "fleet.env")
+	env := filepath.Join(t.TempDir(), "00-core.env")
 	if err := os.WriteFile(env, []byte("CLIENT_SECRET=from-file\nGRAPH_FOLDER=Inbox\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,6 @@ func TestLoadReadsTheLaneFilesAndTheLaterOneWins(t *testing.T) {
 	if err := os.WriteFile(lane, []byte("VMSCAN_TO=lane@example.test\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FLEET_ENV", filepath.Join(d, "missing.env"))
 	t.Setenv("FLEET_ENV_FILES", core+" "+lane)
 	for _, k := range []string{"GRAPH_FOLDER", "VMSCAN_TO"} {
 		t.Setenv(k, "")

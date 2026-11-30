@@ -98,7 +98,7 @@ SCANNER_DDL = """CREATE TABLE IF NOT EXISTS scanner_apps (
   app TEXT PRIMARY KEY COLLATE NOCASE,
   name TEXT NOT NULL DEFAULT '', host TEXT NOT NULL DEFAULT '', seen TEXT NOT NULL)"""
 # The installed wrapper. sync lists the scanner through it, so cti-appscan runs
-# as the service account with /etc/cti-agent/fleet.env, exactly as a hand run
+# as the service account with the fleet.d settings, exactly as a hand run
 # does - never as root. The variable is a test hook; the wrapper starts this
 # with an empty environment, so in production it is always the default.
 WRAPPER = os.environ.get("FLEET_OWNERS_WRAPPER", "/usr/local/bin/cti-agent")
@@ -701,12 +701,11 @@ def scanner_listing():
     stderr).
 
     NOT run directly as root. This process starts with an empty environment
-    (the wrapper's env -i), so a cti-appscan started from here would find no
-    FLEET_ENV and fall back to $FLEET_HOME/fleet.env - a file in the state
-    directory, which the service account can write. A planted one there would
-    choose the Qualys server root talks to, and so the listing --apply acts
-    on. The wrapper drops to the service account and loads
-    /etc/cti-agent/fleet.env, the same run as 'sudo cti-agent cti-appscan
+    (the wrapper's env -i), so a cti-appscan started from here would run with
+    no settings, or with whatever settings this environment was handed - and
+    a setting chooses the Qualys server root talks to, and so the listing
+    --apply acts on. The wrapper drops to the service account and loads the
+    root-owned fleet.d files, the same run as 'sudo cti-agent cti-appscan
     --list-apps' by hand."""
     if not os.path.isabs(WRAPPER):
         raise Refused(f"{WRAPPER!r} is not an absolute path")

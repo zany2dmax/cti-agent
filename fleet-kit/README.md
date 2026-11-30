@@ -222,8 +222,7 @@ Test it without breaking anything:
 
 ```bash
 sudo cti-agent-alert-test      # or, directly:
-sudo -u ctiagent FLEET_ENV=/etc/cti-agent/fleet.env \
-  /opt/cti-agent/bin/cti-alert --unit cti-agent-digest.service --dry-run
+sudo cti-agent cti-alert --unit cti-agent-digest.service --dry-run
 ```
 
 ### Tests
@@ -251,7 +250,7 @@ sudo -u ctiagent FLEET_ENV=/etc/cti-agent/fleet.env \
 | `<fleet> run-mailbox-cleanup --dry-run` | The same through the runner, posting the plan to the board. `--for-real` moves mail |
 | `task test:mailbox` | The processed-message gate, precedence, retention, backlog note |
 | `task test:patchtuesday` | Date maths, source parsing, exposure, QQL, the QID table and the release manifest the daily reads |
-| `task test:env` | `fleet.env` parsing and the per-command credential requirements. A lane that refuses to run over credentials it never uses, or over ones already in the file, has happened twice; this is the regression test for both |
+| `task test:env` | Settings-file parsing and the per-command credential requirements. A lane that refuses to run over credentials it never uses, or over ones already in the file, has happened twice; this is the regression test for both |
 | `task vet` / `task lint` / `task scan` | `go vet` / golangci-lint / staticcheck. **`scan` is staticcheck**, not a vulnerability scan — it predates the security tasks below |
 | `task gosec` | Insecure code patterns. Deliberate exceptions carry an inline `#nosec <RULE> -- reason` beside the code, never a blanket exclusion in config: a suppression whose justification lives elsewhere is one nobody re-examines |
 | `task govulncheck` | stdlib and dependencies against the Go vulnerability database. `go.mod` has no third-party dependencies, so this is about the stdlib — and the agent parses untrusted HTML and XML off the public internet through `encoding/xml` and `net/http`, so an advisory in either is a live finding here |
@@ -310,7 +309,8 @@ Via the `cti-agent` wrapper the installer writes:
 Get one before this runs on a schedule. It is free and takes about a minute:
 **https://nvd.nist.gov/developers/request-an-api-key**
 
-Put it in `.env` (local) or `fleet.env` (server) as `NVD_API_KEY`.
+It is a secret: on the server store it with `sudo cti-agent-secrets set NVD_API_KEY`;
+locally put it in `.env`.
 
 | | Rate limit | 20 CVEs | 50 CVEs |
 |---|---|---|---|
@@ -445,7 +445,7 @@ became "No such file or directory" under the next login, with `find` reporting
 only the copy inside `/opt/cti-agent/agent`. Put it somewhere tied to the
 machine rather than to whoever happened to deploy last.
 
-The installer is idempotent, keeps an existing `/etc/cti-agent/fleet.env`,
+The installer is idempotent, keeps the existing files in `/etc/cti-agent/fleet.d/`,
 rebuilds every binary, installs the man pages, rewrites the units, runs `daemon-reload` and
 `restorecon`, and refuses to report success if a path or a timezone is wrong.
 
@@ -459,10 +459,9 @@ sudo cti-agent-onboard --for-real          # ask for them, write them, store the
 New variables arrive with new lanes, and the installer will not invent values
 for them. `cti-agent-onboard` asks for each empty one the box's lanes
 (`FLEET_LANES`) need, showing the example's comment, and writes it to
-`fleet.env` or, on a split box, the `fleet.d` file it belongs in. Editing by
-hand works too: `fleet-kit/fleet/fleet.env.example` (one file) and
-`fleet-kit/fleet/fleet.d.example/` (split) are the references — a variable
-documented but unset is the quietest kind of missing.
+the `fleet.d` file it belongs in. Editing by hand works too:
+`fleet-kit/fleet/fleet.d.example/` is the reference, one file per lane — a
+variable documented but unset is the quietest kind of missing.
 
 ```bash
 # ── 3. verify credentials and permissions BEFORE trusting a timer ────────────
@@ -687,14 +686,14 @@ you do use the native installer, you can pin behavior in the service account's
 
 **Authentication.** This is the step that catches people on a headless box:
 the normal login opens a browser, and the service account has neither a browser
-nor — on the Fedora layout — a login shell. Pick one of three, set it in
-`fleet.env`, and `bin/run-checkin` will verify it before every beat rather than
-hanging on a prompt nobody can answer.
+nor — on the Fedora layout — a login shell. Pick one of three, store it
+as a credential (`sudo cti-agent-secrets set NAME`), and `bin/run-checkin` will
+verify it before every beat rather than hanging on a prompt nobody can answer.
 
 | | How | Bills against |
 |---|---|---|
-| **A. Console API key** | `ANTHROPIC_API_KEY=` in `fleet.env` | metered tokens |
-| **B. Subscription token** | `claude setup-token` on a machine you are already logged into, paste into `CLAUDE_CODE_OAUTH_TOKEN=` | a subscription seat |
+| **A. Console API key** | `sudo cti-agent-secrets set ANTHROPIC_API_KEY` | metered tokens |
+| **B. Subscription token** | `claude setup-token` on a machine you are already logged into, store it with `sudo cti-agent-secrets set CLAUDE_CODE_OAUTH_TOKEN` | a subscription seat |
 | **C. Interactive login** | authenticate as the service account itself (below) | a subscription seat |
 
 A is the default recommendation: it is revocable on its own and does not put a
@@ -797,7 +796,7 @@ keeps the code out of the service account's reach:
 | Path | Holds | Ownership |
 |---|---|---|
 | `/opt/cti-agent` | code | `root:root` `0755` — read-only to the service |
-| `/etc/cti-agent` | config: `fleet.env` (or `fleet.d/`, once split per lane), `feeds.txt` | `root:ctiagent` `0750`, files `0640` |
+| `/etc/cti-agent` | config: `fleet.d/` (`00-core.env` plus one file per lane), `feeds.txt` | `root:ctiagent` `0750`, files `0640` |
 | `/etc/credstore.encrypted` | secrets and their logins, as systemd credentials | root-only; encrypted to the machine |
 | `/var/lib/cti-agent` | state: findings db, reports, caches, `.claude` | created and chowned by systemd `StateDirectory` |
 | `/var/log/cti-agent` | the audit trail, RFC 5424 syslog lines | `ctiagent:ctiagent` `0750`, systemd `LogsDirectory` |
@@ -891,19 +890,19 @@ mailbox is a contained incident.
 
 ## Configuration reference
 
-Every setting the fleet reads lives in one file, `fleet.env`, until the box is
-split into `fleet.d/` (`00-core.env` plus one file per lane, so each lane sees
-only its own). `fleet/fleet.env.example` is the authoritative copy, with the
-same notes as below inline — this section is for reading before you start,
-that file is for editing. `fleet/fleet.d.example/` is the same text cut into
-the split files, generated from it; it shows which file a setting goes in.
-Secrets and logins belong in systemd credentials, not either
-(`sudo cti-agent-secrets set NAME`).
+Every setting the fleet reads lives in `/etc/cti-agent/fleet.d/`:
+`00-core.env` for what several lanes share, plus one file per lane for that
+lane's own. Each unit loads core, then its lane's file; a hand run through
+`sudo cti-agent` loads the same files (the list is `FLEET_ENV_FILES`).
+`fleet/fleet.d.example/` is the authoritative copy, with the same notes as
+below inline — this section is for reading before you start, those files are
+for editing. Which file a setting goes in is `file:` in
+`fleet/settings.manifest`. Secrets and logins are systemd credentials, never
+in a settings file (`sudo cti-agent-secrets set NAME`).
 
 | Where it lives | Mode |
 |---|---|
-| `install-fedora.sh` → `/etc/cti-agent/fleet.env` | `0640 root:ctiagent` |
-| after `cti-agent-settings split --for-real` → `/etc/cti-agent/fleet.d/*.env` | `0640 root:ctiagent` |
+| `install-fedora.sh` → `/etc/cti-agent/fleet.d/*.env` | `0640 root:ctiagent` |
 
 The `TRIAGE_*` settings (advisory triage) belong in `fleet.d/digest.env`, not
 `00-core.env`. One left in core is still read, and `fleet-config check` lists
@@ -1019,7 +1018,7 @@ Past `QUALYS_KB_MAX_AGE_HOURS` the agent tries an incremental refresh, then a
 full rebuild, and if both fail it uses the stale cache while marking every
 `UNKNOWN` as *coverage UNVERIFIED* rather than implying absence.
 
-`FLEET_CODE` and `FLEET_ENV` are set by systemd and by the `cti-agent`
+`FLEET_CODE` and `FLEET_ENV_FILES` are set by systemd and by the `cti-agent`
 wrapper. Set them by hand only when invoking a lane directly with neither in
 play.
 
@@ -1381,28 +1380,23 @@ Covered in full under [Rationing the quota](#rationing-the-quota).
 `FLEET_BUDGET_DAILY_BEATS`, `FLEET_BUDGET_BACKOFF_BASE_HOURS`,
 `FLEET_BUDGET_BACKOFF_MAX_HOURS`, `FLEET_BUDGET_FILE`.
 
-### Starting from an existing file
+### Starting from existing files
 
-If you populated `fleet.env` from the Go agent's own `.env`, it carries only
-the agent's variables — the fleet-specific ones won't be there at all. Check
-before debugging lane by lane:
-
-```bash
-diff <(sudo grep -oE '^[A-Z_]+=' /etc/cti-agent/fleet.env | sort -u) \
-     <(grep -oE '^[A-Z_]+=' fleet-kit/fleet/fleet.env.example | sort -u)
-```
-
-Lines marked `>` are settings the example defines and your file lacks. If
-there are more than a couple, start from the example and merge your secrets in
-rather than adding variables one failure at a time:
+Settings copied in from the Go agent's own `.env` carry only the agent's
+variables — the fleet-specific ones won't be there at all. Check before
+debugging lane by lane:
 
 ```bash
-sudo cp /etc/cti-agent/fleet.env /etc/cti-agent/fleet.env.bak
-sudo cp fleet-kit/fleet/fleet.env.example /etc/cti-agent/fleet.env
-sudo chown root:ctiagent /etc/cti-agent/fleet.env
-sudo chmod 640 /etc/cti-agent/fleet.env
-sudo vi /etc/cti-agent/fleet.env     # paste secrets from the .bak, then delete it
+sudo cti-agent fleet-config check          # MISSING lists each required setting not set
+diff <(sudo cat /etc/cti-agent/fleet.d/*.env | grep -oE '^[A-Z_]+=' | sort -u) \
+     <(cat fleet-kit/fleet/fleet.d.example/*.env | grep -oE '^[A-Z_]+=' | sort -u)
 ```
+
+Lines marked `>` are settings the examples set and your files lack. Add them
+with `sudo cti-agent-onboard --for-real`, or by hand in the file the example
+puts them in. Secrets never go in these files: `sudo cti-agent-secrets set
+NAME`. A box still holding a 1.x settings file: see
+[Coming from 1.x](../docs/guides/configuration.md#coming-from-1x).
 
 `install-fedora.sh` validates the four path settings against the box on every
 run and prints the expected value for each. It does not rewrite them — mode
@@ -1753,7 +1747,7 @@ against hosts registered for that scanner.
 
 ### The scanner's own report, attached to each ticket
 
-Optional and **off by default**: `WAS_ATTACH_REPORT=1` in `fleet.env`. On a real
+Optional and **off by default**: `WAS_ATTACH_REPORT=1` in `fleet.d/appscan.env`. On a real
 run (not `--dry-run` or `--to-dev`) `run-appscan` previews the tickets to a plan
 file, has `cti-appreport` fetch the scanner's report only for applications whose
 ticket will be filed or commented, runs `cti-jira --for-real --appscan-reports`
@@ -1866,7 +1860,7 @@ enforced in three independent places, because a prompt alone isn't a control.
 | Layer | Enforces |
 |---|---|
 | `CLAUDE.md` | The orchestrator's standing instructions — what it may and may not do |
-| `cti-mailer` recipient allowlist | `VM_ALLOW_TO` in `fleet.env`. Any recipient not on it **exits non-zero** unless `--approve` is passed. Not advisory. |
+| `cti-mailer` recipient allowlist | `VM_ALLOW_TO` in `fleet.d/00-core.env`. Any recipient not on it **exits non-zero** unless `--approve` is passed. Not advisory. |
 | systemd hardening | `ProtectSystem=strict`, `ProtectHome=yes`, `ReadWritePaths` limited to the state directory; the code in `/opt/cti-agent` is root-owned and read-only to the service |
 
 **No approval needed:** running lanes; reading mailbox, scanner, NVD, EPSS, KEV,
@@ -1963,7 +1957,7 @@ A digest timed for `06:00` therefore arrives at **02:00 US Eastern**: six hours
 stale by the time anyone reads it, which defeats the point of a morning digest.
 This kit shipped that way, and it only surfaced once a real timer fired.
 
-Set `FLEET_TIMEZONE` in `fleet.env` and `install-fedora.sh` writes systemd
+Set `FLEET_TIMEZONE` in `fleet.d/00-core.env` and `install-fedora.sh` writes systemd
 drop-ins pinning the two human-facing timers to it:
 
 ```bash
@@ -2059,15 +2053,14 @@ fleet-kit/
 │                                  credential checks (docs/lane-manifest.md); scripts/lanes --write
 ├── bin/dev-run                    local runner: doctor/ingest/enrich/brief/send
 ├── bin/cti-agent-secrets          root tool: move secrets and logins into systemd credentials (status/import/set/remove)
-├── bin/cti-agent-settings         root tool: split fleet.env into fleet.d/ core + one file per lane (status/split)
+├── bin/cti-agent-settings         root tool: convert a 1.x settings file into fleet.d/ core + one file per lane (status/split)
 ├── bin/cti-agent-onboard          root tool: set up a box - its lanes (FLEET_LANES), their settings, their secrets
 ├── bin/cti-agent-doctor           root tool: is the box healthy? one line per check, read-only
 ├── bin/org-pack                   find, check and apply the org pack (docs/org-pack.md); the installer runs it
 └── fleet/
     ├── CLAUDE.md                  orchestrator standing instructions + autonomy gate (lane table generated)
     ├── agents/                    supplier, triage-reader, triage-judge prompts
-    ├── fleet.env.example          all config, superset of the Go agent's .env
-    ├── fleet.d.example/           generated: fleet.env.example cut into 00-core.env + one file per lane
+    ├── fleet.d.example/           every setting with its notes: 00-core.env + one file per lane, what a box installs
     ├── lanes.list                 generated: each lane, its units, its credential checks, its programs
     │                              (installed in /opt/cti-agent/share/; FLEET_LANES names lanes from it)
     ├── lane-settings.list         generated: each lane's settings and secrets, for cti-agent-onboard
@@ -2109,8 +2102,8 @@ and run `task lane:write`,
 which runs both generators (`scripts/lanes` and `scripts/settings-manifest`).
 `task ship` refuses a stale one.
 
-Before first run, set `fleet.env` (addresses, credentials, paths) for your
-environment; `cti-agent-onboard` asks for what the box's lanes need. What your
+Before first run, set the `fleet.d` files (addresses, paths) for your
+environment and store the secrets (`sudo cti-agent-secrets set NAME`); `cti-agent-onboard` asks for what the box's lanes need. What your
 organization wants the orchestrator to know (its escalation habits, who owns
 what, house terms) goes in the **org pack**, not in edits to
 `fleet/CLAUDE.md`: a folder of notes the installer adds after the core
@@ -2127,14 +2120,14 @@ Detail: [../docs/org-pack.md](../docs/org-pack.md).
 ## Operating it
 
 **The fleet lives in three places.** Code is in `/opt/cti-agent`, config in
-`/etc/cti-agent/fleet.env` (or `fleet.d/`, once split), and state, logs and the database in
+`/etc/cti-agent/fleet.d/`, and state, logs and the database in
 `/var/lib/cti-agent` (the default `FLEET_HOME`). There is no
 `/home/ctiagent`, so a command written against a home-directory path fails
 with "no such file or directory".
 
 `install-fedora.sh` installs `/usr/local/bin/cti-agent`, a wrapper that exports
-`FLEET_HOME`, `FLEET_CODE`, `FLEET_ENV`, `FLEET_FEEDS` and `HOME`, drops to the
-service account, and loads `fleet.env` there before starting the command
+`FLEET_HOME`, `FLEET_CODE`, `FLEET_ENV_FILES`, `FLEET_FEEDS` and `HOME`, drops to the
+service account, and loads the command's `fleet.d` files there before starting it
 (keeping its own layout variables), so a hand run of any command - Python
 lanes, `fleet-db` and `cti-budget` included - sees the same settings as its
 timer. That is why the commands are short: the paths are already set. Define `fleet`
@@ -2186,7 +2179,7 @@ Asking the fleet something directly needs the orchestrator's own directory
 resolved relative to it:
 
 ```bash
-sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV=/etc/cti-agent/fleet.env \
+sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV_FILES=/etc/cti-agent/fleet.d/00-core.env \
   bash -c 'cd /opt/cti-agent/orchestrator && claude "what Sev5s are open and unremediated?"'
 ```
 
@@ -2200,7 +2193,7 @@ sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV=/etc/cti-agent/fleet.env 
 | Everything `UNKNOWN` | KB cache predates the CVEs, so the mapping is missing | The agent now auto-refreshes past `QUALYS_KB_MAX_AGE_HOURS`. To force it: delete the cache JSON and rerun (the full build is large). A stale-cache UNKNOWN says "coverage UNVERIFIED" in its reason; a real one says "No Qualys KnowledgeBase mapping" |
 | Digest didn't arrive | Timer disabled, or already-sent guard tripped | `systemctl status cti-agent-digest`; `fleet-db was-sent $(date +%F) daily` |
 | Duplicate digest | Clock change or manual run after the timer | The guard is per `(kind, day)` — check the `digests` table |
-| Heartbeat never runs | `claude` not found, or no usable credentials | `journalctl -u cti-agent-checkin` — run-checkin names which one it is; set `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in `fleet.env`, or pin `CLAUDE_BIN` |
+| Heartbeat never runs | `claude` not found, or no usable credentials | `journalctl -u cti-agent-checkin` — run-checkin names which one it is; store `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` with `sudo cti-agent-secrets set NAME`, or pin `CLAUDE_BIN` |
 | Every other beat skipped | Stale `.checkin.lock` from a killed beat | `sudo rmdir $FLEET_HOME/.checkin.lock` (auto-breaks after 30m) |
 | Board not growing | Stale lock | `sudo rmdir $FLEET_HOME/.board.lock` (auto-breaks after 60s) |
 | `cti-agent-doctor` says `credentials` WARN or FAIL | No report yet, a day old, or a lane's `--check` failed | `sudo cat /var/lib/cti-agent/reports/credcheck.txt` names the lane and the check's last line. Rerun with `sudo cti-agent run-credcheck`; if there is no report at all, `sudo systemctl enable --now cti-agent-credcheck.timer` |
@@ -2209,7 +2202,7 @@ sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV=/etc/cti-agent/fleet.env 
 | Scout finds nothing | Feeds 404'd | `journalctl -u cti-agent-scout`. It names the failed feeds — a dead feed is a blind spot that looks like good news |
 | Command not found | Used a home-directory path | There is no `/home/ctiagent`. Use `sudo cti-agent <cmd>` |
 | Works by hand, every timer fails | SELinux label, not permissions | `sudo restorecon -RFv /etc/cti-agent /opt/cti-agent /var/lib/cti-agent`. See below |
-| `Failed to load environment files: Permission denied` | Same — systemd reads `fleet.env` as `init_t` | `ls -Z /etc/cti-agent/fleet.env` should be `etc_t`. `restorecon` fixes it |
+| `Failed to load environment files: Permission denied` | Same — systemd reads the `fleet.d` files as `init_t` | `ls -Z /etc/cti-agent/fleet.d/` should show `etc_t`. `restorecon` fixes it |
 | Heartbeat skipping, unit shows success | Quota ceiling or cooldown — working as designed | `fleet cti-budget status` gives the reason and when it resumes. Raise `FLEET_BUDGET_WINDOW_BEATS` to give the fleet more of your quota |
 | A CVE was in yesterday's digest and is gone today, with no remediation | The cleanup archived the advisory while it was still inside the digest's ingest window, so it was not re-read | `MAILBOX_MIN_AGE_HOURS` must be >= `GRAPH_LOOKBACK_HOURS`; the agent now refuses to start otherwise. To check what was lost, move the mail back to the Inbox and run `run-digest daily --dry-run --lookback 48h` — dry run, so no second email |
 | A processed advisory was never archived | The cleanup window equals the interval between runs, so mail arriving just before the lane fires ages out before the next one | `MAILBOX_LOOKBACK_HOURS` must EXCEED the time between runs, and cover the weekly AppSec window; 336h is the default since 1.3.2 (72h before). The lane prints its window and grace on every run |
@@ -2218,7 +2211,7 @@ sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV=/etc/cti-agent/fleet.env 
 | Heartbeat refuses: `files that could steer the beat` | The steering audit found a Claude Code file this fleet never installs (`.claude/settings.json`, `.mcp.json`, `CLAUDE.local.md`, hooks, skills or MCP servers in the service account's home or the orchestrator directory). It posts ERROR to the board and starts nothing | Read what it names. Re-run `install-fedora.sh --for-real`, which moves them into `/etc/cti-agent/quarantine/<timestamp>/` (root-only, nothing deleted); inspect there. Confirm with `sudo cti-agent run-checkin --audit` |
 | Heartbeat fails at once with `REFUSING ... is missing` | `CLAUDE.md`, the `checkin` skill, `checkin-settings.json` or `bin/checkin-bash-guard` is not in `/opt/cti-agent` (or the settings do not name the guard, or the guard let a redirect through): a box upgraded without re-running the installer | Re-run `install-fedora.sh --for-real` |
 | Heartbeat fails at once with `REFUSING to start: ... is writable by the service account` | `run-checkin` fails closed when it, `$FLEET_CODE`, `$FLEET_CODE/bin` or a binary it grants is not root-owned, or is writable by the service account. It posts nothing to the board and starts nothing; the unit's alert mails the operator | Reinstall with `install-fedora.sh --for-real`, which puts the code in `/opt/cti-agent` as `root:root` `0755`. A box still on the retired generic layout (code under `/home/ctiagent`) cannot pass; move it |
-| `Credit balance is too low`, but you configured a subscription token | A stale `ANTHROPIC_API_KEY` is also set, and claude prefers it — so the beat bills a Console balance, not your seat | `sudo grep -E '^(export )?(ANTHROPIC_API_KEY\|ANTHROPIC_AUTH_TOKEN\|CLAUDE_CODE_OAUTH_TOKEN)=' /etc/cti-agent/fleet.env \| sed 's/=.*/=<set>/'` — blank all but one. run-checkin now refuses when more than one is set, and prints `auth: <NAME>` on every beat |
+| `Credit balance is too low`, but you configured a subscription token | A stale `ANTHROPIC_API_KEY` is also set, and claude prefers it — so the beat bills a Console balance, not your seat | `sudo cti-agent-secrets status` lists which are stored — remove all but one with `sudo cti-agent-secrets remove NAME`. run-checkin now refuses when more than one is set, and prints `auth: <NAME>` on every beat |
 | `digest WAS SENT but the send was not recorded`, run-digest exit 3 | `fleet-db sent` failed after the mail went | **Do not rerun run-digest** - it would mail a second copy. Run the exact `sudo cti-agent fleet-db sent ...` command the log and the board line print |
 | `cti-budget: cannot read the ledger at ...`, exit 1 | The ledger file exists but cannot be read, e.g. wrong owner or mode | Fix the path it names. `record` never overwrites a ledger it could not read; a corrupt but readable one is only warned about |
 | Heartbeat alert says `HOLD: the account is out of credit` | The balance is empty. Waiting will not clear it | Add credit, or repoint `CLAUDE_CODE_OAUTH_TOKEN` at an account that has some. The unit exits 0 deliberately — a correctly reported hold is not a failed unit, so do **not** disable the timer. It resumes on its own once credit is back |
@@ -2226,12 +2219,12 @@ sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV=/etc/cti-agent/fleet.env 
 | `cti-budget status` shows beats stored but few charged | The lanes are failing, not the budget | Errored beats are recorded and do **not** count against the ceilings. "24 recorded, 0 charged" means the heartbeat ran 24 times and reached the model none of them — a code or environment fault. Read the journal, do not raise the ceiling |
 | *You* got rate-limited, not the fleet | The fleet's slice is too large for how you work | Lower `FLEET_BUDGET_DAILY_BEATS`, or widen the timer past 2h. The fleet cannot see your usage, so this is tuned by hand |
 | Holds emailed repeatedly for one outage | `AlertedFor` state lost with the ledger | Expected after deleting `budget.json`. One email per distinct cooldown otherwise |
-| `missing required environment variables: [...]` from a by-hand run, but the names are all in `fleet.env` | Before 1.3 the wrapper passed the `FLEET_*` layout only, and the Python lanes, `fleet-db` and `cti-kev` ran on defaults | Fixed — the wrapper now loads `fleet.env` as the service account, and every Go command also calls `internal/fleetenv` at startup. If it recurs, `FLEET_ENV` is wrong or the service account cannot read the 0600 file: `sudo -u ctiagent head -1 /etc/cti-agent/fleet.env` |
+| `missing required environment variables: [...]` from a by-hand run, but the names are all in the `fleet.d` files | Before 1.3 the wrapper passed the `FLEET_*` layout only, and the Python lanes, `fleet-db` and `cti-kev` ran on defaults | Fixed — the wrapper now loads the command's `fleet.d` files as the service account, and every Go command also calls `internal/fleetenv` at startup. If it recurs, the run skipped the wrapper (`FLEET_ENV_FILES` unset), the setting is in another lane's file (`sudo cti-agent fleet-config check`), or the service account cannot read the file: `sudo -u ctiagent head -1 /etc/cti-agent/fleet.d/00-core.env` |
 | A missing-variable list naming credentials the command never uses | Wrong config loader — `config.Load()` demands Graph *and* Qualys | `LoadGraphOnly()` for mailbox lanes, `LoadVulnLookup()` for scanner lanes. `task test:env` covers this |
 | Microsoft CVEs stopped appearing in the daily digest | Working as designed: a sent Patch Tuesday synopsis covers them | The raw report lists every held CVE under its own heading. `jq .sent $FLEET_HOME/state/patchtuesday-*.json`; delete the file to report them again |
 | Patch Tuesday CVEs are still flooding the daily | The manifest was never marked sent — the monthly mailer failed, or the runner did not reach `--mark-sent` | `journalctl -u cti-agent-patchtuesday`. This is the safe direction to fail in, so it is a nuisance, not an incident |
 | `no manifest at ... to mark sent` | `--mark-sent` ran without a synopsis run before it | Only `run-patchtuesday` should call it, after the mailer. Running it by hand for a month that was never generated is the error it is reporting |
-| `export KEY=value` in `fleet.env` had no effect | The old Go parser set a variable literally named `export KEY` | Fixed in `internal/fleetenv`. Both forms work now, in shell and in Go |
+| `export KEY=value` in a settings file had no effect | The old Go parser set a variable literally named `export KEY` | Fixed in `internal/fleetenv`. Both forms work now, in shell and in Go |
 
 
 ### When it works by hand but every timer fails
@@ -2244,7 +2237,7 @@ cti-agent-digest.service: Failed to load environment files: Permission denied
 
 That is systemd, as PID 1, as root, being refused a file whose mode and
 ownership are correct. Root is not subject to file modes, so the cause is
-SELinux: a `fleet.env` staged in a home directory and moved into `/etc` keeps
+SELinux: a settings file staged in a home directory and moved into `/etc` keeps
 its original label, because `mv` preserves context. `init_t` cannot read a
 home-directory label, and the unit fails before `ExecStart` with
 `Result: resources` — so the service's own journal is empty.
@@ -2255,13 +2248,13 @@ works perfectly by hand and every scheduled run fails, including the alert
 unit that exists to tell you about failures.
 
 ```bash
-ls -Z /etc/cti-agent/fleet.env                  # want etc_t
+ls -Z /etc/cti-agent/fleet.d/                   # want etc_t
 sudo ausearch -m avc -ts recent
 sudo restorecon -RFv /etc/cti-agent /opt/cti-agent /var/lib/cti-agent
 ```
 
 `install-fedora.sh` now relabels on every run and fails verification if
-`fleet.env` does not match policy, so a fresh install cannot land in this
+a `fleet.d` file does not match policy, so a fresh install cannot land in this
 state. Copying a file into `/etc` by hand afterwards still can — use
 `install` or `cp` rather than `mv`, or run `restorecon` after.
 

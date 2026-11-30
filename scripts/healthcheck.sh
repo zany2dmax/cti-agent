@@ -2,9 +2,9 @@
 # healthcheck.sh - is the fleet up and running properly on this box?
 #
 # Read-only. It sends no mail, files no tickets, moves no mail and never reads
-# fleet.env's contents (only its owner and mode). Each check prints PASS, WARN
-# or FAIL, and the exit status is the verdict, so it can sit behind a cron job
-# or a quick `&& echo ok` after a reboot or an upgrade.
+# the settings files' contents (only their owner and mode). Each check prints
+# PASS, WARN or FAIL, and the exit status is the verdict, so it can sit behind
+# a cron job or a quick `&& echo ok` after a reboot or an upgrade.
 #
 #   sudo scripts/healthcheck.sh          # local checks, about ten seconds
 #   sudo scripts/healthcheck.sh --deep   # also logs in to Graph and Jira and
@@ -49,7 +49,7 @@ section() { printf '\n%s== %s ==%s\n' "$B" "$*" "$N"; }
 show() { sed 's/^/        /'; }
 
 # `cti-agent` is the installer's wrapper: it runs a fleet command as the
-# service account with fleet.env loaded, the way the timers do.
+# service account with its fleet.d settings loaded, the way the timers do.
 fleet() { /usr/local/bin/cti-agent "$@"; }
 
 # ver_ge A B: is dotted version A >= B?
@@ -162,7 +162,10 @@ check_mode() {
   else fail "$1 is $got, expected $2:$3 $4"; fi
 }
 check_mode "$CONF_DIR"          root "$FLEET_GROUP" 750
-check_mode "$CONF_DIR/fleet.env" root "$FLEET_GROUP" 640
+check_mode "$CONF_DIR/fleet.d"   root "$FLEET_GROUP" 750
+for f in "$CONF_DIR"/fleet.d/*.env; do
+  if [ -f "$f" ]; then check_mode "$f" root "$FLEET_GROUP" 640; fi
+done
 if [ -f "$CONF_DIR/domains.txt" ]; then check_mode "$CONF_DIR/domains.txt" root "$FLEET_GROUP" 640; fi
 if [ -f "$CONF_DIR/app-owners.txt" ]; then check_mode "$CONF_DIR/app-owners.txt" root "$FLEET_GROUP" 640; fi
 got="$(stat -c %U "$STATE_DIR" 2>/dev/null || echo missing)"
@@ -238,7 +241,7 @@ elif [ -n "$beat" ]; then
   warn "no 'disallowed tools' line yet - the build predates e1821be or no beat has run since"
 fi
 model="$(printf '%s\n' "$beat" | grep -o '\] model: .*' | tail -1 | cut -d' ' -f3-)"
-[ -n "$model" ] && info "heartbeat model: $model (CHECKIN_MODEL in fleet.env)"
+[ -n "$model" ] && info "heartbeat model: $model (CHECKIN_MODEL in fleet.d/checkin.env)"
 
 # ── the fleet's own view ─────────────────────────────────────────────────────
 section "Fleet"

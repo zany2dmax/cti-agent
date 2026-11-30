@@ -17,7 +17,8 @@ import (
 // nothing lists the selectors. So "no DKIM found" only ever means "none at the
 // selectors we tried", and the report says exactly that. selector1/selector2
 // are Microsoft 365's; google is Workspace's; the rest are common defaults.
-// Add the mail gateway's selector to fleet.env once it is known.
+// Add the mail gateway's selector to DOMAINS_DKIM_SELECTORS in
+// fleet.d/00-core.env once it is known.
 var DefaultDKIMSelectors = []string{"selector1", "selector2", "google", "default", "mail",
 	"s1", "s2", "k1", "k2", "k3", "dkim"}
 

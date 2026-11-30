@@ -73,8 +73,7 @@ overdue list may only mean the deadlines are missing.
 .PP
 .B cti-kev
 reads one file and writes only to standard output and standard error.
-It does not contact the scanner, CISA or any mailbox, and does not read
-.IR fleet.env .
+It does not contact the scanner, CISA or any mailbox, and does not read the settings files.
 .PP
 Inside a heartbeat (when
 .B CHECKIN_BEAT_ID
@@ -171,8 +170,7 @@ Required unless
 .B \-\-enriched
 is given. Set by the
 .B cti\-agent
-wrapper and by the systemd units, not read from
-.IR fleet.env .
+wrapper and by the systemd units, not read from a settings file.
 .SH FILES
 .TP
 .I /var/lib/cti\-agent/state/enriched\-YYYY\-MM\-DD.json

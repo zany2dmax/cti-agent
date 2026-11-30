@@ -37,7 +37,7 @@ func TestVMAllowAcceptsTheSameListUnderBothNames(t *testing.T) {
 }
 
 func TestVMAllowTreatsEmptyAsUnset(t *testing.T) {
-	// dev-run sets FLEET_ALLOW_TO="" so fleet.env cannot load one behind it.
+	// dev-run sets FLEET_ALLOW_TO="" so a settings file cannot load one behind it.
 	raw, note, err := VMAllow(env("VM_ALLOW_TO", "a@example.com", "FLEET_ALLOW_TO", " "))
 	if err != nil || raw != "a@example.com" || note != "" {
 		t.Errorf("got %q %q %v", raw, note, err)
@@ -45,7 +45,7 @@ func TestVMAllowTreatsEmptyAsUnset(t *testing.T) {
 }
 
 func TestLaneReferencesResolveUnderEitherName(t *testing.T) {
-	// fleet.env still says FLEET_ALLOW_TO; a lane list written against the
+	// A settings file still says FLEET_ALLOW_TO; a lane list written against the
 	// new name must see it, and one written against the old name too.
 	base := env("FLEET_ALLOW_TO", "a@example.com")
 	vm, _, err := VMAllow(base)

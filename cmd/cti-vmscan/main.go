@@ -394,7 +394,7 @@ func coverage(ctx context.Context, cfg config.Config, g *graph.Client, week vmsc
 	if rulesPath == "" {
 		rulesPath = layout.Conf("netrules.txt")
 	}
-	// #nosec G304 G703 -- the operator's own rules file, root-owned, named in fleet.env.
+	// #nosec G304 G703 -- the operator's own rules file, root-owned, named in the settings.
 	if b, err := os.ReadFile(rulesPath); err == nil {
 		var problems []string
 		rules, problems = netmap.ParseRules(string(b))
@@ -410,7 +410,7 @@ func coverage(ctx context.Context, cfg config.Config, g *graph.Client, week vmsc
 	if notesPath == "" {
 		notesPath = layout.Conf("sheet-notes.txt")
 	}
-	// #nosec G304 G703 -- the operator's own notes file, root-owned, named in fleet.env.
+	// #nosec G304 G703 -- the operator's own notes file, root-owned, named in the settings.
 	if b, err := os.ReadFile(notesPath); err == nil {
 		notes, problems := netmap.ParseNotes(string(b))
 		for _, p := range problems {

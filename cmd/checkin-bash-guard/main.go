@@ -12,7 +12,7 @@
 // So a beat's command may be one granted command with plain arguments: no
 // redirection, pipes, chaining, background jobs, line breaks, and no
 // expansion of any kind outside single quotes - not $(...), not ${...}, and
-// not plain $NAME either (the beat's process carries fleet.env, so
+// not plain $NAME either (the beat's process carries the fleet's settings, so
 // `fleet-board say @all INFO $CLIENT_SECRET` would put a credential on the
 // board). Those operators are refused where bash would act on them, which is
 // outside quotes: inside quotes ; & | < > are plain characters, so a message

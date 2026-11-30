@@ -277,9 +277,10 @@ The value is required: a bare
 at the end of the line stops the runner with an unbound-variable error,
 exit status 1.
 .SH ENVIRONMENT
-.I fleet.env
-is sourced with every assignment exported, and its values replace the
-process environment, except
+The settings files
+.B FLEET_ENV_FILES
+names are sourced in order, core first, with every assignment exported, and
+their values replace the process environment, except
 .BR FLEET_HOME ,
 .B FLEET_CODE
 and
@@ -297,14 +298,17 @@ and
 .IR lanes/ .
 Default:\~\fB$FLEET_HOME\fR; the units set \fI/opt/cti\-agent\fR.
 .TP
-.B FLEET_ENV
-The config file to source.
-Default:\~\fI$FLEET_HOME/fleet.env\fR; the units set
-\fI/etc/cti\-agent/fleet.env\fR.
+.B FLEET_ENV_FILES
+The settings files to source, space-separated, core first:
+.I /etc/cti\-agent/fleet.d/00\-core.env
+then
+.IR /etc/cti\-agent/fleet.d/digest.env .
+The unit and the
+.BR cti\-agent (1)
+wrapper set it. Unset, no file is sourced.
 .TP
 .B FLEET_FEEDS
-Preserved across the source of
-.I fleet.env
+Preserved across the source of the settings files
 for the lanes; not read by the runner itself.
 .TP
 .B TRIAGE_ENABLED
@@ -322,26 +326,26 @@ indicator or hash in it. Default:
 for nobody.
 .TP
 .B GRAPH_MAILBOX
-The CTI mailbox (section 1). The daily names it in its log, and stops with an
+The CTI mailbox (in \fIfleet.d/00\-core.env\fR). The daily names it in its log, and stops with an
 unbound-variable error if it is unset.
 .TP
 .B GRAPH_LOOKBACK_HOURS
 The ingest window when
 .B \-\-lookback
-is not given (section 1), read by the ingest binary.
+is not given (in \fIfleet.d/00\-core.env\fR), read by the ingest binary.
 .TP
 .B CTI_AGENT_DIR
-Where the ingest binary or its source lives (section 3).
+Where the ingest binary or its source lives (in \fIfleet.d/00\-core.env\fR).
 .TP
 .B WEEKLY_DAYS
-Days of stored findings in the weekly rollup. Not in
-.IR fleet.env.example .
+Days of stored findings in the weekly rollup. Not in the example settings
+files.
 Default:\~\fB7\fR.
 .TP
 .BR DIGEST_TO ", " DIGEST_CC ", " VM_ALLOW_TO
 Recipients and the send allowlist, read by
 .BR cti\-mailer (1)
-(section 4).
+(in \fIfleet.d/00\-core.env\fR).
 .TP
 .B REPORT_PATH
 Set by the runner for the ingest binary; any value in the environment is
@@ -433,7 +437,7 @@ anything; it never waits and never runs beside the real run. A real run
 waits for it up to
 .B FLEET_LOCK_WAIT_SECONDS
 (from
-.IR fleet.env ,
+.IR fleet.d/00\-core.env ,
 default 600, under the unit's
 .BR TimeoutStartSec ),
 then, if another real run still holds it, fails with exit status 1, so the

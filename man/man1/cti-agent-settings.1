@@ -1,15 +1,21 @@
 .TH CTI-AGENT-SETTINGS 1 "2026-11-22" "cti-agent" "CTI Fleet Manual"
 .SH NAME
-cti-agent-settings \- split fleet.env into core plus one file per lane
+cti-agent-settings \- split a 1.x fleet.env into core plus one file per lane
 .SH SYNOPSIS
 .B sudo cti\-agent\-settings status
 .br
 .B sudo cti\-agent\-settings split
 .BR \-\-dry\-run " | " \-\-for\-real
 .SH DESCRIPTION
-Step 3 of splitting
-.IR fleet.env .
-It writes
+The fleet's settings live in
+.I /etc/cti\-agent/fleet.d/
+(see \(lqComing from 1.x\(rq in
+.IR docs/guides/configuration.md ).
+Nothing reads the single
+.I /etc/cti\-agent/fleet.env
+of a 1.x box any more;
+.B cti\-agent\-settings
+converts one that is still there. It writes
 .I /etc/cti\-agent/fleet.d/00\-core.env
 (what several lanes read) and one file per lane (what only that lane reads),
 and moves
@@ -38,7 +44,9 @@ value. Root only.
 .SH COMMANDS
 .TP
 .B status
-Split or not; each file and how many settings it holds.
+Split or not, whether a leftover
+.I fleet.env
+is still there; each file and how many settings it holds.
 .TP
 .B split \-\-dry\-run
 Which setting would go to which file, by name.

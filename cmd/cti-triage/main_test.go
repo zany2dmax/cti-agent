@@ -27,11 +27,11 @@ func (stubSource) TechniqueAlerts(context.Context, string, time.Time) (int, stri
 }
 func (stubSource) Sensors(context.Context) (int, error) { return 10, nil }
 
-// isolate keeps a test away from the real fleet.env and restores the seams
+// isolate keeps a test away from the real settings files and restores the seams
 // it changes, so tests do not depend on their order.
 func isolate(t *testing.T) {
 	t.Helper()
-	t.Setenv("FLEET_ENV", "/nonexistent")
+	t.Setenv("FLEET_ENV_FILES", "")
 	cm, fs := callModel, factSource
 	t.Cleanup(func() { callModel, factSource = cm, fs })
 }

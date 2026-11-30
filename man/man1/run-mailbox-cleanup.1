@@ -138,26 +138,29 @@ to
 .BR cti\-mailbox ,
 which then moves the mail its plan lists.
 .SH ENVIRONMENT
-.I fleet.env
-is sourced with every assignment exported, and its values replace the
-process environment, except
+The settings files
+.B FLEET_ENV_FILES
+names are sourced in order, core first, with every assignment exported, and
+their values replace the process environment, except
 .B FLEET_HOME
 and
 .BR FLEET_CODE ,
 which keep the value the unit or wrapper injected.
 .TP
-.BR FLEET_HOME ", " FLEET_CODE ", " FLEET_ENV
+.BR FLEET_HOME ", " FLEET_CODE ", " FLEET_ENV_FILES
 Fleet layout, as for
 .BR run\-digest (1).
 .TP
 .B FLEET_MAILBOX_BACKLOG_THRESHOLD
 When set and non-empty, passed as
 .BR \-\-backlog\-threshold ;
-when empty, the binary's own default applies (section 4, "mailbox
-cleanup").
+when empty, the binary's own default applies (in
+.IR fleet.d/mailbox.env ).
 Default:\~\fB25\fR.
 .PP
-Graph credentials and the cleanup window (sections 1 and 10) are read by
+Graph credentials (systemd credentials) and the cleanup window
+.RI ( fleet.d/00\-core.env )
+are read by
 .BR cti\-mailbox (1).
 .SH FILES
 Under

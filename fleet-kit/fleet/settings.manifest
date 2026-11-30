@@ -1,4 +1,4 @@
-# The one list of fleet.env settings. `fleet-config check` reads it.
+# The one list of the fleet's settings. `fleet-config check` reads it.
 #
 # GENERATED in part by scripts/settings-manifest --write: `section`, `readers`,
 # `code-default` (only when every reader states the same one),
@@ -7,7 +7,7 @@
 # and are rewritten. So are `file:` - which /etc/cti-agent/fleet.d file the
 # setting lives in - and `file-why:` when it went to core instead of its lane.
 # Kept by hand, and preserved on --write:
-#   secret:    yes - a secret; it lives in a systemd credential, not fleet.env
+#   secret:    yes - a secret; it lives in a systemd credential, never a settings file
 #   credential: yes - not a secret, but the login half of one (a client ID, a
 #              username, the API host); it moves into a credential with its
 #              secret, so a lane that does not use that system never sees it
@@ -274,7 +274,7 @@ readers: cti-agent cti-falcon cti-triage installer
 credential: yes
 
 key: FALCON_CLIENT_ID
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-agent cti-falcon cti-triage
 credential: yes
 
@@ -284,7 +284,7 @@ readers: cti-agent cti-falcon cti-triage
 secret: yes
 
 key: FLEET_ALLOW_TO
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-mailer dev-run
 file: core
 lane: core
@@ -337,7 +337,7 @@ file: checkin
 
 key: FLEET_CODE
 section: 3. PATHS - re-check these on every box
-readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-mailbox.service cti-agent-onboard cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-secrets cti-agent-settings cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-podprobe cti-scout cti-supplier cti-triage cti-vmscan dev-run fleet-config fleet-health fleet-journal fleet-mode.sh fleet-owners fleet-timers installer model-lane.sh org-pack run-appaudit run-appowners run-appscan run-checkin run-credcheck run-digest run-domains run-mailbox-cleanup run-patchtuesday run-supplier run-vmscan
+readers: checkin-bash-guard cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-mailbox.service cti-agent-onboard cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-secrets cti-agent-settings cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-enrich cti-jira cti-mailer cti-scout cti-triage cti-vmscan dev-run fleet-config fleet-health fleet-journal fleet-mode.sh fleet-owners fleet-timers installer model-lane.sh org-pack run-appaudit run-appowners run-appscan run-checkin run-credcheck run-digest run-domains run-mailbox-cleanup run-patchtuesday run-supplier run-vmscan
 file: core
 
 key: FLEET_DEV_EMAIL
@@ -355,25 +355,19 @@ section: 4b. SCHEDULE TIMEZONE
 readers: installer
 file: core
 
-key: FLEET_ENV
-section: 3. PATHS - re-check these on every box
-readers: cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-domains.service cti-agent-mailbox.service cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-secrets cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-podprobe cti-scout cti-supplier cti-triage cti-vmscan fleet-config fleet-owners installer model-lane.sh run-appaudit run-appowners run-appscan run-checkin run-credcheck run-digest run-domains run-mailbox-cleanup run-patchtuesday run-supplier run-vmscan
-default-conflict: '/etc/cti-agent/fleet.env' | 'fleet.env'
-file: core
-
 key: FLEET_FEEDS
 section: 3. PATHS - re-check these on every box
-readers: cti-agent cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-domains.service cti-agent-mailbox.service cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-podprobe cti-scout cti-supplier cti-triage cti-vmscan installer run-checkin run-digest
+readers: cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-domains.service cti-agent-mailbox.service cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-scout installer run-checkin run-digest
 file: core
 
 key: FLEET_GROUP
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: fleet-owners installer
 file: core
 
 key: FLEET_HOME
 section: 3. PATHS - re-check these on every box
-readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-mailbox.service cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-checkin-check cti-checkin-verdict cti-domains cti-enrich cti-falcon cti-jira cti-kev cti-lock cti-mailbox cti-mailer cti-patchtuesday cti-podprobe cti-scout cti-supplier cti-triage cti-vmscan dev-run fleet-board fleet-db fleet-health fleet-mode.sh fleet-owners fleet-trace installer model-lane.sh run-appaudit run-appowners run-appscan run-checkin run-credcheck run-digest run-domains run-mailbox-cleanup run-patchtuesday run-supplier run-vmscan
+readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-mailbox.service cti-agent-patchtuesday.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-appreport cti-appscan cti-budget cti-checkin-check cti-checkin-verdict cti-domains cti-enrich cti-jira cti-kev cti-lock cti-mailbox cti-mailer cti-patchtuesday cti-scout cti-supplier cti-vmscan dev-run fleet-board fleet-db fleet-health fleet-mode.sh fleet-trace installer model-lane.sh run-appaudit run-appowners run-appscan run-checkin run-credcheck run-digest run-domains run-mailbox-cleanup run-patchtuesday run-supplier run-vmscan
 file: core
 
 key: FLEET_LANES
@@ -399,7 +393,7 @@ file: mailbox
 
 key: FLEET_OPERATOR_EMAIL
 section: 4. RECIPIENTS AND THE SEND GATE - required
-readers: cti-alert cti-mailer dev-run run-checkin
+readers: cti-agent cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-podprobe cti-scout cti-supplier cti-triage cti-vmscan dev-run run-checkin
 file: core
 required: always
 note: cti-alert refuses to run without it
@@ -411,13 +405,13 @@ empty-differs: yes
 file: core
 
 key: FLEET_OWNERS_DIR
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: fleet-owners
 code-default: /etc/cti-agent
 file: core
 
 key: FLEET_OWNERS_WRAPPER
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: fleet-owners
 code-default: /usr/local/bin/cti-agent
 file: core
@@ -775,7 +769,7 @@ file: supplier
 ask: yes
 
 key: SUPPLIER_BOARD_NAME
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
@@ -785,7 +779,7 @@ readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_FOLDER
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
@@ -795,7 +789,7 @@ readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_HOLD_PHRASES
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 empty-differs: yes
 file: supplier
@@ -812,7 +806,7 @@ file: core
 file-why: wanted supplier, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, vmscan lane(s)
 
 key: SUPPLIER_JIRA_STATUS
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 empty-differs: yes
 file: supplier
@@ -823,7 +817,7 @@ readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_MEANING
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
@@ -838,12 +832,12 @@ readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_QUESTION
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_SEEN_FILE
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
@@ -860,12 +854,12 @@ file: supplier
 ask: yes
 
 key: SUPPLIER_TPRM
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_UNSURE_TEXT
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-supplier
 file: supplier
 
@@ -881,7 +875,7 @@ credential: yes
 required: always
 
 key: TRIAGE_BLIND_SPOTS
-section: not in fleet.env.example
+section: not in fleet.d.example
 readers: cti-triage
 file: digest
 

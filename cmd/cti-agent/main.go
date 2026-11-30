@@ -50,10 +50,10 @@ func main() {
 			"from anyone, or any from an authenticated TRIAGE_SENDERS sender; never auto-replies")
 	flag.Parse()
 
-	// fleet.env. run-digest sources it in shell before calling this, so under
-	// systemd this is a no-op; `sudo cti-agent cti-agent` does not, and the
-	// wrapper passes only the FLEET_* layout. Existing environment always
-	// wins, so the runner's values are untouched.
+	// The settings files (FLEET_ENV_FILES). run-digest sources them in shell
+	// before calling this, so under systemd this is a no-op; `sudo cti-agent
+	// cti-agent` does not, and the wrapper only names the files. Existing
+	// environment always wins, so the runner's values are untouched.
 	fleetenv.Load()
 
 	cfg, err := config.Load()

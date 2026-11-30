@@ -29,13 +29,13 @@ and tools > **Client Management** > Create API client. Name it
 | Alerts | detections and their ATT&CK techniques |
 
 Tick no Write box, and not the older **IOCs** scope: its routes are retired.
-The secret is shown once. Put it in 1Password, then into
-`/etc/cti-agent/fleet.env`, together with the base URL shown next to it:
+The secret is shown once. Put it in 1Password, then store it and the login
+as credentials, together with the base URL shown next to it:
 
 ```
-FALCON_BASE_URL=https://api.us-2.crowdstrike.com
-FALCON_CLIENT_ID=...
-FALCON_CLIENT_SECRET=...
+sudo cti-agent-secrets set FALCON_BASE_URL       # https://api.us-2.crowdstrike.com
+sudo cti-agent-secrets set FALCON_CLIENT_ID
+sudo cti-agent-secrets set FALCON_CLIENT_SECRET
 ```
 
 Only the four published API hosts are accepted (US-1, US-2, EU-1, GovCloud).
@@ -137,7 +137,7 @@ nothing. With `TRIAGE_ENABLED=1` the daily digest runs it on every message
 with no CVE and lists the result under FLEET ADVISORIES (see "In the daily
 digest" below).
 
-**Set up** in `/etc/cti-agent/fleet.env`, next to the `FALCON_*` settings:
+**Set up** in `/etc/cti-agent/fleet.d/digest.env`:
 
 ```
 TRIAGE_MODEL=sonnet
@@ -147,7 +147,7 @@ TRIAGE_BLIND_SPOTS=sites without the Falcon sensor; servers outside Falcon
 The reader runs with a stripped environment and an empty home directory: no
 Falcon secret, no mail credentials, and no `.claude` folder (the fleet's home
 holds the orchestrator's). So it needs `ANTHROPIC_API_KEY` or
-`CLAUDE_CODE_OAUTH_TOKEN` in `fleet.env`, as the timers already use. A login
+`CLAUDE_CODE_OAUTH_TOKEN` stored as a credential, as the timers already use. A login
 stored under a home directory isn't seen.
 
 `TRIAGE_BLIND_SPOTS` is your own words for what Falcon can't see. It's
@@ -258,7 +258,7 @@ sudo cti-agent cti-triage --judge --message adv.txt --facts-file sheet.json
 ### In the daily digest: `TRIAGE_ENABLED`
 
 Off by default. To turn it on, check the hand runs above work on the box
-first, then add to `/etc/cti-agent/fleet.env`:
+first, then add to `/etc/cti-agent/fleet.d/digest.env`:
 
 ```
 TRIAGE_ENABLED=1

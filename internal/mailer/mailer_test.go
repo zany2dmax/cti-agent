@@ -234,7 +234,7 @@ func TestOnlySev5EarnsHighImportance(t *testing.T) {
 func TestTruthyIsStrictAboutWhatEnablesAControl(t *testing.T) {
 	for _, s := range []string{"1", "true", "TRUE", "True", "yes", "on", " yes "} {
 		if !Truthy(s) {
-			t.Errorf("Truthy(%q) = false; fleet.env is hand-edited", s)
+			t.Errorf("Truthy(%q) = false; the settings files are hand-edited", s)
 		}
 	}
 	// Anything unrecognised is false. A flag that turns a security control

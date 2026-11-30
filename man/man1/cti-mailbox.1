@@ -290,13 +290,16 @@ auto-replies. Longer windows need a longer
 Default:\~\fB0\fR (use
 .BR MAILBOX_LOOKBACK_HOURS ).
 .SH ENVIRONMENT
-Read from the process environment, after
-.I fleet.env
-is loaded (existing environment variables win).
-Graph settings are in section 1 of
-.IR fleet.env ,
-the cleanup window in section 10, the rest under
-.IR "mailbox cleanup" .
+Read from the process environment, after the settings files
+.B FLEET_ENV_FILES
+names are loaded (existing environment variables win).
+The Graph login and secret are systemd credentials; the mailbox and the
+cleanup window are in
+.IR fleet.d/00\-core.env ,
+the rest in
+.I fleet.d/00\-core.env
+or
+.IR fleet.d/mailbox.env .
 Qualys settings are not needed.
 .TP
 .BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET ", " GRAPH_MAILBOX
@@ -386,20 +389,19 @@ IANA zone that decides what
 means for the processed-today check. Empty or unknown: the system zone (an
 unknown name is reported).
 .TP
-.BR FLEET_HOME ", " FLEET_ENV
-Fleet layout and the
-.I fleet.env
-path. With neither
+.BR FLEET_HOME ", " FLEET_ENV_FILES
+Fleet layout and the settings files to load (space-separated, core first).
+With neither
 .B FLEET_HOME
 nor
 .B FLEET_PROCESSED_LOG
 set the command refuses to run.
 .SH FILES
 .TP
-.I /etc/cti\-agent/fleet.env
-Settings and the Graph client secret;
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/mailbox.env
+Settings, core then the lane's own;
 .B root:ctiagent
-0640.
+0640. The Graph client secret is a systemd credential.
 .TP
 .I /var/lib/cti\-agent/state/processed\-messages.json
 Which messages a completed digest run read, whether each carried a CVE, and

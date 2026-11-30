@@ -442,9 +442,9 @@ Default:\~\fBtrue\fR.
 Verify the configuration and the app registration, and send nothing.
 Prints the binary's version (with a warning when its commit differs from
 .IR /etc/cti\-agent/version ),
-the
-.I fleet.env
-path, then each required setting as
+the settings files it loaded
+.RB ( FLEET_ENV_FILES ),
+then each required setting as
 .B OK
 or
 .B UNSET
@@ -550,12 +550,13 @@ addresses every email will copy, and names any it will leave off.
 .BR run\-appowners (1)
 calls it before doing any work.
 .SH ENVIRONMENT
-Read from the process environment, after
-.I fleet.env
-is loaded (existing environment variables win). Graph settings are in
-section 1 of
-.IR fleet.env ,
-recipients in section 4.
+Read from the process environment, after the files
+.B FLEET_ENV_FILES
+names are loaded (existing environment variables win). The Graph login and
+secret are systemd credentials; the mailbox and most recipients are in
+.IR fleet.d/00\-core.env ,
+a lane's own recipients in its
+.IR fleet.d/<lane>.env .
 .TP
 .BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET
 The app registration. Required for a send and for
@@ -639,21 +640,16 @@ Default:\~the sending mailbox.
 Only reported by
 .BR \-\-check .
 .TP
-.BR FLEET_ENV ", " FLEET_HOME
-The
-.I fleet.env
-path:
-.B FLEET_ENV
-if set, else
-.IR $FLEET_HOME/fleet.env ,
-else
-.IR /var/lib/cti\-agent/fleet.env .
+.B FLEET_ENV_FILES
+The settings files to load, space-separated, core first. Each unit and the
+.BR cti\-agent (1)
+wrapper set it; unset, no file is loaded and only the environment is read.
 .SH FILES
 .TP
-.I /etc/cti\-agent/fleet.env
-Settings, recipients and the client secret;
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/<lane>.env
+Settings and recipients;
 .B root:ctiagent
-0640.
+0640. The client secret is a systemd credential.
 .TP
 .I /etc/cti\-agent/version
 The install record written by
@@ -738,5 +734,5 @@ RUNBOOK.md section 11b, "The mailer"; sections 11f and 11g for the
 and
 .B dom
 lanes;
-.IR fleet.env.example ,
-section 4.
+.IR fleet\-kit/fleet/fleet.d.example/ ,
+the generated example settings files.

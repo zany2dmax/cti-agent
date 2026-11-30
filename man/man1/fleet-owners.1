@@ -85,8 +85,7 @@ Ask the scanner what it holds and say what is out of step with the database.
 Runs
 .B cti\-agent cti\-appscan \-\-list\-apps \-\-json
 itself, through the root-owned wrapper, so the scanner runs as the service
-account with
-.IR /etc/cti\-agent/fleet.env ,
+account with its settings and credentials,
 never as root. It keeps every web
 app's name, owned or not, for
 .B list

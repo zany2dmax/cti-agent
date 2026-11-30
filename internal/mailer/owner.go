@@ -9,7 +9,7 @@ import (
 //
 // The owner lane mails one application's scanner report to that
 // application's owner and watchers - people who are often outside the
-// company. Its recipients are not a fleet.env list. They are the owner and
+// company. Its recipients are not a list in the settings files. They are the owner and
 // watchers= on the application's line in app-owners.txt, and every one of
 // them must also be at a domain in OWNER_ALLOW_DOMAINS.
 //
@@ -20,17 +20,17 @@ import (
 // No fallback, no --to, no --cc, and --approve does not widen it: the only
 // way to add a recipient is to edit two root-owned files.
 //
-// One standing exception, also root-owned: WAS_OWNER_CC in fleet.env, the
+// One standing exception, also root-owned: WAS_OWNER_CC in fleet.d/appowners.env, the
 // security team, copied on every owner email so it sees what each owner was
 // sent. Its addresses pass the same domain check as a watcher. It is a
 // separate list from WAS_TO on purpose: WAS_TO is the AppSec weekly's
 // audience, which is wider than the people who should see every owner's
 // report.
 
-// OwnerAllowVar is the fleet.env variable naming the permitted domains.
+// OwnerAllowVar is the setting naming the permitted domains.
 const OwnerAllowVar = "OWNER_ALLOW_DOMAINS"
 
-// OwnerCcVar is the fleet.env variable naming the security team copied on
+// OwnerCcVar is the setting naming the security team copied on
 // every owner email.
 const OwnerCcVar = "WAS_OWNER_CC"
 
@@ -88,8 +88,8 @@ func ownerPermit(allowDomains string) func(string) bool {
 // refuses the whole send, since a report to the watchers alone reaches nobody
 // accountable for the fix.
 //
-// allowName is what the allowlist is called in messages: the fleet.env
-// variable, or where owners.db keeps it.
+// allowName is what the allowlist is called in messages: the setting
+// name, or where owners.db keeps it.
 func OwnerAudience(owner string, watchers []string, allowDomains, allowName string) (to, cc, refused []string, err error) {
 	allow := map[string]bool{}
 	for _, d := range SplitList(allowDomains) {

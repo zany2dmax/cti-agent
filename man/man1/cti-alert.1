@@ -136,7 +136,7 @@ The subject is
 .B cti-alert
 has no recipient option and cannot be pointed anywhere but the operator
 address in
-.IR fleet.env .
+.IR fleet.d/00\-core.env .
 It does not go through
 .BR cti\-mailer (1)
 or the
@@ -240,26 +240,21 @@ is a usage error, exit status 2. With
 prints the address and sends nothing.
 Default:\~off.
 .SH ENVIRONMENT
-.I fleet.env
-is loaded at start from
-.B FLEET_ENV
-(else
-.IR $FLEET_HOME/fleet.env ,
-else
-.IR /var/lib/cti\-agent/fleet.env );
-variables already in the environment win.
+The settings files
+.B FLEET_ENV_FILES
+names are loaded at start, core first; variables already in the environment
+win.
 .TP
 .BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET
 The Entra app registration used to send.
-.I fleet.env
-section 1.
+Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B GRAPH_MAILBOX
-The mailbox the alert is sent as. Section 1.
+The mailbox the alert is sent as. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_OPERATOR_EMAIL
 Recipients, comma-separated. A person, not a distribution list.
-Section 4.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_DEV_EMAIL
 Where
@@ -269,7 +264,7 @@ sends. Required by it; unset, a test send is refused before any work.
 .B DIGEST_TO
 Used as the recipient list only when
 .B FLEET_OPERATOR_EMAIL
-is empty. Section 4.
+is empty. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_CODE
 Where
@@ -279,17 +274,20 @@ is found. No
 there means no board post.
 Default:\~\fI/opt/cti\-agent\fR.
 .TP
-.BR FLEET_ENV ", " FLEET_HOME
-Locate
-.IR fleet.env .
+.B FLEET_ENV_FILES
+The settings files to load, space-separated, core first. Each unit and the
+.BR cti\-agent (1)
+wrapper set it; unset, no file is loaded.
 .PP
 If any of the Graph variables or both recipient variables are empty, the
 email is not sent; the reason, and the full text of the alert, go to
 standard error (the journal), and the board post still happens.
 .SH FILES
 .TP
-.I /etc/cti\-agent/fleet.env
-Credentials and the operator address.
+.I /etc/cti\-agent/fleet.d/00\-core.env
+The mailbox and the operator address. The Graph credentials are systemd
+credentials in
+.IR /etc/credstore.encrypted/ .
 .TP
 .I /opt/cti\-agent/bin/fleet\-board
 The board the alert is posted to.

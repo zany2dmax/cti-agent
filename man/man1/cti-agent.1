@@ -33,18 +33,30 @@ and exports exactly five variables:
 .EX
 FLEET_HOME=/var/lib/cti\-agent
 FLEET_CODE=/opt/cti\-agent
-FLEET_ENV=/etc/cti\-agent/fleet.env
 FLEET_FEEDS=/etc/cti\-agent/feeds.txt
 HOME=/var/lib/cti\-agent
+FLEET_ENV_FILES=<the settings files, below>
 .EE
 .RE
+.IP "" 4
+.B FLEET_ENV_FILES
+lists the settings files the command loads, space-separated, core first.
+For a runner
+.RB ( run\-* )
+it is the list in that runner's installed unit:
+.I /etc/cti\-agent/fleet.d/00\-core.env
+and then the lane's own
+.IR /etc/cti\-agent/fleet.d/<lane>.env .
+Any other command (a check, a probe) gets every file in
+.IR /etc/cti\-agent/fleet.d/ ,
+.I 00\-core.env
+first.
 .IP 2. 4
 Changes to
 .IR /var/lib/cti\-agent ,
 as the units do with
 .BR WorkingDirectory= ,
-so a relative path in
-.I fleet.env
+so a relative path in a settings file
 resolves to the same file for a hand run and a timer run.
 .IP 3. 4
 Takes the first argument as the command name and passes the rest through
@@ -72,43 +84,39 @@ with the command described under COMMANDS, run through
 .RS
 .EX
 sudo \-u ctiagent \e
-  \-\-preserve\-env=FLEET_HOME,FLEET_CODE,FLEET_ENV,FLEET_FEEDS,HOME \e
-  /bin/bash \-c '<load fleet.env, restore the five, exec>'
+  \-\-preserve\-env=FLEET_HOME,FLEET_CODE,FLEET_ENV_FILES,FLEET_FEEDS,HOME \e
+  /bin/bash \-c '<load the settings files, restore the five, exec>'
 .EE
 .RE
 .IP 5. 4
 As
 .BR ctiagent ,
-before the command starts, loads
-.I /etc/cti\-agent/fleet.env
-with
+before the command starts, loads each file in
+.B FLEET_ENV_FILES
+in order with
 .B set \-a
 as the runners do, then puts the five variables back to the values above, so
 a stale
 .B FLEET_HOME
-in
-.I fleet.env
+in a settings file
 cannot point a hand run at different files.
 .PP
 Only those five variables cross the
 .B sudo
 boundary; everything else in the caller's environment is reset by sudo, and
 then
-.I fleet.env
-is loaded.
+the settings files are loaded.
 .B GRAPH_LOOKBACK_HOURS=168 sudo cti\-agent ...
 therefore runs with the configured value, not 168. Use a command's own flag
 (for example
 .BR "run\-digest \-\-lookback" )
 for one-off overrides.
 .PP
-Since 1.3 the wrapper loads
-.I fleet.env
+The wrapper loads the settings files
 for every command (step 5), so a hand run sees the same settings as the
 timer, including for the commands that do not load it themselves
 .RB ( cti\-kev ,
 .BR fleet\-db ).
-Before 1.3 those ran on their built-in defaults by hand.
 .PP
 The wrapper does not check the name against a list. The usage message names
 the common commands, but any file in
@@ -301,32 +309,28 @@ Default:\~\fB0\fR (use \fBGRAPH_LOOKBACK_HOURS\fR).
 The wrapper sets
 .BR FLEET_HOME ,
 .BR FLEET_CODE ,
-.BR FLEET_ENV ,
-.B FLEET_FEEDS
-and
+.BR FLEET_FEEDS ,
 .B HOME
+and
+.B FLEET_ENV_FILES
 as described above, and reads nothing else.
 .PP
-The ingest binary loads
-.B FLEET_ENV
-(else
-.IR $FLEET_HOME/fleet.env ,
-else
-.IR /var/lib/cti\-agent/fleet.env )
+The ingest binary loads the files
+.B FLEET_ENV_FILES
+names
 into its environment at start; variables already set win, so under
 .B run\-digest
 (which has sourced the file) this changes nothing. It then reads:
 .TP
 .BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET
 The Entra app registration. Required.
-.I fleet.env
-section 1.
+Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B GRAPH_MAILBOX
-The mailbox read. Required, no default. Section 1.
+The mailbox read. Required, no default. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B GRAPH_FOLDER
-Folder within it, by display name. Default:\~\fBinbox\fR. Section 1.
+Folder within it, by display name. Default:\~\fBinbox\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B DIGEST_SKIP_SUBJECTS
 Optional. Comma\-separated, case\-insensitive subject substrings; no CVEs are
@@ -335,7 +339,7 @@ weekly "Latest Vulnerabilities Added to the Knowledge Base"; empty skips nothing
 .TP
 .B GRAPH_LOOKBACK_HOURS
 The ingest window, a positive integer number of hours.
-Default:\~\fB24\fR. Section 1.
+Default:\~\fB24\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B LOOKUP_PROVIDER
 .BR qualys ,
@@ -344,14 +348,14 @@ Default:\~\fB24\fR. Section 1.
 or
 .BR crowdstrike ;
 anything else is an error.
-Default:\~\fBqualys\fR. Section 2.
+Default:\~\fBqualys\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .BR QUALYS_BASE_URL ", " QUALYS_USERNAME ", " QUALYS_PASSWORD
 The Qualys API pod and a read-only account. Required when
 .B LOOKUP_PROVIDER
 is
 .BR qualys .
-Section 2.
+Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .B QUALYS_KB_CACHE
 The CVE-to-QID cache, 0600. A relative path resolves against the working
@@ -365,17 +369,17 @@ Each QID's KnowledgeBase title is kept beside it in
 also 0600; a cache without one is rebuilt in full once to create it.
 The titles fill the report's Detection Titles column, from which the
 digest names the product a finding is about.
-Default:\~\fI./qualys_kb_cache.json\fR. Section 3.
+Default:\~\fI./qualys_kb_cache.json\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B QUALYS_KB_MAX_AGE_HOURS
 How long the cache is trusted before it is refreshed, a positive integer.
-Default:\~\fB168\fR. Section 3.
+Default:\~\fB168\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B REPORT_PATH
 Where the Markdown report goes.
 .B run\-digest
 sets it per day.
-Default:\~\fI./cti\-agent\-report.md\fR. Section 3.
+Default:\~\fI./cti\-agent\-report.md\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B REPORT_HOSTNAMES
 .B full
@@ -387,12 +391,12 @@ or
 .B count
 (counts only). Anything else means
 .BR full .
-Default:\~\fBfull\fR. Section 5.
+Default:\~\fBfull\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B REPORT_REDACTION_SALT
 Salt for
 .B redact
-mode. Empty makes the pseudonyms guessable. Section 5.
+mode. Empty makes the pseudonyms guessable. Systemd credentials: \fBsudo cti\-agent\-secrets set\fR \fINAME\fR.
 .TP
 .BR MAILBOX_LOOKBACK_HOURS ", " MAILBOX_MIN_AGE_HOURS
 The cleanup lane's window and grace (defaults
@@ -405,22 +409,22 @@ is non-zero and less than
 .BR GRAPH_LOOKBACK_HOURS ,
 or is not less than
 .BR MAILBOX_LOOKBACK_HOURS .
-Section 10.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_PROCESSED_LOG
 Where the processed-message log goes.
-Default:\~\fI$FLEET_HOME/state/processed\-messages.json\fR. Section 4, mailbox cleanup.
+Default:\~\fI$FLEET_HOME/state/processed\-messages.json\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
 .B FLEET_HOME
 Locates the Patch Tuesday manifests and the default processed-message log.
-Section 3.
+In \fIfleet.d/00\-core.env\fR.
 .TP
 .B CTI_AGENT_DIR
 Read by
 .BR run\-digest ,
 not by the binary: the directory holding the source clone and the compiled
 .BR cti\-agent .
-Section 3.
+In \fIfleet.d/00\-core.env\fR.
 .SH TAB COMPLETION
 .B install\-fedora.sh
 installs completions for bash
@@ -462,10 +466,13 @@ directory.
 .I /opt/cti\-agent/bin/
 What the wrapper can run; root:root 0755, read-only to the service.
 .TP
-.I /etc/cti\-agent/fleet.env
-Settings and credentials;
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/<lane>.env
+Settings: the shared core, then each lane's own;
 .B root:ctiagent
-0640.
+0640. No secrets: those are systemd credentials in
+.IR /etc/credstore.encrypted/ ,
+set with
+.BR "cti\-agent\-secrets set" .
 .TP
 .I /var/lib/cti\-agent/
 The service account's home and working directory, 0750.

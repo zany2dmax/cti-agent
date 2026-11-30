@@ -25,13 +25,13 @@ class Doctor(unittest.TestCase):
         self.dir = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
         r = self.dir
-        for d in ("etc/cti-agent", "opt/cti-agent/bin", "opt/cti-agent/share", "var/lib/cti-agent/reports"):
+        for d in ("etc/cti-agent/fleet.d", "opt/cti-agent/bin", "opt/cti-agent/share", "var/lib/cti-agent/reports"):
             (r / d).mkdir(parents=True)
         shutil.copy(FLEET / "lanes.list", r / "opt/cti-agent/share/lanes.list")
         shutil.copy(FLEET / "settings.manifest", r / "opt/cti-agent/settings.manifest")
         shutil.copy(FLEET / "bin" / "fleet-config", r / "opt/cti-agent/bin/fleet-config")
         (r / "etc/cti-agent/version").write_text("tag=v9.9\ncommit=abc\n")
-        (r / "etc/cti-agent/fleet.env").write_text("FLEET_LANES=checkin,digest\n")
+        (r / "etc/cti-agent/fleet.d/00-core.env").write_text("FLEET_LANES=checkin,digest\n")
         audit = r / "opt/cti-agent/bin/run-checkin"
         audit.write_text("#!/bin/bash\n[ \"$1\" = --audit ] && echo audit ok && exit 0\nexit 2\n")
         audit.chmod(0o755)
@@ -55,8 +55,9 @@ class Doctor(unittest.TestCase):
 
     def test_every_check_reports(self):
         rc, c = self.run_it()
-        self.assertEqual(set(c), {"version", "settings", "units", "timers", "credentials", "lane health",
-                                  "org pack", "beat files"})
+        self.assertEqual(set(c), {"version", "settings", "old settings", "units", "timers", "credentials",
+                                  "lane health", "org pack", "beat files"})
+        self.assertEqual(c["old settings"][0], "OK")
         self.assertEqual(c["version"][0], "OK")
         self.assertIn("installed v9.9", c["version"][1])
         self.assertEqual(c["beat files"][0], "OK")
@@ -166,7 +167,7 @@ class Doctor(unittest.TestCase):
         # FLEET_LANES=checkin,digest here: the appscan lane is not in use.
         self.assertEqual(self.m.check_lane_health(self.m.settings()),
                          ("OK", "no lane this box runs has a health report yet"))
-        (self.dir / "etc/cti-agent/fleet.env").write_text("FLEET_LANES=checkin,appscan\n")
+        (self.dir / "etc/cti-agent/fleet.d/00-core.env").write_text("FLEET_LANES=checkin,appscan\n")
         vals = self.m.settings()
         state, detail = self.m.check_lane_health(vals)
         self.assertEqual(state, "WARN")
@@ -184,12 +185,31 @@ class Doctor(unittest.TestCase):
         rep.write_text(json.dumps({"schema": "cti-lane-health/1", "generated": now, "error": "the scanner is unreachable"}))
         self.assertIn("could not work out its health", self.m.check_lane_health(vals)[1])
 
+    def test_a_leftover_fleet_env_is_a_fail_with_the_fix(self):
+        """Nothing reads a 1.x fleet.env since 2.0, so what is only in it is
+        not set: a FAIL, never silence, with the way to move it."""
+        old = self.dir / "etc/cti-agent/fleet.env"
+        old.write_text("FLEET_LANES=checkin,appscan\nDIGEST_TO=secret-list@example.com\n")
+        rc, c = self.run_it()
+        self.assertEqual(rc, 1)
+        state, detail = c["old settings"]
+        self.assertEqual(state, "FAIL")
+        self.assertIn("nothing reads it since 2.0", detail)
+        self.assertIn("cti-agent-secrets status", detail)  # fleet.d exists: split would refuse
+        self.assertNotIn("secret-list@example.com", detail)
+        # Its FLEET_LANES is not this box's: the lanes come from fleet.d.
+        self.assertNotIn("appscan", self.m.settings().get("FLEET_LANES", ""))
+        shutil.rmtree(self.dir / "etc/cti-agent/fleet.d")
+        state, detail = self.run_it()[1]["old settings"]
+        self.assertEqual(state, "FAIL")
+        self.assertIn("sudo cti-agent-settings split --dry-run, then --for-real", detail)
+
     def test_no_version_file_is_a_fail(self):
         (self.dir / "etc/cti-agent/version").unlink()
         self.assertEqual(self.run_it()[1]["version"][0], "FAIL")
 
     def test_it_prints_no_setting_value(self):
-        (self.dir / "etc/cti-agent/fleet.env").write_text("FLEET_LANES=checkin\nDIGEST_TO=secret-list@example.com\n")
+        (self.dir / "etc/cti-agent/fleet.d/00-core.env").write_text("FLEET_LANES=checkin\nDIGEST_TO=secret-list@example.com\n")
         out = io.StringIO()
         self.m.main([], out=out)
         self.assertNotIn("secret-list@example.com", out.getvalue())

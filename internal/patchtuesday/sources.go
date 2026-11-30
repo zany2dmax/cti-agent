@@ -113,7 +113,7 @@ type Category struct {
 }
 
 // userAgent names this component and, through the fleet's mailbox, a contact.
-// See internal/useragent for why the address comes from fleet.env.
+// See internal/useragent for why the address comes from the settings.
 func userAgent() string { return useragent.String("cti-agent-patchtuesday/1.0") }
 
 // QualysURL builds the canonical Qualys review URL. The date path is Patch

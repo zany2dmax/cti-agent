@@ -9,7 +9,7 @@
 #   apt / dnf / apk    /usr/bin/claude
 #   npm -g             varies with the npm prefix
 #
-# Set CLAUDE_BIN in fleet.env to pin one explicitly. Otherwise this searches
+# Set CLAUDE_BIN in /etc/cti-agent/fleet.d/00-core.env to pin one explicitly. Otherwise this searches
 # the usual locations and fails loudly rather than letting the timer silently
 # do nothing every 30 minutes. On Linux it searches only the root-owned system
 # paths - see find_claude.
@@ -39,17 +39,13 @@ done
 fleet_require_mode run-checkin "$([ "$AUDIT_ONLY" = 1 ] && echo 1)" "$REAL" ""
 
 FLEET_HOME="${FLEET_HOME:-$HOME/fleet}"
-# See run-digest: config may live outside FLEET_HOME on FHS layouts.
-FLEET_ENV="${FLEET_ENV:-$FLEET_HOME/fleet.env}"
 FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
 
-# See run-digest: `set -a` sourcing lets fleet.env overwrite the layout the
+# See run-digest: `set -a` sourcing lets a settings file overwrite the layout the
 # unit or wrapper injected. Preserve what was given to us.
 _inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
 _inj_feeds="${FLEET_FEEDS:-}"
 set -a
-# shellcheck source=/dev/null
-[ -f "$FLEET_ENV" ] && . "$FLEET_ENV"
 # The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
 for _f in ${FLEET_ENV_FILES:-}; do
   # shellcheck source=/dev/null
@@ -237,9 +233,9 @@ CLAUDE="$(ml_find_claude run-checkin)" || {
   echo "run-checkin: cannot find the claude binary." >&2
   echo "  On Linux install it system-wide (sudo dnf install claude-code), so it" >&2
   echo "  is root-owned; a copy in the service account's HOME is not used." >&2
-  echo "  Or set CLAUDE_BIN=/full/path/to/claude in $FLEET_ENV." >&2
+  echo "  Or set CLAUDE_BIN=/full/path/to/claude in /etc/cti-agent/fleet.d/00-core.env." >&2
   "$FLEET_CODE/bin/fleet-board" post @you @operator ERROR \
-    "heartbeat cannot start: claude binary not found; set CLAUDE_BIN in fleet.env" 2>/dev/null || true
+    "heartbeat cannot start: claude binary not found; set CLAUDE_BIN in fleet.d/00-core.env" 2>/dev/null || true
   exit 1
 }
 # The binary that runs the beat is code too. Same rule, same refusal.
@@ -249,7 +245,7 @@ fi
 
 # CHECKIN_MODEL - which model the beat runs on. Unset: the account's default,
 # as before. The operator's choice, never the beat's: it is read here, from
-# fleet.env, and the model cannot change it mid-beat.
+# fleet.d/checkin.env, and the model cannot change it mid-beat.
 #
 # A value that is not a model alias or a claude-* id refuses the beat, loudly,
 # rather than quietly running the default: a typo would otherwise leave the
@@ -259,11 +255,11 @@ CHECKIN_MODEL="${CHECKIN_MODEL:-}"
 MODEL_ARGS=()
 if [ -n "$CHECKIN_MODEL" ]; then
   if ! ml_model_ok "$CHECKIN_MODEL"; then
-    echo "run-checkin: CHECKIN_MODEL='$CHECKIN_MODEL' in $FLEET_ENV is not a model." >&2
+    echo "run-checkin: CHECKIN_MODEL='$CHECKIN_MODEL' in /etc/cti-agent/fleet.d/checkin.env is not a model." >&2
     echo "  Use an alias (haiku, sonnet, opus, fable) or a full id (claude-...)," >&2
     echo "  or leave it blank for the account's default." >&2
     "$FLEET_CODE/bin/fleet-board" post @you @operator ERROR \
-      "heartbeat cannot start: CHECKIN_MODEL in fleet.env is not a model name" 2>/dev/null || true
+      "heartbeat cannot start: CHECKIN_MODEL in fleet.d/checkin.env is not a model name" 2>/dev/null || true
     exit 1
   fi
   MODEL_ARGS=(--model "$CHECKIN_MODEL")
@@ -316,12 +312,12 @@ arc=0
 ml_auth_check run-checkin || arc=$?
 if [ "$arc" -eq 1 ]; then
   "$FLEET_CODE/bin/fleet-board" post @you @operator ERROR \
-    "heartbeat refused: more than one Claude credential set ($ML_AUTH_VIA); blank all but one in fleet.env" 2>/dev/null || true
+    "heartbeat refused: more than one Claude credential set ($ML_AUTH_VIA); keep one and remove the rest (sudo cti-agent-secrets remove NAME)" 2>/dev/null || true
   exit 1
 fi
 if [ "$arc" -ne 0 ]; then
   "$FLEET_CODE/bin/fleet-board" post @you @operator ERROR \
-    "heartbeat cannot start: claude not authenticated; set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN in fleet.env" 2>/dev/null || true
+    "heartbeat cannot start: claude not authenticated; store ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN with sudo cti-agent-secrets set NAME" 2>/dev/null || true
   exit 1
 fi
 # The NAME only. Never the value, and never a prefix of it - a few characters

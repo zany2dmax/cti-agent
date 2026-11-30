@@ -21,7 +21,7 @@ func TestWithoutCheckItPrintsUsage(t *testing.T) {
 }
 
 func TestMissingSettingsAreNamedAndTheSecretIsNot(t *testing.T) {
-	t.Setenv("FLEET_ENV", "/nonexistent/fleet.env")
+	t.Setenv("FLEET_ENV_FILES", "")
 	t.Setenv("FALCON_BASE_URL", "https://api.us-2.crowdstrike.com")
 	t.Setenv("FALCON_CLIENT_ID", "")
 	t.Setenv("FALCON_CLIENT_SECRET", "do-not-print-me")
@@ -39,7 +39,7 @@ func TestMissingSettingsAreNamedAndTheSecretIsNot(t *testing.T) {
 }
 
 func TestALookAlikeHostIsRefusedBeforeAnyRequest(t *testing.T) {
-	t.Setenv("FLEET_ENV", "/nonexistent/fleet.env")
+	t.Setenv("FLEET_ENV_FILES", "")
 	t.Setenv("FALCON_BASE_URL", "https://api.us-2.crowdstrike.com.evil.example")
 	t.Setenv("FALCON_CLIENT_ID", "id")
 	t.Setenv("FALCON_CLIENT_SECRET", "x")

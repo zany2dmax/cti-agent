@@ -67,7 +67,7 @@ func TestCreateIssueSendsTheShapeJiraExpects(t *testing.T) {
 	if p, _ := fields["project"].(map[string]any); p["key"] != "CR" {
 		t.Errorf("project = %v, want key CR", fields["project"])
 	}
-	// issuetype by NAME, because the name is what fleet.env carries. The CR
+	// issuetype by NAME, because the name is what the settings carry. The CR
 	// project has no "Task" type at all, so this is the field that fails
 	// loudest when it is misconfigured.
 	if it, _ := fields["issuetype"].(map[string]any); it["name"] != "IT Support" {
@@ -81,7 +81,7 @@ func TestCreateIssueSendsTheShapeJiraExpects(t *testing.T) {
 func TestCreateIssueReportsJirasFieldErrors(t *testing.T) {
 	// The diagnosis IS the per-field errors map. "jira returned 400" sends
 	// somebody reading HTTP docs; "issuetype: Task is not valid" sends them
-	// to fleet.env. This is the exact error the CR project would return for
+	// to the settings. This is the exact error the CR project would return for
 	// the obvious default.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)

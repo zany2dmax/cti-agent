@@ -509,7 +509,7 @@ func checkStatus(resp *http.Response, what string) error {
 
 	// 410 means Atlassian retired the endpoint, which is a different problem
 	// from a bad request and needs a different person: nobody can fix it in
-	// fleet.env. Qualys did exactly this to the 2.0 KnowledgeBase, and the
+	// the settings. Qualys did exactly this to the 2.0 KnowledgeBase, and the
 	// lesson was that an EOL reads like a transient failure until something
 	// says the word. Jira puts the replacement path in the body, so the body
 	// is preserved verbatim below.
@@ -696,7 +696,7 @@ func (c *Client) CreateFields(ctx context.Context, projectKey, issueTypeID strin
 //
 // The error text is the point. "issuetype: Task is not valid for project CR"
 // from a failed create tells you something is wrong; this tells you what to
-// put in fleet.env instead.
+// set JIRA_ISSUE_TYPE to instead.
 func ResolveIssueType(types []IssueTypeMeta, name string) (IssueTypeMeta, error) {
 	want := strings.TrimSpace(name)
 	for _, t := range types {

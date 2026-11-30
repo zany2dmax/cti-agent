@@ -3,7 +3,7 @@
 // Every command that sends a credential (Graph, Jira, Qualys, Falcon,
 // GoDaddy) used to build its own http.Client from the defaults. That left two
 // gaps: no TLS floor, and nothing stopping a mistyped or hostile base URL
-// (a scanner base URL in fleet.env set to http://..., a redirect that downgrades) from carrying a
+// (a scanner base URL set to http://..., a redirect that downgrades) from carrying a
 // Basic or Bearer credential over plaintext HTTP. This package closes both in
 // one place:
 //
@@ -91,7 +91,7 @@ func Check(u *url.URL) error {
 	if strings.EqualFold(u.Scheme, "http") && Loopback(u.Hostname()) {
 		return nil
 	}
-	return fmt.Errorf("httpx: refusing a %s:// request to %s: credentials and data go over https only (check the base URL in fleet.env)",
+	return fmt.Errorf("httpx: refusing a %s:// request to %s: credentials and data go over https only (check the base URL in its settings file or credential)",
 		strings.ToLower(u.Scheme), u.Host)
 }
 

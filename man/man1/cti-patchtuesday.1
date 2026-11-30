@@ -305,12 +305,14 @@ nothing. Refused, exit 2, together with
 a dry run writes nothing, and this is a write.
 Default:\~\fBfalse\fR.
 .SH ENVIRONMENT
-Read from the process environment, after
-.I fleet.env
-is loaded (existing environment variables win). Scanner settings are in
-section 2 of
-.IR fleet.env ,
-paths in section 3, content in section 4. Graph credentials are not needed.
+Read from the process environment, after the settings files
+.B FLEET_ENV_FILES
+names are loaded (existing environment variables win). The scanner login
+and password are systemd credentials; the other settings are in
+.I fleet.d/00\-core.env
+or
+.IR fleet.d/patchtuesday.env .
+Graph credentials are not needed.
 .TP
 .BR QUALYS_BASE_URL ", " QUALYS_USERNAME ", " QUALYS_PASSWORD
 Required for correlation when
@@ -355,14 +357,10 @@ URLs are used; anything else is reported and ignored. With only a URL, the
 line reads
 .IR "Correlated and published by the ORG Claude Code Agent Fleet" .
 .TP
-.B FLEET_ENV
-The
-.I fleet.env
-path. Default:\~\fI$FLEET_HOME/fleet.env\fR, else
-\fI/var/lib/cti\-agent/fleet.env\fR; the
+.B FLEET_ENV_FILES
+The settings files to load, space-separated, core first. The
 .B cti\-agent
-wrapper and the units set
-.IR /etc/cti\-agent/fleet.env .
+wrapper and the units set it; unset, no file is loaded.
 .SH FILES
 .TP
 .I /var/lib/cti\-agent/inbox/patchtuesday/YYYY\-MM/
@@ -386,10 +384,12 @@ The email written by
 .TP
 .I /var/lib/cti\-agent/state/qualys_kb_cache.json
 The KnowledgeBase cache, as set in the shipped
-.IR fleet.env .
+.IR fleet.d/00\-core.env .
 .TP
-.I /etc/cti\-agent/fleet.env
-Settings and the Qualys credentials.
+.IR /etc/cti\-agent/fleet.d/00\-core.env ", " /etc/cti\-agent/fleet.d/patchtuesday.env
+Settings, core then the lane's own. The Qualys credentials are systemd
+credentials in
+.IR /etc/credstore.encrypted/ .
 .SH EXIT STATUS
 .TP
 .B 0
