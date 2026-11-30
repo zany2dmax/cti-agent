@@ -48,6 +48,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   fallback for the audit trail, and the manual. The manual's Part I now
   includes it in place of the rc1 brochure.
 
+### Fixed
+
+- **The Weekly Brief names what each CVE is about, as the daily does.** The
+  daily shows each finding's product ("Google Chrome") beside the CVE. The
+  weekly is built from the stored findings (`fleet-db rollup`), and the
+  upsert never kept the product, so every weekly row had no name. The
+  findings table now stores `product` and `product_source`; an existing
+  `memory.db` gains the two columns on its next use. Rows stored before the
+  fix get their product the next time a daily upserts them. Until then they
+  show no name, as before, not "product not identified".
+
 ## 2.0-rc6 — 2026-11-29
 
 ### Added

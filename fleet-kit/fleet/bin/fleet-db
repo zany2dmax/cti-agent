@@ -126,7 +126,7 @@ def v_day(name, v):
 # findings columns: the longest text each may hold, and numeric ranges.
 FINDING_TEXT = {"status": 80, "provider": 80, "qids": 5000, "last_seen": 100, "sample_hosts": 20000,
                 "cvss_severity": 40, "kev_added": 100, "kev_due": 100, "ransomware": 100,
-                "rationale": 2000, "description": 20000}
+                "rationale": 2000, "description": 20000, "product": 300, "product_source": 80}
 FINDING_RANGE = {"host_count": (0, MAX_COUNT), "qualys_score": (0, MAX_COUNT), "cvss": (0, 10),
                  "epss": (0, 1), "epss_pct": (0, 100)}
 
@@ -183,6 +183,15 @@ MIGRATIONS = [
         "UPDATE digests SET sev5=p1, sev4=p2, sev3=0, sev2=p3, sev1=p4 "
         "WHERE sev5 IS NULL",
     ]),
+    # findings: what each CVE is about ("Google Chrome"), as cti-enrich named
+    # it. The daily showed it; the weekly, built from these rows, could not,
+    # because the upsert dropped it. Rows stored before this stay NULL until
+    # the next daily upserts them, and the rollup leaves NULL out, so they
+    # render as they always did.
+    ("findings", "product", [
+        "ALTER TABLE findings ADD COLUMN product TEXT",
+        "ALTER TABLE findings ADD COLUMN product_source TEXT",
+    ]),
 ]
 
 # findings.priority values, old -> new. P2 mapped to Sev4 rather than Sev3
@@ -214,7 +223,8 @@ CREATE TABLE IF NOT EXISTS findings (
   cvss REAL, cvss_severity TEXT, epss REAL, epss_pct REAL,
   kev INTEGER DEFAULT 0, kev_added TEXT, kev_due TEXT, ransomware TEXT,
   priority TEXT, rationale TEXT, description TEXT,
-  first_seen TEXT, updated TEXT, remediation_note TEXT);
+  first_seen TEXT, updated TEXT, remediation_note TEXT,
+  product TEXT, product_source TEXT);
 CREATE INDEX IF NOT EXISTS ix_find_pri ON findings(priority, updated);
 
 CREATE TABLE IF NOT EXISTS scout_items (
@@ -243,7 +253,8 @@ def conn():
 
 
 def migrate(c):
-    """Apply the Sev rename to an existing database.
+    """Bring an existing database up to the schema: the Sev rename, and
+    columns added since (findings.product).
 
     Runs on every call, after the schema. Each step is guarded by whether the
     target column already exists, so it is idempotent and costs one PRAGMA.
@@ -262,7 +273,8 @@ def migrate(c):
             except Exception as e:                              # noqa: BLE001
                 print(f"migrate: {table}: {stmt.split()[0]} failed: {e}",
                       file=sys.stderr)
-        print(f"migrate: {table} -> Sev5..Sev1", file=sys.stderr)
+        print(f"migrate: {table}: {'-> Sev5..Sev1' if marker == 'sev5' else 'added ' + marker}",
+              file=sys.stderr)
 
     # findings.priority values.
     cols = {r[1] for r in c.execute("PRAGMA table_info(findings)")}
@@ -414,7 +426,8 @@ def _main(argv):
         for f in rows:
             cols = ("cve status provider qids host_count qualys_score last_seen "
                     "sample_hosts cvss cvss_severity epss epss_pct kev kev_added "
-                    "kev_due ransomware priority rationale description").split()
+                    "kev_due ransomware priority rationale description "
+                    "product product_source").split()
             vals = [f.get(k) for k in cols]
             ph = ",".join("?" * len(cols))
             sets = ",".join(f"{k}=excluded.{k}" for k in cols if k != "cve")
@@ -533,6 +546,12 @@ def _main(argv):
         for r in rows:
             fs = (r.get("first_seen") or "").replace("T", " ")[:19]
             r["is_new"] = bool(fs and fs >= first_cut)
+            # NULL is a row stored before the product column: no key, so the
+            # brief shows no product, as before. "" is cti-enrich having
+            # looked and found none, which the brief says.
+            for k in ("product", "product_source"):
+                if r.get(k) is None:
+                    r.pop(k, None)
 
         # Every band present, zero or not, the same shape cti-enrich writes.
         # It used to hold only the bands that had findings, so a week with no

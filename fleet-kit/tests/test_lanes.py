@@ -666,6 +666,39 @@ class WeeklyRollsUpStoredFindings(unittest.TestCase):
         # to [] would render "0 total", which is a different claim.
         self.assertNotIn("email_subjects", self.rollup())
 
+    def test_the_product_the_daily_named_reaches_the_weekly(self):
+        """The daily shows what each CVE is about ("Google Chrome"); the
+        weekly, built from stored rows, showed nothing, because the upsert
+        dropped the product (2026-11-30). A row stored before the column has
+        no product key, so the brief renders it as it always did; "" is
+        enrich having looked and found none."""
+        rows = [{"cve": "CVE-2026-1111", "status": "PRESENT", "priority": "Sev4", "host_count": 2,
+                 "product": "Google Chrome", "product_source": "kev"},
+                {"cve": "CVE-2026-2222", "status": "PRESENT", "priority": "Sev4", "host_count": 1,
+                 "product": "", "product_source": ""}]
+        subprocess.run([sys.executable, self.db, "finding", "upsert"], input=json.dumps(rows),
+                       env=self.env, capture_output=True, text=True, check=True)
+        by = {f["cve"]: f for f in self.rollup()["findings"]}
+        self.assertEqual(by["CVE-2026-1111"]["product"], "Google Chrome")
+        self.assertEqual(by["CVE-2026-1111"]["product_source"], "kev")
+        self.assertEqual(by["CVE-2026-2222"]["product"], "")
+        self.assertNotIn("product", by["CVE-A"], "a row from before the column")
+
+    def test_an_existing_database_gains_the_product_columns(self):
+        import sqlite3
+        path = os.path.join(self.tmp, "state", "old.db")
+        con = sqlite3.connect(path)
+        con.execute("CREATE TABLE findings (cve TEXT PRIMARY KEY, status TEXT, priority TEXT, "
+                    "description TEXT, first_seen TEXT, updated TEXT)")
+        con.commit()
+        con.close()
+        os.replace(path, os.path.join(self.tmp, "state", "memory.db"))
+        subprocess.run([sys.executable, self.db, "init"], env=self.env, capture_output=True, check=True)
+        con = sqlite3.connect(os.path.join(self.tmp, "state", "memory.db"))
+        cols = {r[1] for r in con.execute("PRAGMA table_info(findings)")}
+        con.close()
+        self.assertTrue({"product", "product_source"} <= cols, cols)
+
     def test_deadlines_are_computed_the_same_way_the_daily_reports_them(self):
         kev = self.rollup()["kev_deadlines"]
         self.assertEqual(kev["overdue"], 1)
