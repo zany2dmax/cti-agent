@@ -441,8 +441,13 @@ def build_fleet(scenario, root, gobin=None):
             hb = str(gobin / "fleet-health")
             subprocess.run([hb, "delta", "--pending", str(pending), "--home", str(home),  # nosec B603
                             "--list", str(code / "share" / "health.list")], env=henv, check=True, capture_output=True)
-            subprocess.run([hb, "commit", "--pending", str(pending), "--home", str(home)],  # nosec B603
-                           env=henv, check=True, capture_output=True)
+            # fleet-health saves only what a beat dealt with, so the seed says
+            # the earlier beat checked out and escalated (an alert counted).
+            seen = home / "state" / "verdict-seed.json"
+            seen.write_text(json.dumps({"valid": True, "verdict": {"lanes": []}, "counted": {"alert": 1}}))
+            subprocess.run([hb, "commit", "--pending", str(pending), "--home", str(home),  # nosec B603
+                            "--verdict", str(seen)], env=henv, check=True, capture_output=True)
+            seen.unlink()
     for key, c in sc.get("outputs", {}).items():
         (out / f"{key}.txt").write_text(c.get("out", ""))
         (out / f"{key}.rc").write_text(str(c.get("rc", 0)))

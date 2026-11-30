@@ -167,6 +167,9 @@ func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, re
 	if ctx.Err() != nil {
 		problems = append(problems, "timed out during the lookups; the facts are incomplete")
 	}
+	if f := triage.LookupFailures(sheet); f != "" {
+		problems = append(problems, f)
+	}
 	if nothingFound {
 		return triage.Verdicts{Schema: triage.VerdictsSchema, MessageID: a.ID, Sightings: triage.Sightings(sheet),
 			Gaps: triage.Gaps(sheet), Verdicts: []triage.Verdict{}}, problems, cveItems, false, total

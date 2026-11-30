@@ -162,10 +162,36 @@ func ticketsHeading(data obj, nOpen int) string {
 	return fmt.Sprintf("%d open, re-checked against the scanner today", nOpen)
 }
 
+// ticketsFailedLine names the findings cti-jira could not file or update
+// this run. Daily only: the weekly borrows the daily's map, and "this run"
+// would not be true of it.
+func ticketsFailedLine(data obj) string {
+	if str(data["_kind"]) == "weekly" {
+		return ""
+	}
+	var cves []string
+	for _, c := range asList(data["_tickets_failed"]) {
+		if s := strings.TrimSpace(str(c)); s != "" {
+			cves = append(cves, s)
+		}
+	}
+	if len(cves) == 0 {
+		return ""
+	}
+	total, more := len(cves), ""
+	if total > 10 {
+		more = fmt.Sprintf(" and %d more", total-10)
+		cves = cves[:10]
+	}
+	return fmt.Sprintf("NOT TICKETED: %d finding(s) qualified for a ticket and Jira did not take it this run: %s%s. "+
+		"The digest's log says why; they are tried again tomorrow.", total, strings.Join(cves, ", "), more)
+}
+
 func fleetTicketsSection(data obj) string {
 	open, closed := fleetTickets(data)
 	sup := supplierLine(data)
-	if len(open) == 0 && len(closed) == 0 && sup == "" {
+	failedLine := ticketsFailedLine(data)
+	if len(open) == 0 && len(closed) == 0 && sup == "" && failedLine == "" {
 		return ""
 	}
 	products := productsByCVE(data)
@@ -198,6 +224,10 @@ func fleetTicketsSection(data obj) string {
 			product + "<b>" + htmlEscape(ticketHosts(t)) + "</b>" + outcome + "</td></tr>"
 	}
 	var parts strings.Builder
+	if failedLine != "" {
+		parts.WriteString("<tr><td colspan=\"3\" style=\"padding:6px 0;color:#9b2c2c\">" +
+			"<b>" + htmlEscape(failedLine) + "</b></td></tr>")
+	}
 	for _, t := range open {
 		parts.WriteString(row(t))
 	}
@@ -227,10 +257,14 @@ func fleetTicketsSection(data obj) string {
 func fleetTicketsText(data obj) []string {
 	open, closed := fleetTickets(data)
 	sup := supplierLine(data)
-	if len(open) == 0 && len(closed) == 0 && sup == "" {
+	failedLine := ticketsFailedLine(data)
+	if len(open) == 0 && len(closed) == 0 && sup == "" && failedLine == "" {
 		return nil
 	}
 	lines := []string{"FLEET TICKETS - " + ticketsHeading(data, len(open)), rule68}
+	if failedLine != "" {
+		lines = append(lines, "  "+failedLine)
+	}
 	products := productsByCVE(data)
 	add := func(t obj) {
 		lines = append(lines, "  "+padRight(str(t["key"]), 10)+" "+padRight(str(or(t["cve"], "")), 16)+" "+

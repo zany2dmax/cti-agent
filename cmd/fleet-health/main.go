@@ -3,7 +3,9 @@
 //
 //	fleet-health delta --pending FILE   the beat's LANE HEALTH block: what changed
 //	                                    since the last beat; the next state to FILE
-//	fleet-health commit --pending FILE  save that state, once the beat has finished
+//	fleet-health commit --pending FILE --verdict FILE
+//	                                    save what the beat dealt with, once it
+//	                                    has finished and its verdict is checked
 //	fleet-health show                   every lane's report, one line each
 //
 // run-checkin runs delta before the beat and commit after a beat that
@@ -48,6 +50,7 @@ func run(args []string, out, errw io.Writer, now time.Time) int {
 		"the lanes' health contracts, generated from the lane manifests")
 	state := fs.String("state", "", "the state file (default HOME/state/health-seen.json)")
 	pending := fs.String("pending", "", "delta: write the next state here; commit: the state to save")
+	verdict := fs.String("verdict", "", "commit: the beat's checked verdict (cti-checkin-verdict --out); without one nothing is saved")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		return usage(errw)
 	}
@@ -87,13 +90,25 @@ func run(args []string, out, errw io.Writer, now time.Time) int {
 		if *pending == "" {
 			return usage(errw)
 		}
+		next, err := health.LoadState(*pending)
+		if err != nil {
+			return die("the pending state: %s", err)
+		}
+		prev, err := health.LoadState(*state)
+		if err != nil {
+			_, _ = fmt.Fprintf(errw, "fleet-health: state unreadable, keeping only what this beat dealt with: %s\n", safelog.Line(err.Error()))
+		}
+		saved, kept := health.Accept(prev, next, readVerdict(*verdict))
 		// #nosec G703 -- run-checkin's own state path
 		if err := os.MkdirAll(filepath.Dir(*state), 0o700); err != nil {
 			return die("%s", err)
 		}
-		// #nosec G703 -- run-checkin's own state paths
-		if err := os.Rename(*pending, *state); err != nil {
+		if err := writeState(*state, saved); err != nil {
 			return die("%s", err)
+		}
+		_ = os.Remove(*pending) // #nosec G703 -- run-checkin's own pending file
+		if len(kept) > 0 {
+			_, _ = fmt.Fprintf(out, "health: not escalated, so the next beat is told again: %s\n", strings.Join(kept, ", "))
 		}
 		return 0
 	}
@@ -152,7 +167,12 @@ func writeState(path string, st health.State) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600) // #nosec G703 -- as above
+	// Written beside, then renamed, so a beat that reads it never sees half.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil { // #nosec G703 -- as above
+		return err
+	}
+	return os.Rename(tmp, path) // #nosec G703 -- as above
 }
 
 func envOr(k, def string) string {
@@ -160,4 +180,42 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
+}
+
+// readVerdict is what the beat did, from cti-checkin-verdict's saved check
+// (cti-checkin-verdict-check/1). A missing, unreadable or invalid one is
+// Valid false, so nothing the beat was told is recorded as dealt with.
+func readVerdict(path string) health.Escalated {
+	var e health.Escalated
+	if path == "" {
+		return e
+	}
+	// #nosec G304,G703 -- run-checkin's own verdict file under state/verdicts
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return e
+	}
+	var v struct {
+		Valid   bool `json:"valid"`
+		Verdict *struct {
+			Lanes []struct {
+				Lane  string `json:"lane"`
+				State string `json:"state"`
+			} `json:"lanes"`
+		} `json:"verdict"`
+		Counted *struct {
+			Alert int `json:"alert"`
+		} `json:"counted"`
+	}
+	if json.Unmarshal(b, &v) != nil || !v.Valid || v.Verdict == nil {
+		return e
+	}
+	e.Valid, e.States = true, map[string]string{}
+	for _, l := range v.Verdict.Lanes {
+		e.States[l.Lane] = l.State
+	}
+	if v.Counted != nil {
+		e.Alerts = v.Counted.Alert
+	}
+	return e
 }

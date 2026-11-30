@@ -150,11 +150,11 @@ func BuildJudgeInput(m Message, sheet FactSheet) JudgeInput {
 		in.Subjects = append(in.Subjects, SubjectRef{ID: "S1", Title: title})
 	}
 
-	notSeen, failed := 0, 0
+	notSeen := 0
 	for _, i := range sheet.Indicators {
 		switch {
 		case i.Error != "":
-			failed++
+			// Said once, with the other failed lookups, by Gaps below.
 		case i.Skipped != "":
 		case i.Hosts > 0:
 			add(FactSighting, "", fmt.Sprintf("indicator %s (%s) was seen on %d of our host(s)", q(i.Value), i.Type, i.Hosts), i.Hosts, nil)
@@ -164,9 +164,6 @@ func BuildJudgeInput(m Message, sheet FactSheet) JudgeInput {
 	}
 	if notSeen > 0 {
 		add(FactAbsent, "", fmt.Sprintf("%d of the advisory's indicators were looked up and not seen on any host", notSeen), 0, nil)
-	}
-	if failed > 0 {
-		add(FactGap, "", fmt.Sprintf("%d indicator lookup(s) failed", failed), 0, nil)
 	}
 	for _, t := range sheet.Techniques {
 		by := "named by the advisory"
@@ -204,7 +201,63 @@ func Gaps(sheet FactSheet) []string {
 	if sheet.Refused != "" {
 		g = append(g, "the reader refused this advisory, so no products were looked up")
 	}
+	if f := LookupFailures(sheet); f != "" {
+		g = append(g, f)
+	}
 	return g
+}
+
+// LookupFailures says which Falcon lookups failed, or "" when none did.
+//
+// Falcon can be reachable and still refuse every query: an expired secret,
+// or a scope taken away. Each lookup then fails on its own, and a failed
+// indicator lookup reads the same as "looked, not seen" unless something
+// says so. This line goes into the advisory's problems, which the brief
+// prints, and into the fact sheet's gaps.
+func LookupFailures(sheet FactSheet) string {
+	count := func(n, of int, what string) string {
+		if n == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d of %d %s", n, of, what)
+	}
+	var ind, indOf, tech, techOf, subj, subjOf int
+	for _, i := range sheet.Indicators {
+		if i.Skipped == "" {
+			indOf++
+			if i.Error != "" {
+				ind++
+			}
+		}
+	}
+	for _, t := range sheet.Techniques {
+		if t.Skipped == "" {
+			techOf++
+			if t.Error != "" {
+				tech++
+			}
+		}
+	}
+	for _, sf := range sheet.Subjects {
+		if sf.Skipped == "" {
+			subjOf++
+			if sf.Error != "" {
+				subj++
+			}
+		}
+	}
+	var parts []string
+	for _, p := range []string{count(ind, indOf, "indicator lookups"), count(subj, subjOf, "inventory lookups"),
+		count(tech, techOf, "alert lookups")} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Falcon lookups failed (" + strings.Join(parts, ", ") +
+		"), so whether our hosts saw, run or alerted on them is unknown"
 }
 
 func renderJudgeInput(m Message, in JudgeInput) string {

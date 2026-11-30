@@ -349,3 +349,63 @@ func Block(lines, status []string) string {
 	}
 	return b
 }
+
+// Escalated is what a finished beat did about lane health, from its checked
+// verdict and the guard's counts: whether the verdict checked out at all,
+// whether any alert was sent, and each lane's state as the verdict gave it.
+type Escalated struct {
+	Valid  bool
+	Alerts int
+	States map[string]string // lane -> ok, held, failed, ...
+}
+
+// Accept is the state to save after a beat that saw next. A change reaches
+// the beat once, so it must not be recorded as told unless the beat dealt
+// with it: until the pre-release review (2026-11-30) any beat that exited 0
+// saved it, and a steered or careless beat could drop an accident for good
+// by not mentioning it.
+//
+// With no valid verdict, nothing is accepted: prev stands and the next beat
+// is told again. A lane with a new accidental gap, or a new problem with its
+// report, is accepted only when the beat escalated (the guard counted an
+// alert) or marked the lane held or failed; otherwise that lane keeps prev and
+// is named in kept. Other lanes' changes (a gap cleared, a declaration
+// noted) are accepted.
+func Accept(prev, next State, e Escalated) (State, []string) {
+	if !e.Valid {
+		return prev, []string{"all (the beat's verdict did not check out)"}
+	}
+	out := State{Lanes: map[string]LaneState{}}
+	var kept []string
+	for lane, n := range next.Lanes {
+		p := prev.Lanes[lane]
+		if newAccident(p, n) && e.Alerts == 0 && e.States[lane] != "held" && e.States[lane] != "failed" {
+			if _, had := prev.Lanes[lane]; had {
+				out.Lanes[lane] = p
+			}
+			kept = append(kept, lane)
+			continue
+		}
+		out.Lanes[lane] = n
+	}
+	sort.Strings(kept)
+	return out, kept
+}
+
+// newAccident is true when next holds an open gap or a report problem that
+// prev did not.
+func newAccident(prev, next LaneState) bool {
+	if next.Problem != "" && next.Problem != prev.Problem {
+		return true
+	}
+	had := map[string]bool{}
+	for _, k := range prev.Open {
+		had[k] = true
+	}
+	for _, k := range next.Open {
+		if !had[k] {
+			return true
+		}
+	}
+	return false
+}

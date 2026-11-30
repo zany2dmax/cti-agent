@@ -107,6 +107,7 @@ func Prepare(data obj, enriched, kind string, triageEnabled bool, now time.Time)
 	m := ticketMap(enriched)
 	data["_tickets"] = or(m["tickets"], obj{})
 	data["_tickets_listed_only"] = truthy(m["listed_only"])
+	data["_tickets_failed"] = or(m["failed"], []any{})
 	data["_held"] = loadHeld(m)
 	data["_products"] = loadProducts(enriched)
 	data["_enriched"] = enriched

@@ -93,6 +93,30 @@ func TestDegradedBannerReachesTheDigest(t *testing.T) {
 	mustContain(t, html, "NVD")
 }
 
+// A Jira outage cost tickets with nothing in the email to say so (pre-release
+// review, 2026-11-30). The daily names each finding Jira did not take, even
+// when no other ticket is listed; the weekly, which borrows the daily's map,
+// does not claim it of "this run".
+func TestFindingsJiraDidNotTakeAreNamed(t *testing.T) {
+	base := `{"generated": "2026-09-02T00:00:00+00:00", "source_meta": {},
+		"counts": {"Sev5": 0, "Sev4": 0, "Sev3": 0, "Sev2": 0, "Sev1": 0}, "total": 0, "findings": []}`
+	d := decodeObj(t, base)
+	d["_kind"] = "daily"
+	d["_tickets_failed"] = []any{"CVE-2026-0001", "CVE-2026-0002"}
+	html := render(d, "daily")
+	mustContain(t, html, "NOT TICKETED: 2 finding(s)")
+	mustContain(t, html, "CVE-2026-0002")
+	if text := strings.Join(fleetTicketsText(d), "\n"); !strings.Contains(text, "NOT TICKETED") {
+		t.Errorf("the text part does not name them:\n%s", text)
+	}
+	w := decodeObj(t, base)
+	w["_kind"] = "weekly"
+	w["_tickets_failed"] = []any{"CVE-2026-0001"}
+	if strings.Contains(render(w, "weekly"), "NOT TICKETED") {
+		t.Error("the weekly claimed a failure of its own run")
+	}
+}
+
 // ------------------------------------------------------------- BriefRendering
 
 // enriched is an enriched file as cti-enrich writes it: eleven findings

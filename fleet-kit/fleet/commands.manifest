@@ -385,12 +385,13 @@ about: The lanes' health reports for the check-in: what changed since the last b
 runs: local
 risk: --pending writes
 sub: delta | the beat's LANE HEALTH block: what changed since the last beat; the next state to --pending
-sub: commit | save --pending as the state, once the beat has finished
+sub: commit | save what the beat dealt with, once it has finished and --verdict checked out
 sub: show | every lane's report, one line each
 flag: --home STRING | the fleet's home: reports/health and state/ under it
 flag: --list STRING | the lanes' health contracts, generated from the lane manifests
 flag: --pending STRING | delta: write the next state here; commit: the state to save
 flag: --state STRING | the state file (default HOME/state/health-seen.json)
+flag: --verdict STRING | commit: the beat's checked verdict (cti-checkin-verdict --out); without one nothing is saved
 
 command: fleet-journal
 about: Read the journal of cti-agent units (the orchestrator's only way to it)

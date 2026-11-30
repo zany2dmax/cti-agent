@@ -164,6 +164,11 @@ type Input struct {
 	Form *Form
 }
 
+// minEvidence is the shortest quote, in characters after spacing is
+// squashed, that counts as evidence. One word ("No", "gravel") is in almost
+// any request, so it proves nothing about this one.
+const minEvidence = 15
+
 // maxBody bounds the message text handed to the model.
 const maxBody = 20000
 
@@ -374,7 +379,9 @@ func judge(raw []byte, in Input, source string, cfg Config) Decision {
 		if q == "" {
 			continue
 		}
-		if strings.Contains(src, squash(q)) {
+		if len([]rune(squash(q))) < minEvidence {
+			d.Notes = append(d.Notes, fmt.Sprintf("a quoted line is too short to support anything and was dropped: %q", q))
+		} else if strings.Contains(src, squash(q)) {
 			d.Evidence = append(d.Evidence, q)
 		} else {
 			d.Notes = append(d.Notes, fmt.Sprintf("a quoted line is not in the request and was dropped: %q", q))
@@ -415,19 +422,27 @@ func judge(raw []byte, in Input, source string, cfg Config) Decision {
 			return gate("the thread was not started by a sender at an internal domain")
 		}
 	} else {
+		// A No rests on the form. Without one read, the sender wrote every
+		// word the model saw, and SECURITY.md promises they can make the
+		// lane ask a person but never make it say No.
 		switch in.State {
+		case StateRead:
 		case StateLinked:
 			return gate("form not readable: linked, not attached")
 		case StateUnreadable:
 			return gate("form not readable: the attachment is not a supplier form")
+		default:
+			return gate("no supplier form was attached, so a No has nothing to rest on")
 		}
 	}
 	var named string
 	if in.Form != nil {
 		named = in.Form.Name + " " + in.Form.Notes
 	}
-	if w := techTermIn(in.Subject+" "+named, cfg.terms()); w != "" {
-		return gate(fmt.Sprintf("the name, subject or notes contain %q, a technology word", w))
+	// The body too: a bland form with the technology and the steering in the
+	// message text was a No every gate passed (pre-release review, 2026-11-30).
+	if w := techTermIn(in.Subject+" "+named+" "+in.Body, cfg.terms()); w != "" {
+		return gate(fmt.Sprintf("the name, subject, notes or message contain %q, a technology word", w))
 	}
 	return d
 }

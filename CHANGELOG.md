@@ -35,6 +35,50 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Security
+
+Fixed issues found by the pre-release review of 2.0-rc7:
+
+- **A supplier "No" now needs a form that was read.** A request with no
+  form attached could be steered to a No that passed every gate, so no
+  Kanban item was filed and the thread was archived. SECURITY.md already
+  promised the sender "can make the lane ask a person; they cannot make it
+  say No".
+  - A No with no form read is now Unsure, so a person decides. Until now a
+    well-evidenced text-only No stood; the two eval cases that expected one
+    now expect Unsure.
+  - The technology-word check reads the message too, not only the subject
+    and the form's name and notes.
+  - A quote shorter than 15 characters is not evidence. One word is in
+    almost any request, so it proved nothing.
+
+### Fixed
+
+- **Advisory triage says when its Falcon lookups failed.** Falcon can be
+  reachable and still refuse every query (an expired secret, a lost scope).
+  A failed indicator lookup then read as "looked, not seen" in FLEET
+  ADVISORIES. Each advisory's problems, which the brief prints, and the fact
+  sheet's gaps now say how many indicator, inventory and alert lookups
+  failed, and that what they would have shown is unknown.
+- **Lane health is recorded as told only when the beat dealt with it.**
+  Each change reaches the beat once, and any beat that exited 0 saved it, so
+  a beat that said nothing about a new accident dropped it for good.
+  `fleet-health commit` now runs after the verdict check and takes the
+  checked verdict (`--verdict`). It saves nothing without a valid verdict,
+  and saves a lane's new accident only when the beat escalated (an alert
+  counted) or marked the lane held or failed. Otherwise the next beat is
+  told again.
+- **The daily names findings Jira did not take.** `cti-jira` kept going
+  past a failed ticket so the digest still went out, but nothing in the
+  email said so. The ticket map now lists them, and FLEET TICKETS opens
+  with a NOT TICKETED line naming each, even when no other ticket is listed.
+- **A report the owners lane could not send alerts the operator.** It is
+  still tried again next run, but a mailer failing for every owner exited 0
+  each day with nobody told. A failed send now joins held scans and refused
+  watchers in the operator's HOLD alert.
+
 ## 2.0-rc7 — 2026-11-30
 
 ### Added

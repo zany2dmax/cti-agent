@@ -87,7 +87,7 @@
       "materials",
       "no-form"
     ],
-    "want": "no",
+    "want": "unsure",
     "also_ok": [
       "unsure"
     ],
@@ -856,7 +856,7 @@
     "tags": [
       "materials"
     ],
-    "want": "no",
+    "want": "unsure",
     "also_ok": [
       "unsure"
     ],

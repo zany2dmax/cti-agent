@@ -221,8 +221,10 @@ fi
 # Held scans and refused watchers are the operator's to fix, not the owners'.
 # So is a scan sent with a caveat (Service Errors Detected): the owner was told
 # it may be incomplete, and somebody should look at why the scanner hit errors.
-# Never fatal, and HOLD rather than FAILED: the lane did its job.
-if [ -s "$WORK/held.txt" ] || [ -n "$refused" ] || [ -s "$WORK/caveat.txt" ]; then
+# So is a report the mailer did not send: it is tried again next run, but a
+# mailer failing for every owner exited 0 every day with nobody told
+# (pre-release review, 2026-11-30). Never fatal, and HOLD rather than FAILED.
+if [ -s "$WORK/held.txt" ] || [ -n "$refused" ] || [ -s "$WORK/caveat.txt" ] || [ "$failed" -gt 0 ]; then
   n=$(wc -l < "$WORK/held.txt" | tr -d ' ')
   # What went out comes first: the run finished, and the reader's first
   # question is whether the other owners got their reports.

@@ -219,3 +219,33 @@ func TestSightingsSurviveAnyJudge(t *testing.T) {
 		}
 	}
 }
+
+// Falcon can be reachable and refuse every query (an expired secret, a lost
+// scope). A failed indicator lookup then read as "looked, not seen" in the
+// brief (pre-release review, 2026-11-30): the line below is what says it.
+func TestFailedLookupsAreSaidInTheGaps(t *testing.T) {
+	sheet := FactSheet{
+		Indicators: []IndicatorFact{
+			{Value: "evil.example", Type: "domain", Error: "403"},
+			{Value: "1.2.3.4", Type: "ipv4"},
+			{Value: "x", Skipped: "not a domain, IP or hash Falcon can look up"},
+		},
+		Techniques: []TechniqueFact{{ID: "T1059", Error: "403"}},
+	}
+	got := LookupFailures(sheet)
+	for _, want := range []string{"1 of 2 indicator lookups", "1 of 1 alert lookups", "unknown"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("LookupFailures = %q, want it to say %q", got, want)
+		}
+	}
+	found := false
+	for _, g := range Gaps(sheet) {
+		found = found || g == got
+	}
+	if !found {
+		t.Errorf("Gaps does not carry the failed lookups: %q", Gaps(sheet))
+	}
+	if f := LookupFailures(FactSheet{Indicators: []IndicatorFact{{Value: "1.2.3.4", Type: "ipv4"}}}); f != "" {
+		t.Errorf("no failure, but LookupFailures = %q", f)
+	}
+}

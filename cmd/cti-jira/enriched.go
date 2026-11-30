@@ -318,6 +318,11 @@ type TicketMap struct {
 	// listed and none was re-checked this run; the digest says so rather
 	// than "re-checked today".
 	ListedOnly bool `json:"listed_only,omitempty"`
+	// Failed is each CVE that qualified for a ticket and could not be filed
+	// or updated this run. The digest names them: until the pre-release
+	// review (2026-11-30) a Jira outage cost tickets with nothing in the
+	// email to say so.
+	Failed []string `json:"failed,omitempty"`
 }
 
 // TicketMapPath is where it goes: next to the enriched file it describes, so

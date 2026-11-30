@@ -173,7 +173,8 @@ somebody chose from one nobody noticed. The pieces:
   Before each beat, `fleet-health delta` puts only what changed since the
   last beat in the beat's prompt. That's a new accident, one that cleared,
   or a report gone missing or stale. `fleet-health commit` records it after
-  a beat that finished. The orchestrator's rules for it are core, in
+  a beat that finished with a valid verdict, and records a new accident only
+  when the beat escalated it; otherwise the next beat is told again. The orchestrator's rules for it are core, in
   `fleet-kit/fleet/CLAUDE.md` "Lane health", so a new lane needs no
   orchestrator notes for its health.
 - **The doctor** checks every report a box should have: present, current

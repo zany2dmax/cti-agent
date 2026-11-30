@@ -3200,8 +3200,11 @@ for a in "$@"; do
               mkdir -p "$a/app"; echo "Web application scan results: App One" > "$a/app/subject.txt"
               echo "App One" > "$a/app/app.txt"; echo "<p>x</p>" > "$a/app/mail.html"
               printf 'id:1\tref1\t1\t%s\t\n' "$a/app" > "$a/send.tsv"
-              printf 'id:2\tref2\theld: the scan did not finish\n' > "$a/held.tsv"
-              printf 'App Two: the scan did not finish\n' > "$a/held.txt" ;;
+              : > "$a/held.tsv"; : > "$a/held.txt"
+              if [ -z "${NO_HELD:-}" ]; then
+                printf 'id:2\tref2\theld: the scan did not finish\n' > "$a/held.tsv"
+                printf 'App Two: the scan did not finish\n' > "$a/held.txt"
+              fi ;;
   esac
   next=""
   case "$a" in
@@ -3215,6 +3218,7 @@ for a in "$@"; do
 done
 case "$me $*" in
   "cti-mailer --lane owner --armed"*) [ -n "${OWNER_ALLOW_DOMAINS:-}" ] || exit 3 ;;
+  "cti-mailer --lane owner --app-id"*) [ -z "${MAILER_FAIL:-}" ] || exit 1 ;;
   "cti-appscan --subject-only"*)      echo "AppSec weekly" ;;
   "cti-brief"*"--subject-only"*)      echo "CTI daily digest" ;;
   "cti-patchtuesday"*"--subject-only"*) echo "Microsoft Patch Tuesday for October 2026" ;;
@@ -3613,6 +3617,30 @@ class RunnersToDev(unittest.TestCase):
         alerts = [c for c in calls if c.startswith("cti-alert ")]
         self.assertEqual(len(alerts), 1, calls)
         self.assertIn("App Two", alerts[0])
+
+    def test_appowners_tells_the_operator_when_a_report_was_not_sent(self):
+        """A mailer failing for every owner exited 0 daily with nobody told
+        (pre-release review, 2026-11-30). With nothing held, a failed send
+        alone now reaches the operator, and nothing is recorded as sent."""
+        base = dict(self.base)
+        self.base.update({"MAILER_FAIL": "1", "NO_HELD": "1"})
+        try:
+            r, calls = self.run_lane("run-appowners", "--for-real", env="OWNER_ALLOW_DOMAINS=example.com\n")
+        finally:
+            self.base = base
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        alerts = [c for c in calls if c.startswith("cti-alert ")]
+        self.assertEqual(len(alerts), 1, calls)
+        self.assertIn("1 not sent", alerts[0])
+
+        self.log.write_text("")
+        self.base.update({"NO_HELD": "1"})
+        try:
+            r, calls = self.run_lane("run-appowners", "--for-real", env="OWNER_ALLOW_DOMAINS=example.com\n")
+        finally:
+            self.base = base
+        self.assertEqual([c for c in calls if c.startswith("cti-alert ")], [],
+                         "every report sent and none held, yet the operator was alerted")
 
     def test_appowners_test_send_records_nothing(self):
         calls = self.assertTestSend("run-appowners")

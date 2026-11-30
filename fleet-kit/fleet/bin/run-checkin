@@ -625,14 +625,6 @@ else
 fi
 set -e
 echo "[run-checkin $(date '+%F %H:%M:%S')] beat finished rc=$rc"
-# The beat saw this delta: save the state, so the next beat is told only what
-# changes after it. A beat that failed keeps the old state, and the next one
-# is told again.
-if [ "$rc" -eq 0 ] && [ -s "$HEALTH_PENDING" ] && [ -x "$HEALTH_TOOL" ]; then
-  "$HEALTH_TOOL" commit --pending "$HEALTH_PENDING" --home "$FLEET_HOME" \
-    || echo "[run-checkin $(date '+%F %H:%M:%S')] health: state not saved; the next beat is told these changes again" >&2
-fi
-rm -f "$HEALTH_PENDING"
 
 # Did the beat do more than a beat does? Two signals, both read here and not by
 # the model: a limit the guard enforced (the counter file's "tripped" list), and
@@ -721,6 +713,22 @@ if [ "$rc" -eq 0 ] && [ -x "$VERDICT_TOOL" ]; then
 elif [ "$rc" -eq 0 ]; then
   echo "[run-checkin $(date '+%F %H:%M:%S')] verdict: not checked - $VERDICT_TOOL is not installed"
 fi
+
+# ── lane health: record what the beat dealt with ────────────────────────────
+# After the verdict, not before: fleet-health commit saves a change as told
+# only when the beat's verdict checked out, and a new accident only when the
+# beat escalated it (the guard counted an alert) or marked the lane held or
+# failed. Anything else keeps the old state, so the next beat is told again.
+# Until the pre-release review (2026-11-30) any beat that exited 0 saved it,
+# so a beat that said nothing dropped the accident for good.
+if [ "$rc" -eq 0 ] && [ -s "$HEALTH_PENDING" ] && [ -x "$HEALTH_TOOL" ]; then
+  hver=()
+  [ -s "${vdir:-}/checkin-$CHECKIN_BEAT_ID.json" ] && hver=(--verdict "$vdir/checkin-$CHECKIN_BEAT_ID.json")
+  hmsg="$("$HEALTH_TOOL" commit --pending "$HEALTH_PENDING" --home "$FLEET_HOME" ${hver[@]+"${hver[@]}"} 2>&1)" \
+    || hmsg="health: state not saved; the next beat is told these changes again (${hmsg:-no detail})"
+  [ -n "$hmsg" ] && echo "[run-checkin $(date '+%F %H:%M:%S')] $hmsg"
+fi
+rm -f "$HEALTH_PENDING"
 
 if [ -x "$BUDGET" ]; then
   # Only beats that actually reached the model count against the ceilings.

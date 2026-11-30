@@ -744,6 +744,7 @@ func doFromEnriched(ctx context.Context, c *jira.Client, cfg config.Config,
 			// One bad ticket must not stop the rest, and must not stop the
 			// digest. Named, counted, carried on.
 			logf("WARNING: %s: %s", f.CVE, safelog.Line(err.Error()))
+			tm.Failed = append(tm.Failed, f.CVE)
 			continue
 		}
 		if ref.Held {

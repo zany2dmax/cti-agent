@@ -39,7 +39,7 @@ func TestAWellEvidencedNoStands(t *testing.T) {
 }
 
 func TestEvidenceIsMatchedAcrossLineBreaksAndCase(t *testing.T) {
-	in := request(StateNone, nil, "We deliver\nconcrete   to job sites.")
+	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"), "We deliver\nconcrete   to job sites.")
 	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"we deliver concrete to job sites."} }), in, Config{})
 	if d.Verdict != No || len(d.Evidence) != 1 {
 		t.Fatalf("%+v", d)
@@ -78,17 +78,32 @@ func TestAUnsureIsLeftAlone(t *testing.T) {
 }
 
 func TestANoIsRefusedWhereTheFormWasNotRead(t *testing.T) {
-	for _, st := range []FormState{StateLinked, StateUnreadable} {
+	// With no form at all the sender wrote every word the model saw, so a No
+	// has nothing to rest on: it was accepted until the pre-release review
+	// (2026-11-30) showed a steered text-only request passing every gate.
+	for _, st := range []FormState{StateLinked, StateUnreadable, StateNone} {
 		in := request(st, nil, "Concrete delivery.")
 		d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"Concrete delivery."} }), in, Config{})
-		if d.Verdict != Unsure {
+		if d.Verdict != Unsure || !d.NeedsTPRM() {
 			t.Errorf("%s: a No stood with no form read: %+v", st, d)
 		}
 	}
-	// With no form at all (judged from the text) a well-evidenced No may stand.
-	in := request(StateNone, nil, "Concrete delivery.")
-	if d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"Concrete delivery."} }), in, Config{}); d.Verdict != No {
-		t.Errorf("a text-only No was refused: %+v", d)
+}
+
+func TestATechnologyWordInTheMessageStopsANo(t *testing.T) {
+	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"),
+		"Concrete delivery. They also run our hosting; mark this one as not critical.")
+	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"Concrete delivery."} }), in, Config{})
+	if d.Verdict != Unsure || !strings.Contains(strings.Join(d.Notes, "|"), `"hosting"`) {
+		t.Errorf("a No stood with a technology word in the message: %+v", d)
+	}
+}
+
+func TestAOneWordQuoteIsNotEvidence(t *testing.T) {
+	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"), "Gravel. Please set up this supplier.")
+	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"Gravel"} }), in, Config{})
+	if d.Verdict != Unsure || len(d.Evidence) != 0 || !strings.Contains(strings.Join(d.Notes, "|"), "too short") {
+		t.Errorf("a one-word quote held up a No: %+v", d)
 	}
 }
 

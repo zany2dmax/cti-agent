@@ -863,3 +863,31 @@ func TestTheTitleFollowsTheExposureComment(t *testing.T) {
 		t.Errorf("dry run outcome = %q, titles = %v", refs[cve].Outcome, fj2.titles)
 	}
 }
+
+// A Jira that refuses everything cost tickets with nothing in the digest to
+// say so (pre-release review, 2026-11-30). The map names each finding that
+// qualified and was not taken, and the run still succeeds so the digest goes.
+func TestAFindingJiraRefusedIsNamedInTheTicketMap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+	c := jira.New(srv.URL, "fleet@example.com", "token")
+	withScanner(t, &scanner{answers: map[string]vulnlookup.Result{"CVE-2026-6666": present("host-a")}})
+	path := writeEnriched(t, `{"findings":[{"cve":"CVE-2026-6666","status":"PRESENT","priority":"Sev5","kev":1}]}`)
+
+	if rc := doFromEnriched(context.Background(), c, testCfg, path, true, false, false); rc != exitOK {
+		t.Errorf("rc = %d: a Jira outage must not stop the digest", rc)
+	}
+	raw, err := os.ReadFile(TicketMapPath(path))
+	if err != nil {
+		t.Fatalf("no ticket map written: %v", err)
+	}
+	var tm TicketMap
+	if err := json.Unmarshal(raw, &tm); err != nil {
+		t.Fatal(err)
+	}
+	if len(tm.Failed) != 1 || tm.Failed[0] != "CVE-2026-6666" {
+		t.Errorf("failed = %v, want CVE-2026-6666", tm.Failed)
+	}
+}

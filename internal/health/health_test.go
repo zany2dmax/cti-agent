@@ -307,3 +307,47 @@ func TestAReusedNameCannotBorrowADeclaration(t *testing.T) {
 		t.Errorf("Clean kept an invisible character: %q", Clean("a\u200bb\u202ec", 10))
 	}
 }
+
+// A change reaches the beat once, so it is recorded as told only when the beat
+// dealt with it (pre-release review, 2026-11-30): until then any beat that
+// exited 0 saved it, and a beat that said nothing dropped an accident for good.
+func TestAcceptRecordsOnlyWhatTheBeatDealtWith(t *testing.T) {
+	prev := State{Lanes: map[string]LaneState{
+		"appscan": {Open: []string{"a"}},
+		"domains": {Open: []string{"x", "y"}},
+	}}
+	next := State{Lanes: map[string]LaneState{
+		"appscan": {Open: []string{"a", "b"}}, // a new accident
+		"domains": {Open: []string{"x"}},      // y cleared: nothing to escalate
+	}}
+
+	if got, kept := Accept(prev, next, Escalated{}); len(kept) != 1 || len(got.Lanes["appscan"].Open) != 1 ||
+		len(got.Lanes["domains"].Open) != 2 {
+		t.Errorf("no valid verdict, but something was saved: %+v kept %v", got, kept)
+	}
+
+	got, kept := Accept(prev, next, Escalated{Valid: true, States: map[string]string{"appscan": "ok"}})
+	if strings.Join(kept, ",") != "appscan" || len(got.Lanes["appscan"].Open) != 1 {
+		t.Errorf("a new accident the beat did not escalate was saved: %+v kept %v", got, kept)
+	}
+	if len(got.Lanes["domains"].Open) != 1 {
+		t.Errorf("a cleared gap was not saved: %+v", got.Lanes["domains"])
+	}
+
+	for _, e := range []Escalated{
+		{Valid: true, Alerts: 1},
+		{Valid: true, States: map[string]string{"appscan": "held"}},
+		{Valid: true, States: map[string]string{"appscan": "failed"}},
+	} {
+		if got, kept := Accept(prev, next, e); len(kept) != 0 || len(got.Lanes["appscan"].Open) != 2 {
+			t.Errorf("%+v: an escalated accident was not saved: %+v kept %v", e, got, kept)
+		}
+	}
+
+	// A lane seen for the first time with a problem, and not escalated, is
+	// left out, so it is new again next beat.
+	first := State{Lanes: map[string]LaneState{"vmscan": {Problem: "missing"}}}
+	if got, kept := Accept(State{}, first, Escalated{Valid: true}); len(kept) != 1 || len(got.Lanes) != 0 {
+		t.Errorf("an unescalated first problem was saved: %+v kept %v", got, kept)
+	}
+}

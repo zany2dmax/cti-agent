@@ -13,6 +13,8 @@ fleet-health \- the lanes' health reports, for the check-in and for a person
 .br
 .B fleet\-health commit \-\-pending
 .I FILE
+.B \-\-verdict
+.I FILE
 .RB [ \-\-home
 .IR DIR ]
 .RB [ \-\-state
@@ -46,9 +48,12 @@ The state the beat will have been told is written to
 .BR \-\-pending .
 .PP
 .B commit
-saves that state, once the beat has finished, so each change reaches the
-model once. A beat that failed is not committed, and the next beat is told
-the same changes.
+saves what the beat dealt with, once it has finished and its verdict is
+checked, so each change reaches the model once. Without a valid verdict
+nothing is saved. A lane with a new accident is saved only when the beat
+escalated (the guard counted an alert) or marked the lane held or failed;
+otherwise it keeps its old state, the lane is named on standard output, and
+the next beat is told the same change. A beat that failed is not committed.
 .PP
 .B show
 prints every lane's report, one line each: coverage, open accidents, gaps by
@@ -77,6 +82,12 @@ The lanes' health contracts. Default:
 write the next state here.
 .BR commit :
 the state to save.
+.TP
+.BI \-\-verdict " FILE"
+.BR commit :
+the beat's checked verdict, as
+.B cti\-checkin\-verdict \-\-out
+saved it.
 .TP
 .BI \-\-state " FILE"
 The state file. Default:
