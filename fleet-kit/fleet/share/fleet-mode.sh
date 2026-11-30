@@ -133,12 +133,14 @@ fleet_dryrun_dir() {
 # environment second.
 #
 # fleet_secrets_from_credentials - call right after sourcing the settings
-# files. For every secret systemd provided as a file, unset any environment
-# copy (one written by mistake in a settings file, say, or handed down by
-# whoever started this), so no child of this runner inherits it: the child
-# reads the file instead. Secrets with no credential are left alone.
+# files. Under systemd, unset every secret's environment copy: each one
+# systemd provided as a file, and each one credentials.map names (a secret
+# left in a settings file and never stored). No child of this runner inherits
+# one, and fleet_secret reads only the file (pre-release review, 2026-11-30:
+# a secret in a settings file was used and handed down). Outside systemd (a
+# developer's checkout) nothing is unset.
 fleet_secrets_from_credentials() {
-  local d="${CREDENTIALS_DIRECTORY:-}" f n
+  local d="${CREDENTIALS_DIRECTORY:-}" f n map="${FLEET_CODE:-}/share/credentials.map"
   [ -n "$d" ] && [ -d "$d" ] || return 0
   for f in "$d"/*; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -146,15 +148,22 @@ fleet_secrets_from_credentials() {
     case "$n" in *[!A-Z0-9_]*|[!A-Z]*|'') continue ;; esac
     unset "$n" 2>/dev/null || true
   done
+  [ -f "$map" ] || return 0
+  # shellcheck disable=SC2013 # the map is names separated by spaces
+  for n in $(sed -e '/^[[:space:]]*#/d' -e 's/^[^[:space:]]*//' "$map"); do
+    case "$n" in *[!A-Z0-9_]*|[!A-Z]*|'') continue ;; esac
+    unset "$n" 2>/dev/null || true
+  done
 }
 
-# fleet_secret NAME - print a secret: its credential when systemd provided
-# one, else the environment. $( ) drops the trailing newline either way.
+# fleet_secret NAME - print a secret: its credential. Only outside systemd (a
+# developer's checkout) does it fall back to the environment. $( ) drops the
+# trailing newline either way.
 fleet_secret() {
   local n="$1" d="${CREDENTIALS_DIRECTORY:-}"
   case "$n" in *[!A-Z0-9_]*|[!A-Z]*|'') return 1 ;; esac
-  if [ -n "$d" ] && [ -f "$d/$n" ] && [ ! -L "$d/$n" ]; then
-    head -c 65536 "$d/$n"
+  if [ -n "$d" ]; then
+    if [ -f "$d/$n" ] && [ ! -L "$d/$n" ]; then head -c 65536 "$d/$n"; fi
   else
     printf '%s' "${!n:-}"
   fi

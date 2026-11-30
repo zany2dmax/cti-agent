@@ -22,6 +22,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/zany2dmax/cti-agent/internal/layout"
 )
 
 var credName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
@@ -50,9 +52,12 @@ func credentialFile(name string) string {
 // HasCredential reports whether systemd provided name as a credential.
 func HasCredential(name string) bool { return credentialFile(name) != "" }
 
-// Secret returns a secret's value: from its systemd credential when there is
-// one, else from the environment. A trailing
-// newline, as `echo ... | systemd-creds encrypt` leaves, is removed.
+// Secret returns a secret's value: from its systemd credential. Only a process
+// systemd gave no credentials at all (a developer's checkout, a test) falls
+// back to the environment: under systemd a secret left in a settings file was
+// used, and inherited by every child, contradicting "no secret is in a
+// settings file or in a unit's environment" (pre-release review, 2026-11-30).
+// A trailing newline, as `echo ... | systemd-creds encrypt` leaves, is removed.
 func Secret(name string) string {
 	if p := credentialFile(name); p != "" {
 		// #nosec G304 -- p is $CREDENTIALS_DIRECTORY/NAME, a folder systemd
@@ -66,5 +71,49 @@ func Secret(name string) string {
 			}
 		}
 	}
+	if underSystemd() {
+		return ""
+	}
 	return os.Getenv(name)
+}
+
+// underSystemd is true when systemd gave this process a credentials folder.
+func underSystemd() bool { return strings.TrimSpace(os.Getenv("CREDENTIALS_DIRECTORY")) != "" }
+
+// dropSecretCopies unsets, under systemd, every secret's environment copy:
+// each name systemd provided as a file, and each name credentials.map lists
+// (a secret left in a settings file that was never stored). A child then
+// inherits none of them, and Secret reads the file. Load calls it.
+func dropSecretCopies() {
+	if !underSystemd() {
+		return
+	}
+	dir := strings.TrimSpace(os.Getenv("CREDENTIALS_DIRECTORY"))
+	names := map[string]bool{}
+	if ents, err := os.ReadDir(dir); err == nil {
+		for _, e := range ents {
+			names[e.Name()] = true
+		}
+	}
+	code := strings.TrimSpace(os.Getenv("FLEET_CODE"))
+	if code == "" {
+		code = filepath.Dir(filepath.Dir(layout.Bin("x")))
+	}
+	// #nosec G304 -- the fleet's own generated map, root-owned under FLEET_CODE
+	if b, err := os.ReadFile(filepath.Join(code, "share", "credentials.map")); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				continue
+			}
+			f := strings.Fields(line)
+			for i := 1; i < len(f); i++ {
+				names[f[i]] = true
+			}
+		}
+	}
+	for n := range names {
+		if credName.MatchString(n) {
+			_ = os.Unsetenv(n)
+		}
+	}
 }

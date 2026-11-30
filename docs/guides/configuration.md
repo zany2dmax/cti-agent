@@ -267,9 +267,10 @@ Then run the lane's dry run (as in 11n).
 ## Coming from 1.x
 
 A 1.x box kept every setting and secret in one file, `/etc/cti-agent/fleet.env`.
-Nothing in 2.0 reads it. `cti-agent-doctor`, `sudo cti-agent fleet-config
-check` and the installer all report one that is still there. Convert it in
-two steps; neither prints a value:
+Nothing in 2.0 reads it. The first update to 2.0 stops before it installs
+anything of 2.0: it installs only the two conversion tools, makes the old
+file root-only, and prints these steps. Convert it, then run
+`sudo cti-agent-update --for-real` again. Neither step prints a value:
 
 1. **Secrets.** `sudo cti-agent-secrets import --dry-run`, then
    `sudo cti-agent-secrets import`. It stores each secret and login the file
@@ -279,7 +280,10 @@ two steps; neither prints a value:
    keeping every line and the comments above it, and moves the old file
    aside, root-only. It refuses while a secret is still in the file.
 
-Then run `sudo cti-agent fleet-config check` and each lane's dry run (11n).
+Then run the update again, `sudo cti-agent fleet-config check`, and each
+lane's dry run (11n). A file left over after that (`cti-agent-doctor`,
+`fleet-config check` and the installer report one) is root-only and read by
+nothing: once every secret in it is stored, delete it.
 `sudo cti-agent-settings status` shows where a box stands. The man pages
 cti-agent-secrets(1) and cti-agent-settings(1) have the details.
 

@@ -54,8 +54,46 @@ Fixed issues found by the pre-release review of 2.0-rc7:
   - A quote shorter than 15 characters is not evidence. One word is in
     almost any request, so it proved nothing.
 
+- **A secret left in a settings file is neither used nor inherited.** Under
+  systemd a secret is read only from its credential: `fleetenv.Secret` and
+  `fleet_secret` fall back to the environment only where systemd gave no
+  credentials at all (a developer's checkout). Every Go command and every
+  runner unsets the environment copy of every secret, the ones it has as
+  files and every name `credentials.map` lists, so a half-moved box no longer
+  hands a secret to a child such as the check-in's model. The installer names
+  each secret it finds written in a settings file.
+- **The old `fleet.env` is locked to root, and `cti-agent-secrets` won't run
+  one someone else could write.** The installer makes a leftover file
+  `root:root 0600`, since it may still hold every secret in plain text.
+  `cti-agent-secrets status` and `import` have bash read it as root, so they
+  now refuse a file that isn't the caller's own, or that group or others
+  can write.
+- **Root no longer creates folders inside the service account's own.** The
+  installer made `state/`, `reports/` and `archive/` as root inside a folder
+  the account owns, so a symlink planted there would have handed its target
+  to the account. They are now made as the account, and a symlink stops the
+  install.
+
 ### Fixed
 
+- **The first update of a 1.x box stops before it installs anything of 2.0.**
+  An unsplit box got the 2.0 units, whose lanes then ran with no settings,
+  and whose failure alert had none either to say so. Preflight now installs
+  only the two conversion tools and the manifest they read, makes the old
+  file root-only, prints the two steps, and stops. The operator converts it
+  and runs the update again.
+- **The installer's reachability checks run again.** They looked for the
+  scanner, Jira, CrowdStrike, GoDaddy, Proofpoint and Claude settings in the
+  settings files, where 2.0 never keeps them, so on a converted box they were
+  skipped, and the Qualys one warned "unset". They now check the stored
+  credentials, and read the three API hosts from theirs as root.
+- **A rollback leaves the database as the lanes need it.** The restored
+  `memory.db` was root's (the snapshot is written by root), so every lane got
+  a read-only database right after "rolled back". It now goes back owned as
+  the state folder is, 0600, with its stale write-ahead files removed, and
+  never through a symlink. The snapshot also keeps the digest's own binary,
+  which it left out, and a rollback keeps the quarantine folder instead of
+  wiping it.
 - **Advisory triage says when its Falcon lookups failed.** Falcon can be
   reachable and still refuse every query (an expired secret, a lost scope).
   A failed indicator lookup then read as "looked, not seen" in FLEET

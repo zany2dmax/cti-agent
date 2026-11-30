@@ -74,6 +74,8 @@ class UpdateFedora(unittest.TestCase):
             for d in ("opt/cti-agent/bin", "etc/cti-agent/fleet.d", "etc/systemd/system", "var/lib/cti-agent/state"):
                 (r / d).mkdir(parents=True)
             (r / "opt/cti-agent/bin/cti-scout").write_text("old binary\n")
+            (r / "opt/cti-agent/agent").mkdir()
+            (r / "opt/cti-agent/agent/cti-agent").write_text("old agent binary\n")
             (r / "etc/cti-agent/fleet.d/00-core.env").write_text("DIGEST_TO=old@example.com\n")
             (r / "etc/systemd/system/cti-agent-scout.service").write_text("[Unit]\nDescription=old\n")
             (r / "etc/systemd/system/other.service").write_text("not the fleet's\n")
@@ -240,6 +242,9 @@ echo "new binary" > {self.root}/opt/cti-agent/bin/cti-scout
 echo "new" > {self.root}/opt/cti-agent/bin/cti-added-by-new
 echo "DIGEST_TO=new@example.com" > {self.root}/etc/cti-agent/fleet.d/00-core.env
 echo "[Unit]" > {self.root}/etc/systemd/system/cti-agent-new.service
+echo "new agent binary" > {self.root}/opt/cti-agent/agent/cti-agent
+mkdir -p {self.root}/etc/cti-agent/quarantine/run1 && echo "moved aside" > {self.root}/etc/cti-agent/quarantine/run1/x
+echo "stale" > {self.root}/var/lib/cti-agent/state/memory.db-wal
 python3 -c "import sqlite3; d=sqlite3.connect('{self.root}/var/lib/cti-agent/state/memory.db'); d.execute(\\"UPDATE m SET v='migrated'\\"); d.commit()"
 exit 7
 ''')
@@ -259,6 +264,13 @@ exit 7
         self.assertTrue((b / "etc/systemd/system/cti-agent-scout.service").exists())
         self.assertEqual((b / "etc/systemd/system/other.service").read_text(), "not the fleet's\n")
         import sqlite3
+        # Pre-release review, 2026-11-30: the digest's binary is in the
+        # snapshot, the quarantine the failed install made is kept, and the
+        # database goes back 0600 with its stale write-ahead file gone.
+        self.assertEqual((b / "opt/cti-agent/agent/cti-agent").read_text(), "old agent binary\n")
+        self.assertEqual((b / "etc/cti-agent/quarantine/run1/x").read_text(), "moved aside\n")
+        self.assertFalse((b / "var/lib/cti-agent/state/memory.db-wal").exists())
+        self.assertEqual(oct((b / "var/lib/cti-agent/state/memory.db").stat().st_mode & 0o777), "0o600")
         db = sqlite3.connect(b / "var/lib/cti-agent/state/memory.db")
         self.assertEqual(db.execute("SELECT v FROM m").fetchone()[0], "before")
         db.close()

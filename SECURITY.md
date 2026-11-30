@@ -202,10 +202,13 @@ This is how a secret reaches a program
   secrets its programs read. systemd decrypts them into
   `$CREDENTIALS_DIRECTORY`, a private in-memory folder for that run, and
   removes it when the run ends, however it ends.
-- **In the program.** `fleetenv.Secret` (Go), `secret()` (Python) and
-  `fleet_secret` (bash) read the file first. A runner unsets the environment
-  copy of every secret it has as a file, and `fleetenv.Load` won't copy one
-  back from a settings file, so children don't inherit it. The model token is
+- **In the program.** `fleetenv.Secret` (Go) and `fleet_secret` (bash) read
+  only the credential file under systemd; the environment is read only where
+  systemd gave no credentials at all (a developer's checkout). Every Go
+  command (`fleetenv.Load`) and every runner unsets the environment copy of
+  every secret, the ones it has as files and every name `credentials.map`
+  lists, so a secret left in a settings file is neither used nor inherited.
+  The installer names any secret it finds written in a settings file. The model token is
   exported only in the subshell that starts `claude`. The check-in beat's
   model still holds `CREDENTIALS_DIRECTORY` (a path), because the commands
   it is granted read their secrets there. `checkin-bash-guard` refuses

@@ -79,6 +79,7 @@ func Sources() string {
 // A later file wins, so the lane's own file can override core. Load sets only
 // what is still unset, so it reads the files last first.
 func Load() int {
+	dropSecretCopies()
 	n := 0
 	files := Files()
 	for i := len(files) - 1; i >= 0; i-- {

@@ -423,6 +423,33 @@ org_compose() {
   "$SRC/bin/org-pack" compose "$1" "${ORG_PACK:+$ORG_PACK/$2}" | layout_relocate > "$3"
 }
 
+# A 1.x BOX THAT HAS NOT BEEN SPLIT YET: stop here, before any unit, runner or
+# binary of 2.0 is installed. 2.0 reads only fleet.d, so installing over the
+# old single file left timers firing lanes with no settings at all, and an
+# OnFailure alert with none either to say so (pre-release review, 2026-11-30).
+# Only what the conversion needs goes in: the two tools and the manifest they
+# read. The old file is locked to root while it still holds every secret.
+# The operator converts it, then runs the update again.
+if [ -f "$CONF_DIR/fleet.env" ] && [ ! -f "$CONF_DIR/fleet.d/00-core.env" ]; then
+  bad "$CONF_DIR/fleet.env holds this box's settings (1.x); 2.0 reads only $CONF_DIR/fleet.d"
+  run chown root:root "$CONF_DIR/fleet.env"
+  run chmod 0600 "$CONF_DIR/fleet.env"
+  run install -d -m 0755 -o root -g root "$CODE_DIR" "$CODE_DIR/share"
+  run install -m 0644 -o root -g root "$SRC/fleet/settings.manifest" "$CODE_DIR/settings.manifest"
+  run install -m 0644 -o root -g root "$SRC/fleet/credentials.map" "$CODE_DIR/share/credentials.map"
+  run install -m 0644 -o root -g root "$SRC/fleet/lane-settings.list" "$CODE_DIR/share/lane-settings.list"
+  if [ ! -d "$CREDSTORE_DIR" ]; then run install -d -m 0700 -o root -g root "$CREDSTORE_DIR"; fi
+  run install -m 0755 -o root -g root "$SRC/bin/cti-agent-secrets" /usr/local/sbin/cti-agent-secrets
+  run install -m 0755 -o root -g root "$SRC/bin/cti-agent-settings" /usr/local/sbin/cti-agent-settings
+  info "Nothing of 2.0 is installed yet. Convert the file, then run the update again:"
+  info "  1. sudo cti-agent-secrets import --dry-run, then sudo cti-agent-secrets import"
+  info "     (stores each secret as a credential), then delete those lines from the file"
+  info "  2. sudo cti-agent-settings split --dry-run, then sudo cti-agent-settings split --for-real"
+  info "     (writes fleet.d and moves the old file aside)"
+  info "See \"Coming from 1.x\" in docs/guides/configuration.md."
+  bail 1
+fi
+
 # ───────────────────────────────────────────────────── service account ───────
 bold "Service account: $FLEET_USER"
 if id "$FLEET_USER" >/dev/null 2>&1; then
@@ -441,8 +468,18 @@ fi
 bold "Layout"
 run install -d -m 0755 -o root -g root "$CODE_DIR" "$CODE_DIR/bin" "$CODE_DIR/share"
 run install -d -m 0750 -o root -g "$FLEET_GROUP" "$CONF_DIR"
-run install -d -m 0750 -o "$FLEET_USER" -g "$FLEET_GROUP" \
-    "$STATE_DIR" "$STATE_DIR/state" "$STATE_DIR/reports" "$STATE_DIR/archive"
+run install -d -m 0750 -o "$FLEET_USER" -g "$FLEET_GROUP" "$STATE_DIR"
+# Inside the service account's own folder, root creates nothing: the account
+# could have put a symlink at any of these, and root's install -d would follow
+# it and hand the target (say /usr/local/sbin) to the account (pre-release
+# review, 2026-11-30). They are made as the account, and a link stops here.
+for sub in state reports archive; do
+  if [ -L "$STATE_DIR/$sub" ]; then
+    bad "$STATE_DIR/$sub is a symbolic link - refusing to install over it (look at where it points, then remove it)"
+    bail 1
+  fi
+  run sudo -u "$FLEET_USER" install -d -m 0750 "$STATE_DIR/$sub"
+done
 info "$CODE_DIR   code   (root:root 0755, read-only to the service)"
 info "$CONF_DIR   config (root:$FLEET_GROUP 0750)"
 info "$STATE_DIR  state  ($FLEET_USER:$FLEET_GROUP 0750)"
@@ -848,15 +885,14 @@ bold "Config"
 # install: the box is no worse for being installed, and the fix is the
 # operator's to make (the file holds their settings and secrets).
 if [ -f "$CONF_DIR/fleet.env" ]; then
-  warn "$CONF_DIR/fleet.env is still here, and nothing reads it since 2.0:"
+  # Preflight stopped an unsplit box, so fleet.d is here. The leftover may
+  # still hold every secret in plain text: root-only until it is deleted.
+  run chown root:root "$CONF_DIR/fleet.env"
+  run chmod 0600 "$CONF_DIR/fleet.env"
+  warn "$CONF_DIR/fleet.env is still here, and nothing reads it since 2.0 (now root-only):"
   info "  a setting or secret that is only in it is not set."
-  if [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
-    info "  fleet.d is split already: store any secret still in it (sudo cti-agent-secrets status,"
-    info "  then import), copy any setting still needed into fleet.d, then delete it."
-  else
-    info "  Store its secrets (sudo cti-agent-secrets import), delete their lines, then split the"
-    info "  rest into fleet.d: sudo cti-agent-settings split --dry-run, then --for-real."
-  fi
+  info "  fleet.d is split already: store any secret still in it (sudo cti-agent-secrets status,"
+  info "  then import), copy any setting still needed into fleet.d, then delete it."
 fi
 if [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
   # Keep them, and own them: root writes, the service account reads.
@@ -877,11 +913,16 @@ if [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
     [ "$before" = "$after" ] || warn "${f#"$CONF_DIR"/}: corrected $before -> $after"
   done
   check_layout_paths
-elif [ -f "$CONF_DIR/fleet.env" ]; then
-  # A 1.x box not split yet. No fleet.d is written beside it: split refuses
-  # once one exists, and it is split that carries the operator's settings
-  # over. The paths are checked on the next run, once fleet.d is there.
-  info "no $CONF_DIR/fleet.d yet - none written, so the split above can make it"
+  # A secret written in a settings file is not used since 2.0 (only its
+  # credential is), but it sits in plain text where the service account can
+  # read it. Names only, never values: store it, then delete the line.
+  leaked="$(awk '/^key:/ {k=$2} /^(secret|credential): yes/ && k {print k; k=""}' "$SRC/fleet/settings.manifest" \
+    | while read -r n; do grep -lq "^[[:space:]]*\(export[[:space:]]\+\)\?$n=[^[:space:]]" "$CONF_DIR"/fleet.d/*.env 2>/dev/null \
+      && printf '%s ' "$n"; done || true)"
+  if [ -n "$leaked" ]; then
+    warn "a secret is written in a settings file, where it is not used: $leaked"
+    info "  store each (sudo cti-agent-secrets set NAME), then delete its line from $CONF_DIR/fleet.d"
+  fi
 else
   # A new box: every example file, as fleet.d holds them. Optional settings
   # are commented out; the rest are empty until set, by hand or with
@@ -969,31 +1010,48 @@ reach_cfg() {
     *) reach "$2" "${3:-443}" ;;
   esac
 }
+# The secrets, their logins and the API hosts are systemd credentials, not
+# settings, so cfgval never saw them and these checks never ran on a split box
+# (pre-release review, 2026-11-30). have NAME: set in the settings, or stored
+# (credentials.stored, names only). hostof NAME: an API base URL from the
+# settings or, as root, from its credential; only its host is used or shown.
+STORED_NAMES="$CONF_DIR/credentials.stored"
+have() {
+  [ -n "$(cfgval "$1")" ] || grep -qx "$1" "$STORED_NAMES" 2>/dev/null
+}
+hostof() {
+  local v
+  v="$(cfgval "$1")"
+  if [ -z "$v" ] && grep -qx "$1" "$STORED_NAMES" 2>/dev/null && [ -f "$CREDSTORE_DIR/$1" ]; then
+    v="$(systemd-creds decrypt --name="$1" "$CREDSTORE_DIR/$1" - 2>/dev/null || true)"
+  fi
+  urlhost "$v"
+}
 if [ -n "$(settings_files)" ]; then
   checked=0
   if [ "$(cfgval LOOKUP_PROVIDER)" != none ]; then
-    if [ -n "$(cfgval QUALYS_BASE_URL)" ]; then
-      reach_cfg "Qualys pod" "$(urlhost "$(cfgval QUALYS_BASE_URL)")"; checked=1
+    if have QUALYS_BASE_URL; then
+      reach_cfg "Qualys pod" "$(hostof QUALYS_BASE_URL)"; checked=1
     else
-      warn "QUALYS_BASE_URL is unset - the Qualys lanes cannot run"
+      warn "QUALYS_BASE_URL is neither set nor stored - the Qualys lanes cannot run (sudo cti-agent-secrets set QUALYS_BASE_URL)"
     fi
   fi
   # Scoped tokens go through api.atlassian.com whatever JIRA_BASE_URL says.
-  if [ -n "$(cfgval JIRA_CLOUD_ID)" ]; then
+  if have JIRA_CLOUD_ID; then
     reach_cfg "Jira" api.atlassian.com; checked=1
-  elif [ -n "$(cfgval JIRA_API_TOKEN)" ]; then
-    reach_cfg "Jira" "$(urlhost "$(cfgval JIRA_BASE_URL)")"; checked=1
+  elif have JIRA_API_TOKEN; then
+    reach_cfg "Jira" "$(hostof JIRA_BASE_URL)"; checked=1
   fi
-  if [ -n "$(cfgval FALCON_BASE_URL)" ]; then
-    reach_cfg "CrowdStrike" "$(urlhost "$(cfgval FALCON_BASE_URL)")"; checked=1
+  if have FALCON_BASE_URL; then
+    reach_cfg "CrowdStrike" "$(hostof FALCON_BASE_URL)"; checked=1
   fi
-  if [ -n "$(cfgval GODADDY_PAT)" ]; then
+  if have GODADDY_PAT; then
     reach_cfg "GoDaddy" api.godaddy.com; checked=1
   fi
-  if [ -n "$(cfgval POD_CLUSTER_ID)" ]; then
+  if have POD_CLUSTER_ID; then
     reach_cfg "Proofpoint on Demand log" logstream.proofpoint.com; checked=1
   fi
-  if [ -n "$(cfgval ANTHROPIC_API_KEY)$(cfgval ANTHROPIC_AUTH_TOKEN)$(cfgval CLAUDE_CODE_OAUTH_TOKEN)" ]; then
+  if have ANTHROPIC_API_KEY || have ANTHROPIC_AUTH_TOKEN || have CLAUDE_CODE_OAUTH_TOKEN; then
     reach_cfg "Claude (check-in)" api.anthropic.com; checked=1
   fi
   [ "$checked" = 1 ] || info "nothing in the settings names a further host to check yet"

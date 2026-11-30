@@ -5173,6 +5173,21 @@ class SecretsAsCredentials(unittest.TestCase):
         return subprocess.run([sys.executable, str(self.TOOL), *args], env=self.env, input=stdin,
                               capture_output=True, text=True, check=False)
 
+    def test_an_old_file_others_could_write_is_not_run(self):
+        """bash runs the old file as code, as root: one writable by group or
+        others is refused before it is read (pre-release review, 2026-11-30)."""
+        old = self.tmp / "fleet.env"
+        old.write_text("CLIENT_SECRET=client-value-1\n")
+        old.chmod(0o666)
+        for args in (("status",), ("import",)):
+            r = self.run_tool(*args)
+            self.assertNotEqual(r.returncode, 0, args)
+            self.assertIn("refusing to read", r.stderr)
+            self.assertNotIn("client-value-1", r.stdout + r.stderr)
+        self.assertFalse(self.store.exists() and any(self.store.iterdir()), "a refused file was imported")
+        old.chmod(0o600)
+        self.assertEqual(self.run_tool("import").returncode, 0)
+
     def test_import_stores_known_secrets_and_never_shows_a_value(self):
         (self.tmp / "fleet.env").write_text(
             "CLIENT_SECRET=client-value-1  # a note bash ignores\nJIRA_API_TOKEN='jira-value-2'\nCLIENT_ID=app-id-3\n"
@@ -5233,11 +5248,21 @@ class SecretsAsCredentials(unittest.TestCase):
                   "fleet_secrets_from_credentials\n"
                   'echo "env=${CLIENT_SECRET:-unset} jira=${JIRA_API_TOKEN:-unset}"\n'
                   'echo "read=$(fleet_secret CLIENT_SECRET) jira=$(fleet_secret JIRA_API_TOKEN)"\n')
-        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
-                           env={"PATH": os.environ["PATH"], "CREDENTIALS_DIRECTORY": str(creds),
-                                "CLIENT_SECRET": "from-env", "JIRA_API_TOKEN": "jira-env"})
-        self.assertIn("env=unset jira=jira-env", r.stdout, r.stderr)
-        self.assertIn("read=from-file jira=jira-env", r.stdout)
+        code = self.tmp / "code"
+        (code / "share").mkdir(parents=True, exist_ok=True)
+        (code / "share" / "credentials.map").write_text("# names\ncti-jira JIRA_API_TOKEN JIRA_EMAIL\n")
+        env = {"PATH": os.environ["PATH"], "CREDENTIALS_DIRECTORY": str(creds), "FLEET_CODE": str(code),
+               "CLIENT_SECRET": "from-env", "JIRA_API_TOKEN": "jira-env"}
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False, env=env)
+        # Under systemd every secret's copy goes, stored or not, and a secret
+        # with no credential is not read from the environment (pre-release
+        # review, 2026-11-30: a secret left in a settings file was used).
+        self.assertIn("env=unset jira=unset", r.stdout, r.stderr)
+        self.assertIn("read=from-file jira=\n", r.stdout)
+        # Outside systemd (a developer's checkout) the environment is it.
+        del env["CREDENTIALS_DIRECTORY"]
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False, env=env)
+        self.assertIn("read=from-env jira=jira-env", r.stdout, r.stderr)
 
     def test_every_runner_drops_credential_secrets_once_both_files_are_loaded(self):
         """The call must come after the settings files are sourced (or the copy comes

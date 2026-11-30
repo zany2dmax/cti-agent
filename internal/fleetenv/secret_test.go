@@ -16,9 +16,43 @@ func TestSecretPrefersTheCredential(t *testing.T) {
 	if got := Secret("CLIENT_SECRET"); got != "from-credential" {
 		t.Fatalf("Secret = %q", got)
 	}
+	// Under systemd a secret comes only from its credential: one left in a
+	// settings file is not used (pre-release review, 2026-11-30).
 	t.Setenv("JIRA_API_TOKEN", "env-only")
-	if got := Secret("JIRA_API_TOKEN"); got != "env-only" {
-		t.Fatalf("no credential: Secret = %q, want the environment", got)
+	if got := Secret("JIRA_API_TOKEN"); got != "" {
+		t.Fatalf("no credential under systemd: Secret = %q, want nothing", got)
+	}
+}
+
+// Load drops every secret's environment copy under systemd, stored or not, so
+// no child inherits one; a plain setting is kept.
+func TestLoadDropsEverySecretsEnvironmentCopy(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "CLIENT_SECRET"), []byte("cred"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(code, "share"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(code, "share", "credentials.map"),
+		[]byte("# names\ncti-jira JIRA_API_TOKEN JIRA_EMAIL\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CREDENTIALS_DIRECTORY", dir)
+	t.Setenv("FLEET_CODE", code)
+	t.Setenv("FLEET_ENV_FILES", "")
+	t.Setenv("CLIENT_SECRET", "a-copy")
+	t.Setenv("JIRA_API_TOKEN", "left-in-a-settings-file")
+	t.Setenv("GRAPH_FOLDER", "Inbox")
+	Load()
+	for _, n := range []string{"CLIENT_SECRET", "JIRA_API_TOKEN"} {
+		if v, ok := os.LookupEnv(n); ok {
+			t.Errorf("%s is still in the environment (%q)", n, v)
+		}
+	}
+	if os.Getenv("GRAPH_FOLDER") != "Inbox" {
+		t.Error("a plain setting was dropped")
 	}
 }
 

@@ -87,6 +87,10 @@ snapshot() {
   git -C "$kit" rev-parse HEAD > "$d/kit-rev"
   if [ -d "$CODE/agent/.git" ]; then git -C "$CODE/agent" rev-parse HEAD > "$d/agent-rev"; fi
   if [ -d "$CODE" ]; then tar -czf "$d/code.tgz" -C "$CODE" --exclude ./agent .; fi
+  # The digest's binary is built inside the agent checkout, which the tarball
+  # leaves out and git reset does not touch: kept on its own, so a rollback
+  # does not run the new binary with the old runners.
+  if [ -f "$CODE/agent/cti-agent" ]; then cp -p -- "$CODE/agent/cti-agent" "$d/agent-bin"; fi
   if [ -d "$CONF" ]; then tar -czf "$d/conf.tgz" -C "$CONF" .; fi
   ( cd "$UNITS" 2>/dev/null && shopt -s nullglob && set -- cti-agent-* && \
     if [ $# -gt 0 ]; then tar -czf "$d/units.tgz" "$@"; fi ) || true
@@ -136,17 +140,36 @@ restore() {
     find "$CODE" -mindepth 1 -maxdepth 1 ! -name agent -exec rm -rf -- {} +
     tar -xzf "$d/code.tgz" -C "$CODE"
   fi
+  if [ -f "$d/agent-bin" ] && [ -d "$CODE/agent" ]; then
+    cp -p -- "$d/agent-bin" "$CODE/agent/cti-agent"
+  fi
+  # The quarantine stays: it holds what the failed install moved out of the
+  # way, and is in neither the snapshot nor anywhere else.
   if [ -f "$d/conf.tgz" ]; then
-    find "$CONF" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-    tar -xzf "$d/conf.tgz" -C "$CONF"
+    find "$CONF" -mindepth 1 -maxdepth 1 ! -name quarantine -exec rm -rf -- {} +
+    tar -xzf "$d/conf.tgz" -C "$CONF" --exclude ./quarantine
   fi
   if [ -f "$d/units.tgz" ]; then
     ( cd "$UNITS" && shopt -s nullglob && set -- cti-agent-* && if [ $# -gt 0 ]; then rm -rf -- "$@"; fi )
     tar -xzf "$d/units.tgz" -C "$UNITS"
     if command -v systemctl >/dev/null && [ -z "$R" ]; then systemctl daemon-reload; fi
   fi
+  # The copy was written by root, so cp -p made the live database root's and
+  # every lane read-only on it (pre-release review, 2026-11-30). It goes back
+  # owned as the state folder is, the service account's, mode 0600, with the
+  # old write-ahead files gone, and never through a link.
   if [ "$with_db" = 1 ] && [ -f "$d/memory.db" ]; then
-    cp -p -- "$d/memory.db" "$STATE_DB"
+    if [ -L "$STATE_DB" ]; then
+      echo "update-fedora: $STATE_DB is a symbolic link - the database was not put back" >&2
+      return 1
+    fi
+    local own
+    own="$(python3 -c 'import os, sys; s = os.stat(sys.argv[1]); print(f"{s.st_uid}:{s.st_gid}")' "$(dirname "$STATE_DB")")"
+    rm -f -- "$STATE_DB-wal" "$STATE_DB-shm"
+    cp -- "$d/memory.db" "$STATE_DB.restore"
+    chown "$own" "$STATE_DB.restore"
+    chmod 0600 "$STATE_DB.restore"
+    mv -f -- "$STATE_DB.restore" "$STATE_DB"
   fi
   return 0
 }
