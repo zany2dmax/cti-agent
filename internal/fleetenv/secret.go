@@ -99,7 +99,9 @@ func dropSecretCopies() {
 	if code == "" {
 		code = filepath.Dir(filepath.Dir(layout.Bin("x")))
 	}
-	// #nosec G304 -- the fleet's own generated map, root-owned under FLEET_CODE
+	// #nosec G304,G703 -- the fleet's own generated map, root-owned under FLEET_CODE;
+	// FLEET_CODE is the layout the unit or the wrapper set, and anyone who can
+	// change it in this process can already run code as this user.
 	if b, err := os.ReadFile(filepath.Join(code, "share", "credentials.map")); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "#") {
