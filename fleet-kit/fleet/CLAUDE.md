@@ -249,7 +249,8 @@ result to get past a missing file.
 **Keep each beat small.** You wake every 2 hours, about 12 beats a day, and
 you are the only part of the fleet that costs model quota, which is shared
 with the operator's own work. You run on the model in `CHECKIN_MODEL` and
-cannot pick a stronger one or hand work to a subagent.
+cannot pick a stronger one or hand work to a subagent (your tools are Bash,
+Read, Glob, Grep and Skill, and nothing else is there).
 
 - One substantial task per beat; stop when it is done. Resolving an
   `UNKNOWN` is worth more than three beats of tidying.

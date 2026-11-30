@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -513,7 +514,9 @@ func bump(dir, name, kind string, limit int) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = f.Close() }()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	// With a deadline: a lock that never comes back would hang the hook, and
+	// the call is refused instead (the hook fails closed either way).
+	if err := lockWithin(f, lockWait); err != nil {
 		return false, err
 	}
 	raw, err := readAll(f)
@@ -595,4 +598,23 @@ func readAll(f *os.File) ([]byte, error) {
 	var buf bytes.Buffer
 	_, err := buf.ReadFrom(f)
 	return buf.Bytes(), err
+}
+
+// lockWait bounds how long bump waits for the counter file's lock. Two calls
+// of one beat take it for microseconds; anything near this means something
+// is wrong, and a refused call is the safe answer.
+const lockWait = 5 * time.Second
+
+func lockWithin(f *os.File, wait time.Duration) error {
+	deadline := time.Now().Add(wait)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
+			return fmt.Errorf("the call counter is locked (%v)", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }

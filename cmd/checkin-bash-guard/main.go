@@ -102,6 +102,11 @@ func run(stdin io.Reader, stderr io.Writer, getenv func(string) string, argv0 st
 	return 2
 }
 
+// BeatTools are the only tools the check-in has: run-checkin passes the same
+// list as --tools (a test holds the two together). Bash is checked call by
+// call below; the rest only read.
+var BeatTools = map[string]bool{"Bash": true, "Read": true, "Glob": true, "Grep": true, "Skill": true}
+
 type guard struct {
 	getenv  func(string) string
 	binDirs map[string]bool
@@ -181,6 +186,13 @@ func (g guard) verdict(event any) string {
 		return "hook input is not a JSON object"
 	}
 	if ev["tool_name"] != "Bash" {
+		// The hook matches every tool, so a tool the beat was not given
+		// (a new built-in in a later Claude Code, a subagent) is refused here
+		// even if --tools no longer removes it (pre-release review, 2026-11-30).
+		name, _ := ev["tool_name"].(string)
+		if !BeatTools[name] {
+			return fmt.Sprintf("the check-in may not use the %q tool", name)
+		}
 		return ""
 	}
 	input := ev["tool_input"]

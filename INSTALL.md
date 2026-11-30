@@ -183,9 +183,11 @@ What each setting means: [RUNBOOK 11m](docs/guides/configuration.md#11m-checking
 Only the check-in calls Claude. Skip this step if `FLEET_LANES` leaves out
 `checkin`.
 
-**Install Claude Code system-wide**, from the signed dnf repository. The
-check-in refuses a copy in the service account's own home, which the account
-could replace. Add the repository:
+**Install Claude Code system-wide**, from the signed dnf repository, version
+2.1.295 or later: the check-in refuses an older one, which would ignore the
+setting that makes its guard fail closed. It also refuses a copy in the
+service account's own home, which the account could replace. Add the
+repository:
 
 ```bash
 sudo tee /etc/yum.repos.d/claude-code.repo <<'REPO'

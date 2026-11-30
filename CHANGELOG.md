@@ -74,6 +74,23 @@ Fixed issues found by the pre-release review of 2.0-rc7:
   to the account. They are now made as the account, and a symlink stops the
   install.
 
+- **The check-in's guard fails closed, sees every tool, and the beat has a
+  fixed set of tools.** Claude Code lets a call through when its hook can't
+  start, crashes or times out, and the guard ran only on Bash.
+  - The hook now runs on every tool (matcher `*`), with a 15-second timeout
+    and `"onFailure": "block"`. The guard refuses any tool outside Bash, Read,
+    Glob, Grep and Skill, and its call-counter lock gives up after 5 seconds
+    and refuses, instead of waiting for ever.
+  - The beat starts with `--tools` naming those five, so no other built-in
+    tool (a subagent, a scheduler, one a later release adds) is in its
+    session. A test holds the two lists together.
+  - `Read` deny rules keep the beat's file tools out of its credentials,
+    `/run/credentials`, `/proc`, the state folder and the settings folder.
+    The fixed two are in `checkin-settings.json`; the layout's are flags.
+  - `run-checkin` refuses to start under Claude Code older than 2.1.295, which
+    would ignore `onFailure`, and refuses settings whose hook does not match
+    every tool, block on failure and time out within a minute.
+
 ### Fixed
 
 - **The first update of a 1.x box stops before it installs anything of 2.0.**

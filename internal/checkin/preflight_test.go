@@ -10,7 +10,7 @@ import (
 const guard = "/opt/cti-agent/bin/checkin-bash-guard"
 
 func TestTheGuardMustBeWiredWithHooksOn(t *testing.T) {
-	good := `{"disableAllHooks": false, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "` + guard + `"}]}]}}`
+	good := `{"disableAllHooks": false, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "` + guard + `", "timeout": 15, "onFailure": "block"}]}]}}`
 	if !GuardWired([]byte(good), guard) {
 		t.Fatal("the installed settings were refused")
 	}
@@ -19,7 +19,11 @@ func TestTheGuardMustBeWiredWithHooksOn(t *testing.T) {
 		"no disableAllHooks":      strings.Replace(good, `"disableAllHooks": false, `, "", 1),
 		"0 is not false":          strings.Replace(good, "false", "0", 1),
 		"another path":            strings.Replace(good, guard, guard+"x", 1),
-		"not the Bash matcher":    strings.Replace(good, `"Bash"`, `"Edit"`, 1),
+		"not every tool":          strings.Replace(good, `"*"`, `"Bash"`, 1),
+		"fails open":              strings.Replace(good, `, "onFailure": "block"`, "", 1),
+		"fails open by name":      strings.Replace(good, `"block"`, `"allow"`, 1),
+		"no timeout":              strings.Replace(good, `"timeout": 15, `, "", 1),
+		"timeout too long":        strings.Replace(good, `"timeout": 15`, `"timeout": 600`, 1),
 		"not a command hook":      strings.Replace(good, `"command", "command"`, `"prompt", "command"`, 1),
 		"not JSON":                "{",
 		"not an object":           "[]",

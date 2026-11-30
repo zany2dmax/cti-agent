@@ -1056,7 +1056,9 @@ and `/usr/bin/journalctl` by absolute path, with the unit after `--`.
 as the service account, and `cmd $(other)` would run something never granted.
 Whether Claude Code's own matcher refuses each of those is its business; the
 fleet no longer depends on it. `checkin-bash-guard` (Go, `cmd/checkin-bash-guard`) is a
-PreToolUse hook on Bash in the root-owned settings file, and exits 2 on any
+PreToolUse hook on every tool in the root-owned settings file. It refuses any
+tool outside the beat's fixed set (Bash, Read, Glob, Grep, Skill), and on Bash
+it exits 2 on any
 command containing `<`, `>`, `|`, `;`, `&`, a backtick, a newline or CR, and,
 outside single quotes, `$` (any expansion), `*`, `?`, `[` or `~`, or starting
 with a `NAME=value` prefix. It finds the single-quoted spans by reading quotes
@@ -1066,12 +1068,17 @@ which moves where bash thinks a quote ends. It also exits 2 on any input it cann
 fails closed. `$` is refused even as plain `$NAME`, because a variable in the
 beat's environment (a model token, a path to its credentials) could then reach the
 board or a `cti-alert` mail. Single-quoted text is literal, so `'cti-agent-*'`
-is fine; the beat types absolute paths, never `$FLEET_CODE`. A hook whose
-command is missing fails open, and so does a guard that is broken, so
+is fine; the beat types absolute paths, never `$FLEET_CODE`. A hook that
+cannot start, crashes or times out lets the call through unless its entry says
+`"onFailure": "block"`, so the entry says it, with a 15-second timeout, and the
+guard's own lock on its call counter gives up after 5 seconds and refuses.
 `run-checkin` refuses to start on Linux if the guard file is missing, if the
-settings do not parse to `disableAllHooks: false` with a Bash PreToolUse command
-hook at `$FLEET_CODE/bin/checkin-bash-guard`, or if piping a redirect payload
-through the guard does not exit 2. A blocked call appears in the beat's log as a
+settings do not parse to `disableAllHooks: false` with a PreToolUse command hook
+on every tool (`"*"`) at `$FLEET_CODE/bin/checkin-bash-guard` that blocks on
+failure and times out within a minute, if Claude Code is older than 2.1.295
+(which honours `onFailure`), or if piping a redirect payload through the guard
+does not exit 2. The beat is also started with `--tools` naming the same five
+tools, so nothing else is in its session at all. A blocked call appears in the beat's log as a
 `checkin-bash-guard:` line.
 
 **The beat's arguments, reads and call counts are controlled too** (PrimeSec
@@ -1170,10 +1177,12 @@ operating system will not stop the agent's file tools opening it, and the
 prompt used to tell it to. It now says never to, because anything the model
 reads is sent with its context. The files hold no secret (those are systemd
 credentials, and the bash guard keeps the beat from reading one), so what
-they would expose is recipients, paths and switches. Enforcing that with a Claude Code
-deny rule on the heartbeat command is the stronger control; it is not in
-place yet because the rule syntax has not been verified on the installed
-version, and a malformed flag would stop every beat.
+they would expose is recipients, paths and switches. Deny rules enforce it
+too: the beat is started with `Read(...)` deny rules on its credentials folder
+and `/run/credentials`, `/proc`, the state folder and the settings folder (the
+fixed two are also in the settings file), and a Read deny rule covers Glob and
+Grep. The guard remains the control for Bash, which it allows only the fleet's
+own commands.
 
 **The list is a command-line flag in `run-checkin`, not a settings file.**
 A permissions file the agent's account owns is a permissions file the agent

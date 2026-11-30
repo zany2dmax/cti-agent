@@ -1235,7 +1235,8 @@ class TestFileShape(unittest.TestCase):
 
     def _checkin_box(self, overrides=None, plant=(), claude_json=None,
                      guard="#!/bin/sh\ncat >/dev/null\nexit 2\n", settings=None, extra_env=None,
-                     trace=False, stream=None, claude_rc=0, verdict=None, home_files=None, health=None):
+                     trace=False, stream=None, claude_rc=0, verdict=None, home_files=None, health=None,
+                     claude_version="2.1.300"):
         """A fake Linux box for run-checkin: a FLEET_CODE laid out the way
         install-fedora.sh lays it out, read-only to this test's user, and a
         fake stat(1) that reports root ownership unless told otherwise.
@@ -1287,12 +1288,14 @@ class TestFileShape(unittest.TestCase):
         # run-checkin pipes a redirect through the guard and wants exit 2.
         (code / "bin" / "checkin-bash-guard").write_text(guard)
         (code / "checkin-settings.json").write_text(json.dumps(settings if settings is not None else {
-            "disableAllHooks": False, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-                {"type": "command", "command": f"{code}/bin/checkin-bash-guard"}]}]}}) + "\n")
+            "disableAllHooks": False, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+                {"type": "command", "command": f"{code}/bin/checkin-bash-guard",
+                 "timeout": 15, "onFailure": "block"}]}]}}) + "\n")
         (code / "orchestrator" / "CLAUDE.md").write_text("# test\n")
         (code / "orchestrator" / ".claude" / "skills" / "checkin" / "SKILL.md").write_text("# test\n")
         (fake / "claude").write_text(
-            f'#!/bin/sh\n{{ echo "claude cwd=$PWD"; for a; do echo "arg $a"; done; }} >> "{ran}"\n'
+            f'#!/bin/sh\n[ "$1" = --version ] && {{ echo "{claude_version} (Claude Code)"; exit 0; }}\n'
+            f'{{ echo "claude cwd=$PWD"; for a; do echo "arg $a"; done; }} >> "{ran}"\n'
             f'case " $* " in *" --output-format stream-json "*) cat "{stream_file}";; esac\n'
             f'exit {int(claude_rc)}\n')
         (fake / "uname").write_text("#!/bin/sh\necho Linux\n")
@@ -1380,6 +1383,28 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
                 self.assertIn("REFUSING to start", r.stderr)
                 self.assertNotIn("claude cwd", ran)
 
+    def test_the_beat_has_only_its_tools_and_cannot_read_its_secrets(self):
+        """Pre-release review, 2026-11-30: the beat's tools are a fixed set
+        (--tools), the same list the guard enforces, and its file tools are
+        denied the credentials, state, settings and /proc."""
+        r, ran = self._checkin_box()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("arg --tools\narg Bash,Read,Glob,Grep,Skill\n", ran)
+        denied = ran.split("arg --disallowedTools\narg ", 1)[1].split("\n", 1)[0]
+        for p in ("Read(//run/credentials/**)", "Read(//proc/**)", "/state/**)"):
+            self.assertIn(p, denied)
+        guard = (KIT.parent / "cmd" / "checkin-bash-guard" / "main.go").read_text()
+        listed = re.search(r'BeatTools = map\[string\]bool\{([^}]*)\}', guard).group(1)
+        self.assertEqual(sorted(re.findall(r'"(\w+)": true', listed)), sorted("Bash,Read,Glob,Grep,Skill".split(",")),
+                         "run-checkin's --tools and the guard's BeatTools differ")
+
+    def test_an_older_claude_is_refused(self):
+        """The guard fails closed only with onFailure, from Claude Code 2.1.295."""
+        r, ran = self._checkin_box(claude_version="2.1.200")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("older than 2.1.295", r.stderr)
+        self.assertNotIn("arg /checkin", ran)
+
     def test_the_beat_is_told_lane_health_changes_once(self):
         """run-checkin puts fleet-health's delta in the beat's prompt, so the
         model reads no report itself; and it saves the state only after a
@@ -1425,9 +1450,9 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
                             for l in lines), ran)
         args = [l[4:] for l in lines if l.startswith("arg ")]
         for flag, value in (("--setting-sources", "project"),
-                            ("--permission-mode", "default"),
-                            ("--disallowedTools", "Edit,Write,NotebookEdit")):
+                            ("--permission-mode", "default")):
             self.assertEqual(args[args.index(flag) + 1], value)
+        self.assertTrue(args[args.index("--disallowedTools") + 1].startswith("Edit,Write,NotebookEdit,Read("))
         self.assertTrue(args[args.index("--settings") + 1].endswith("/code/checkin-settings.json"))
         self.assertIn("--strict-mcp-config", args)
         grant = args[args.index("--allowedTools") + 1]
@@ -2488,11 +2513,15 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         self.assertIn('run mv "$p" "$QUARANTINE/$rel"', code)
         self.assertTrue((root / "fleet-kit" / "fleet" / "checkin-settings.json").exists())
         settings = json.loads((root / "fleet-kit" / "fleet" / "checkin-settings.json").read_text())
-        # Hooks on, and exactly one: the root-owned Bash guard. Project
-        # settings are the only other source loaded, and they are root-owned.
+        # Hooks on, and exactly one: the root-owned guard, on every tool, and
+        # blocking the call if it fails or times out. Project settings are
+        # the only other source loaded, and they are root-owned.
         self.assertIs(settings["disableAllHooks"], False)
-        self.assertEqual(settings["hooks"], {"PreToolUse": [{"matcher": "Bash", "hooks": [
-            {"type": "command", "command": "/opt/cti-agent/bin/checkin-bash-guard"}]}]})
+        self.assertEqual(settings["hooks"], {"PreToolUse": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "/opt/cti-agent/bin/checkin-bash-guard",
+             "timeout": 15, "onFailure": "block"}]}]})
+        for p in ("Read(//run/credentials/**)", "Read(//proc/**)"):
+            self.assertIn(p, settings["permissions"]["deny"])
         self.assertIs(settings["enableAllProjectMcpServers"], False)
         self.assertTrue({"Edit", "Write", "NotebookEdit"} <= set(settings["permissions"]["deny"]))
 

@@ -149,10 +149,12 @@ if [ "$FLEET_OS" != "macos" ]; then
   # (Claude Code treats a non-2 exit as a warning). So the settings must name
   # the guard at this box's own code path, which the check above has just
   # found present and root-owned.
-  # Parsed, not grepped: hooks on, and a Bash PreToolUse hook that runs it.
+  # Parsed, not grepped: hooks on, and a PreToolUse hook on every tool that
+  # runs it, blocks the call if it fails, and times out within a minute.
   if ! "$CHECK" --guard-wired "$CHECKIN_SETTINGS" --guard "$FLEET_CODE/bin/checkin-bash-guard"; then
     echo "run-checkin: REFUSING to start: $CHECKIN_SETTINGS does not run" >&2
-    echo "  $FLEET_CODE/bin/checkin-bash-guard as its Bash PreToolUse hook." >&2
+    echo "  $FLEET_CODE/bin/checkin-bash-guard as its PreToolUse hook for every tool" >&2
+    echo "  (matcher \"*\"), with onFailure \"block\" and a timeout of at most 60 seconds." >&2
     exit 1
   fi
   # And the guard must actually refuse. A missing interpreter or a broken
@@ -241,6 +243,19 @@ CLAUDE="$(ml_find_claude run-checkin)" || {
 # The binary that runs the beat is code too. Same rule, same refusal.
 if [ "$FLEET_OS" = "linux" ]; then
   ml_claude_trusted run-checkin "$CLAUDE" || exit 1
+  # The guard blocks a call when it fails or times out only because its hook
+  # entry says onFailure "block", which Claude Code honours from 2.1.295. An
+  # older one ignores the key, and a hung or crashed guard would let the call
+  # through (pre-release review, 2026-11-30).
+  CLAUDE_MIN=2.1.295
+  claude_ver="$("$CLAUDE" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+  if [ -z "$claude_ver" ] || [ "$(printf '%s\n%s\n' "$CLAUDE_MIN" "$claude_ver" | sort -V | head -1)" != "$CLAUDE_MIN" ]; then
+    echo "run-checkin: REFUSING to start: claude ${claude_ver:-of unknown version} is older than $CLAUDE_MIN," >&2
+    echo "  which the beat's guard needs to fail closed. Update it: sudo dnf upgrade claude-code" >&2
+    "$FLEET_CODE/bin/fleet-board" post @you @operator ERROR \
+      "heartbeat cannot start: claude ${claude_ver:-unknown} is older than $CLAUDE_MIN (the guard needs onFailure)" 2>/dev/null || true
+    exit 1
+  fi
 fi
 
 # CHECKIN_MODEL - which model the beat runs on. Unset: the account's default,
@@ -516,6 +531,24 @@ for d in reports logs archive; do
 done
 
 DISALLOWED_TOOLS="Edit,Write,NotebookEdit"
+# What the beat must never read with its file tools, whatever its grants say:
+# its own credentials, the state files it reaches only through fleet-db, the
+# settings, and /proc. The fixed paths are in checkin-settings.json as well;
+# these follow this box's layout (pre-release review, 2026-11-30: no deny
+# rule protected the credentials the beat's unit holds).
+CONF_HOME=""
+for _f in ${FLEET_ENV_FILES:-}; do
+  # The settings folder holds fleet.d; anything else is not a layout to guess at.
+  case "$_f" in */fleet.d/*) CONF_HOME="${_f%/fleet.d/*}" ;; esac
+  break
+done
+for p in /run/credentials ${CREDENTIALS_DIRECTORY:+"$CREDENTIALS_DIRECTORY"} /proc "$FLEET_HOME/state" ${CONF_HOME:+"$CONF_HOME"}; do
+  DISALLOWED_TOOLS="$DISALLOWED_TOOLS,Read(/$p/**)"
+done
+# The beat's whole tool set, not a pre-approval: anything else, a new
+# built-in in a later Claude Code included, is not there. checkin-bash-guard
+# refuses the same list again (BeatTools), and a test holds the two together.
+BEAT_TOOLS="Bash,Read,Glob,Grep,Skill"
 
 echo "[run-checkin $(date '+%F %H:%M:%S')] allowed tools: $ALLOWED_TOOLS"
 echo "[run-checkin $(date '+%F %H:%M:%S')] disallowed tools: $DISALLOWED_TOOLS"
@@ -585,7 +618,7 @@ CLAUDE_ARGS=(-p "/checkin
 $health_block" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --permission-mode default
   --setting-sources project ${SETTINGS_ARGS[@]+"${SETTINGS_ARGS[@]}"}
   --strict-mcp-config
-  --allowedTools "$ALLOWED_TOOLS" --disallowedTools "$DISALLOWED_TOOLS")
+  --tools "$BEAT_TOOLS" --allowedTools "$ALLOWED_TOOLS" --disallowedTools "$DISALLOWED_TOOLS")
 
 # THE TRACE. With a trace the beat runs with --output-format stream-json and
 # fleet-trace sits where tee was: it keeps every event in state/traces (0600,

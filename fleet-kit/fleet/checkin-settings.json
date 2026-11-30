@@ -3,11 +3,13 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/cti-agent/bin/checkin-bash-guard"
+            "command": "/opt/cti-agent/bin/checkin-bash-guard",
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       }
@@ -22,7 +24,9 @@
       "Write",
       "NotebookEdit",
       "WebFetch",
-      "WebSearch"
+      "WebSearch",
+      "Read(//run/credentials/**)",
+      "Read(//proc/**)"
     ]
   }
 }

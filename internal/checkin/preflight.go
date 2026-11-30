@@ -17,9 +17,12 @@ import (
 )
 
 // GuardWired reports whether the beat's --settings file runs guard as its
-// Bash PreToolUse hook, with hooks switched on. The guard is a hook, and a
-// hook whose command does not exist fails OPEN, so the settings must name it
-// at this box's own path. disableAllHooks must be present and false.
+// PreToolUse hook for every tool (matcher "*"), with hooks switched on. A
+// hook that cannot start, crashes or times out lets the call through unless
+// it says onFailure "block" (Claude Code 2.1.295+), so the entry must name
+// the guard at this box's own path, block on failure, and time out within a
+// minute (pre-release review, 2026-11-30). disableAllHooks must be present
+// and false.
 func GuardWired(settings []byte, guard string) bool {
 	var s map[string]any
 	if json.Unmarshal(settings, &s) != nil {
@@ -32,12 +35,16 @@ func GuardWired(settings []byte, guard string) bool {
 	pre, _ := hooks["PreToolUse"].([]any)
 	for _, x := range pre {
 		m, ok := x.(map[string]any)
-		if !ok || m["matcher"] != "Bash" {
+		if !ok || m["matcher"] != "*" {
 			continue
 		}
 		hs, _ := m["hooks"].([]any)
 		for _, y := range hs {
-			if h, ok := y.(map[string]any); ok && h["type"] == "command" && h["command"] == guard {
+			h, ok := y.(map[string]any)
+			if !ok || h["type"] != "command" || h["command"] != guard || h["onFailure"] != "block" {
+				continue
+			}
+			if t, ok := h["timeout"].(float64); ok && t >= 1 && t <= 60 {
 				return true
 			}
 		}
