@@ -117,7 +117,9 @@ Fixed issues found by the pre-release review of 2.0-rc7:
   the version and the commit) with the attached one.
 - **Two more real names out of the tree.** A site's street name in the
   AppSec lane guide, and three place names in the netmap test fixtures, are
-  now neutral. Names in tags already published are unchanged.
+  now neutral. Names in tags already published are unchanged, and SECURITY.md
+  records that as an accepted risk: a rewrite would not take them back, and
+  would move pushed tags.
 
 ### Fixed
 

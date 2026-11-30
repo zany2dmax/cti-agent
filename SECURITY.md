@@ -1805,6 +1805,18 @@ recipient is the operator, the same person the real report reaches; a dry run
 sends nothing at all. Masking the data would make the test send a test of
 something else.
 
+**ACCEPTED — real site and unit names in published tags.** Until 2.0-rc5 a few
+real location, unit and scan names were in code comments, test fixtures, the
+RUNBOOK and the CHANGELOG. The current tree has none (the pre-release review of
+2.0-rc7 found the last four, now neutral), but the tags pushed before then
+still hold them, 1.6.7 to 2.0-rc4 among them, and anyone can read a file at
+those tags. They are names only: no address, credential, host or finding.
+Rewriting the history would not take them back from anyone who has already
+pulled, and it would move pushed tags, which stops every box's update and
+breaks "a pushed tag never moves" (Build and release gates).
+`scripts/scrub-history.sh` exists for a secret, which is rotated first. For
+these names, the tags are left as they are.
+
 **NOT APPLICABLE — dynamic application security testing.** The fleet has no web
 application and listens on no port: it is timers running commands that call out
 to other services (see "Transport security"). There is no running application to
