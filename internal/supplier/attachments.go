@@ -130,6 +130,9 @@ func (p Policy) Readable(a Attachment) (bool, string) {
 // fifty downloads and parses.
 const maxFormsPerMessage = 4
 
+// maxFormsPerThread is the most spreadsheets opened from one thread in one run.
+const maxFormsPerThread = 8
+
 // Skipped is an attachment that was not opened, and why. Names are kept so the
 // lane can say what it left alone.
 type Skipped struct {

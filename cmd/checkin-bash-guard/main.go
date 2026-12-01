@@ -314,6 +314,8 @@ func (g guard) policyVerdict(cmd string) (string, string) {
 		return "", "alert"
 	case name == "fleet-board" && args[0] == "say":
 		return "", "board_write"
+	case name == "fleet-board" && (args[0] == "resolve" || args[0] == "expire"):
+		return "", "board_archive"
 	case name == "fleet-db" && (args[0] == "remember" || args[0] == "task" || args[0] == "mail" || args[0] == "ack"):
 		if args[0] == "task" && len(args) == 2 && args[1] == "list" {
 			return "", ""

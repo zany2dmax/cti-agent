@@ -36,7 +36,7 @@ The orchestrator's heartbeat: one /checkin beat of the Claude Code agent that wa
 | `cti-agent-credcheck` | `run-credcheck` | `*-*-* 05:30:00`, catches up after downtime | 15 min |
 
 - **Settings:** loads every lane's file, since it oversees them all.
-- **Settings in `fleet.d/checkin.env`** (with the shared ones in `00-core.env`): `CHECKIN_CREDCHECK_TIMEOUT`, `CHECKIN_MAX_ALERTS`, `CHECKIN_MAX_BASH`, `CHECKIN_MAX_BOARD_GROWTH`, `CHECKIN_MAX_BOARD_WRITES`, `CHECKIN_MAX_DB_WRITES`, `CHECKIN_MODEL`, `CHECKIN_TRACE_MAX_MB`, `FLEET_BUDGET_BACKOFF_BASE_HOURS`, `FLEET_BUDGET_BACKOFF_MAX_HOURS`, `FLEET_BUDGET_DAILY_BEATS`, `FLEET_BUDGET_FILE`, `FLEET_BUDGET_WINDOW_BEATS`, `FLEET_BUDGET_WINDOW_HOURS`.
+- **Settings in `fleet.d/checkin.env`** (with the shared ones in `00-core.env`): `CHECKIN_CREDCHECK_TIMEOUT`, `CHECKIN_MAX_ALERTS`, `CHECKIN_MAX_BASH`, `CHECKIN_MAX_BOARD_ARCHIVES`, `CHECKIN_MAX_BOARD_GROWTH`, `CHECKIN_MAX_BOARD_WRITES`, `CHECKIN_MAX_DB_WRITES`, `CHECKIN_MODEL`, `CHECKIN_TRACE_MAX_MB`, `FLEET_BUDGET_BACKOFF_BASE_HOURS`, `FLEET_BUDGET_BACKOFF_MAX_HOURS`, `FLEET_BUDGET_DAILY_BEATS`, `FLEET_BUDGET_FILE`, `FLEET_BUDGET_WINDOW_BEATS`, `FLEET_BUDGET_WINDOW_HOURS`.
 - **A new setting goes in that file** when its name starts with `CHECKIN_`, `FLEET_BUDGET_`.
 - **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-mailer --check`, `cti-jira --check`

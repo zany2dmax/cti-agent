@@ -116,7 +116,9 @@ A call past
 .B CHECKIN_MAX_ALERTS
 (2),
 .B CHECKIN_MAX_BOARD_WRITES
-(4) or
+(4),
+.B CHECKIN_MAX_BOARD_ARCHIVES
+(6, board resolve and expire calls) or
 .B CHECKIN_MAX_DB_WRITES
 (6) is refused with a message saying it is a safety limit, not an outage, and
 logged to the journal under the tag

@@ -614,9 +614,10 @@ Set by the script, not by the operator: a unique id for each beat
 (date, time and process id). The Bash guard keys its per\-beat counters on it,
 and the output wrappers clean what the model reads only while it is set.
 .TP
-.BR CHECKIN_MAX_BASH ", " CHECKIN_MAX_ALERTS ", " CHECKIN_MAX_BOARD_WRITES ", " CHECKIN_MAX_DB_WRITES
-How many Bash calls, alerts, board writes and memory\-database writes one beat
-may make. Defaults 20, 2, 4 and 6 (a busy normal beat makes about 11 calls).
+.BR CHECKIN_MAX_BASH ", " CHECKIN_MAX_ALERTS ", " CHECKIN_MAX_BOARD_WRITES ", " CHECKIN_MAX_BOARD_ARCHIVES ", " CHECKIN_MAX_DB_WRITES
+How many Bash calls, alerts, board writes, board resolve and expire calls, and
+memory\-database writes one beat may make. Defaults 20, 2, 4, 6 and 6 (a busy
+normal beat makes about 11 calls).
 A call past a limit is refused as a safety limit, not an outage, and logged
 under the journal tag
 .BR checkin\-bash\-guard .

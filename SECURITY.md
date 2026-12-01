@@ -1096,7 +1096,8 @@ tools, so nothing else is in its session at all. A blocked call appears in the b
 - *Limits and anomaly notice.* Each beat has an id; the guard counts its
   Bash calls in `state/checkin-counts/<id>.json` (not readable by the beat) and
   refuses calls past `CHECKIN_MAX_BASH` (20), `CHECKIN_MAX_ALERTS` (2),
-  `CHECKIN_MAX_BOARD_WRITES` (4) and `CHECKIN_MAX_DB_WRITES` (6), logging a trip
+  `CHECKIN_MAX_BOARD_WRITES` (4), `CHECKIN_MAX_BOARD_ARCHIVES` (6, `fleet-board
+  resolve` and `expire`) and `CHECKIN_MAX_DB_WRITES` (6), logging a trip
   as `checkin-bash-guard`. After the beat `run-checkin` itself also checks the
   board's growth (`CHECKIN_MAX_BOARD_GROWTH`, 8 lines). Any trip posts a board
   line and a journal line; the second trip in a day emails the operator once

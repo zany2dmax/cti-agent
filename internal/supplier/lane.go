@@ -256,20 +256,32 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 		// with nothing newer costs nothing and is not counted.
 		pre := Request{ConversationID: mine[0].ConversationID, MessageID: mine[0].ID}
 		prior, wasSeen := seen[pre.Label()]
-		if !wasSeen || (!prior.LastReceived.IsZero() && mine[len(mine)-1].Received.After(prior.LastReceived)) {
-			sender := strings.ToLower(strings.TrimSpace(mine[0].From))
-			if taken >= maxNew || bySender[sender] >= maxSender {
-				for _, m := range mine {
-					if !m.Received.Before(since) {
-						out.Read = append(out.Read, row(m, pre.Label(), HandledDeferred))
-					}
-				}
-				out.Deferred = append(out.Deferred, row(mine[0], pre.Label(), HandledDeferred))
-				continue
+		// Reported before, with nothing newer: settled here, before buildItem,
+		// so its attachments are not downloaded and parsed again on every run
+		// (Prime safeguard 14145477, 2026-12-01).
+		if wasSeen && (prior.LastReceived.IsZero() || !mine[len(mine)-1].Received.After(prior.LastReceived)) {
+			if SettledEntry(prior) {
+				out.Settled = append(out.Settled, refs(mine)...)
 			}
-			taken++
-			bySender[sender]++
+			for _, m := range mine {
+				if !m.Received.Before(since) {
+					out.Read = append(out.Read, row(m, pre.Label(), HandledReported))
+				}
+			}
+			continue
 		}
+		sender := strings.ToLower(strings.TrimSpace(mine[0].From))
+		if taken >= maxNew || bySender[sender] >= maxSender {
+			for _, m := range mine {
+				if !m.Received.Before(since) {
+					out.Read = append(out.Read, row(m, pre.Label(), HandledDeferred))
+				}
+			}
+			out.Deferred = append(out.Deferred, row(mine[0], pre.Label(), HandledDeferred))
+			continue
+		}
+		taken++
+		bySender[sender]++
 		it, err := buildItem(ctx, mine, src, p, cfg)
 		if err != nil {
 			return Collected{}, err
@@ -309,12 +321,20 @@ func buildItem(ctx context.Context, t thread, src Source, p Policy, cfg Config) 
 	sawUnreadable := false
 	var unreadableMsg *graph.AddressedMessage
 
+	opened := 0
 	for i := range t {
 		m := t[i]
 		if !m.HasAttachments {
 			continue
 		}
+		// One budget for the whole thread: the per-message cap reset for every
+		// message, so a long thread of unreadable attachments was downloaded
+		// and parsed whole on every run (Prime safeguard 14145477).
+		if opened >= maxFormsPerThread {
+			break // every one opened failed to read, so sawUnreadable is set
+		}
 		reads, sk, err := ReadForms(ctx, src, p, m.ID)
+		opened += len(reads)
 		if err != nil {
 			return Item{}, fmt.Errorf("reading the attachments of %q: %w", oneLine(m.Subject, 60), err)
 		}

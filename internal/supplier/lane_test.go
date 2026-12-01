@@ -944,3 +944,38 @@ func TestARunTakesOnABoundedNumberOfRequests(t *testing.T) {
 		t.Errorf("with the defaults, %d taken, want %d", len(col.Items), DefaultMaxPerSender+2)
 	}
 }
+
+// A thread opens at most maxFormsPerThread spreadsheets in one run, and a
+// thread reported before with nothing newer opens none (Prime safeguard
+// 14145477, 2026-12-01).
+func TestAttachmentsAreBudgetedPerThreadAndNotReopened(t *testing.T) {
+	src := &perMessage{atts: map[string][]Attachment{}, content: map[string][]byte{}}
+	var msgs []graph.AddressedMessage
+	for i := 0; i < 4; i++ { // one thread, four messages, four bad workbooks each
+		id := fmt.Sprintf("t%d", i)
+		msgs = append(msgs, msg(id, "long", "Re: supplier", "s@example.test", "see attached", 1+i, true))
+		for j := 0; j < 4; j++ {
+			aid := fmt.Sprintf("%s-%d", id, j)
+			src.atts[id] = append(src.atts[id], file(aid, fmt.Sprintf("form%d.xlsx", j), 100))
+			src.content[aid] = []byte("not a workbook")
+		}
+	}
+	col, err := CollectRead(context.Background(), fakeMail{msgs}, src, Policy{}, Config{}, nil, mailbox, epoch, nil)
+	if err != nil || len(col.Items) != 1 {
+		t.Fatalf("items %d, err %v", len(col.Items), err)
+	}
+	if len(src.opened) != maxFormsPerThread {
+		t.Errorf("%d attachments opened, want the thread budget of %d", len(src.opened), maxFormsPerThread)
+	}
+	if col.Items[0].Request.State != StateUnreadable {
+		t.Errorf("state %s, want unreadable", col.Items[0].Request.State)
+	}
+
+	src.opened = nil
+	done := Request{ConversationID: "long"}
+	seen := Seen{done.Label(): SeenEntry{Reported: epoch, LastReceived: msgs[len(msgs)-1].Received}}
+	col, err = CollectRead(context.Background(), fakeMail{msgs}, src, Policy{}, Config{}, seen, mailbox, epoch, nil)
+	if err != nil || len(col.Items) != 0 || len(src.opened) != 0 {
+		t.Errorf("a reported thread with nothing newer: items %d, opened %d, err %v", len(col.Items), len(src.opened), err)
+	}
+}

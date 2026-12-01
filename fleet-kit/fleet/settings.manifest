@@ -90,6 +90,11 @@ section: 7. CLAUDE CODE - the heartbeat lane only
 readers: checkin-bash-guard run-checkin
 file: checkin
 
+key: CHECKIN_MAX_BOARD_ARCHIVES
+section: 7. CLAUDE CODE - the heartbeat lane only
+readers: checkin-bash-guard
+file: checkin
+
 key: CHECKIN_MAX_BOARD_GROWTH
 section: 7. CLAUDE CODE - the heartbeat lane only
 readers: run-checkin

@@ -49,3 +49,26 @@ func TestTheCounterLockHasADeadline(t *testing.T) {
 		t.Errorf("waited %s for a 200ms deadline", d)
 	}
 }
+
+// fleet-board resolve and expire move lines off the shared board; they have a
+// per-beat limit of their own, board_archive (Prime safeguard 14145561).
+func TestBoardArchivingIsCountedAndBounded(t *testing.T) {
+	home := t.TempDir()
+	env := envFunc(map[string]string{"CHECKIN_BEAT_ID": "b1", "FLEET_HOME": home, "CHECKIN_MAX_BOARD_ARCHIVES": "2"})
+	call := func(cmd string) int {
+		var e bytes.Buffer
+		in := `{"tool_name": "Bash", "tool_input": {"command": "/nonexistent/fleet-kit/fleet/bin/` + cmd + `"}}`
+		return run(strings.NewReader(in), &e, env, goldenArgv0)
+	}
+	for i, cmd := range []string{"fleet-board resolve a1", "fleet-board expire 30"} {
+		if rc := call(cmd); rc != 0 {
+			t.Fatalf("call %d (%s) refused under the limit: %d", i+1, cmd, rc)
+		}
+	}
+	if rc := call("fleet-board resolve a2"); rc != 2 {
+		t.Errorf("a third archive call was allowed (rc %d); the limit is 2", rc)
+	}
+	if rc := call("fleet-board read"); rc != 0 {
+		t.Errorf("a read was refused once the archive limit tripped: %d", rc)
+	}
+}

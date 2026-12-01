@@ -429,10 +429,15 @@ var policy = map[string]func([]string) string{
 
 // ── per-beat limits (Scenario-224) ─────────────────────────────────────────
 
-var defaultLimits = map[string]int{"bash": 20, "alert": 2, "board_write": 4, "db_write": 6}
+// board_archive counts fleet-board resolve and expire, which move lines off the
+// shared board: before it they were bounded only by the Bash cap (Prime
+// safeguard 14145561, 2026-12-01). A counter of its own, so the verdict's
+// board_writes still means the beat's say calls.
+var defaultLimits = map[string]int{"bash": 20, "alert": 2, "board_write": 4, "board_archive": 6, "db_write": 6}
 
 var limitEnv = map[string]string{"bash": "CHECKIN_MAX_BASH", "alert": "CHECKIN_MAX_ALERTS",
-	"board_write": "CHECKIN_MAX_BOARD_WRITES", "db_write": "CHECKIN_MAX_DB_WRITES"}
+	"board_write": "CHECKIN_MAX_BOARD_WRITES", "board_archive": "CHECKIN_MAX_BOARD_ARCHIVES",
+	"db_write": "CHECKIN_MAX_DB_WRITES"}
 
 var beatIDRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}\z`)
 

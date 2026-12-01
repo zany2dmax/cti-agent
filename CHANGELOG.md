@@ -57,6 +57,18 @@ Fixed issues found by PrimeSec AI:
   filed or recorded, so the next run inside the window takes them, and the
   operator gets a HOLD alert naming the oldest. The mailbox read stops, and
   the run fails, past 2,000 messages.
+- **The beat's board archiving has a limit of its own** (Prime safeguard
+  14145561). `fleet-board resolve` and `expire`, which move lines off the
+  shared board, were bounded only by the beat's Bash cap. They are now
+  counted as `board_archive`, at most `CHECKIN_MAX_BOARD_ARCHIVES` (6) a beat.
+  The verdict's `board_writes` still counts the beat's `say` calls.
+- **A supplier thread's attachments are budgeted, and not reopened** (Prime
+  safeguard 14145477; with the caps above, this also closes threat 11583468,
+  the small compressed workbook that forces a large parse). A thread opens at
+  most 8 spreadsheets in one run, across all its messages, where the cap of
+  4 applied per message. A thread reported before with nothing newer is
+  settled before its attachments are fetched, instead of downloaded and
+  parsed again on every run.
 
 ## 2.0-rc8 — 2026-11-30
 
