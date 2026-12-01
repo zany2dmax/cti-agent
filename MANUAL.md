@@ -16,16 +16,19 @@ Each chapter is one of the repository's own documents, pulled in as it
 stands. Nothing here is a copy, so the manual can't drift from the docs.
 [docs/manual.md](docs/manual.md) explains how it is built.
 
+Four documents are left out because they are short versions of chapters that
+are here in full: the [README](README.md), the install walk-through
+([INSTALL.md](INSTALL.md)), the [cheat sheet](CHEATSHEET.md), which has its own
+PDF, and the generated lane list ([docs/lanes.md](docs/lanes.md)).
+
 ## Part I. What the fleet is
 
 What a fleet is, what the security lanes it ships with do, and why it is
 shaped the way it is.
 
-- [The fleet at a glance](README.md)
 - [What the security lanes do](LANES.md)
 - [Architecture: how it works, and why](ARCHITECTURE.md)
 
-<!-- include: README.md -->
 <!-- include: LANES.md -->
 <!-- include: ARCHITECTURE.md -->
 
@@ -72,13 +75,11 @@ The threat model, every control, and what it does not protect against.
 
 From a clean box to a healthy one, and every setting.
 
-- [Installing the fleet](INSTALL.md)
 - [Setting up: vendor accounts, the install, the timers](docs/guides/setup.md)
 - [Configuring: settings, secrets, the org pack](docs/guides/configuration.md)
 - [Where the fleet is installed](docs/layout.md)
 - [The org pack](docs/org-pack.md)
 
-<!-- include: INSTALL.md -->
 <!-- include: docs/guides/setup.md -->
 <!-- include: docs/guides/configuration.md -->
 <!-- include: docs/layout.md -->
@@ -86,10 +87,9 @@ From a clean box to a healthy one, and every setting.
 
 ## Part V. The lanes
 
-Each lane's units, schedule, settings and health report, then the operating
-guide for each lane that needs one.
+The operating guide for each lane that needs one, then the manifest every
+lane is declared in.
 
-- [The lanes, one by one](docs/lanes.md)
 - [The application-security lanes](docs/lanes/appscan.md)
 - [The domains lane](docs/lanes/domains.md)
 - [The Patch Tuesday lane](docs/lanes/patchtuesday.md)
@@ -97,7 +97,6 @@ guide for each lane that needs one.
 - [Advisory triage](docs/lanes/triage.md)
 - [The lane manifest](docs/lane-manifest.md)
 
-<!-- include: docs/lanes.md -->
 <!-- include: docs/lanes/appscan.md -->
 <!-- include: docs/lanes/domains.md -->
 <!-- include: docs/lanes/patchtuesday.md -->
@@ -107,15 +106,12 @@ guide for each lane that needs one.
 
 ## Part VI. Running it
 
-The box day to day, the one-page cheat sheet, and the full command and
-settings reference.
+The box day to day, and the full command and settings reference.
 
 - [Operating the fleet](docs/guides/operations.md)
-- [The cheat sheet](CHEATSHEET.md)
 - [The fleet reference](fleet-kit/README.md)
 
 <!-- include: docs/guides/operations.md -->
-<!-- include: CHEATSHEET.md -->
 <!-- include: fleet-kit/README.md -->
 
 ## Part VII. Changing it

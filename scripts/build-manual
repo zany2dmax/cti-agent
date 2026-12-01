@@ -51,6 +51,10 @@ NOT_IN_THE_MANUAL = {
     "AGENT-FLEET-PATTERN.md": "the general pattern, for someone designing a fleet, not running this one",
     "HARNESS.md": "a work plan for the agent harness, not how the fleet is run",
     "BACKLOG.md": "what is planned; it changes between releases",
+    "README.md": "the overview and the map of the other documents; the architecture and lane chapters cover it",
+    "INSTALL.md": "the short path through docs/guides/setup.md and configuration.md, which are in",
+    "CHEATSHEET.md": "the commands, with its own PDF (task cheatsheet:pdf); the operations guide and the fleet reference cover them",
+    "docs/lanes.md": "generated from the lane manifests; the lane chapters and the manifest chapter cover the same lanes",
 }
 
 

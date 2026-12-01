@@ -80,7 +80,7 @@ reports, so several organizations sharing a box is not supported
 
 | If you want to… | Read |
 |---|---|
-| **read everything in one place**, on a tablet: every doc below plus the architecture, guardrail, secrets and trust diagrams, as one PDF | **[MANUAL.md](MANUAL.md)**; `task manual:pdf` builds `MANUAL.pdf` |
+| **read everything in one place**, on a tablet: the full chapters (architecture, security, setup, the lanes, operations, the reference) plus the architecture, guardrail, secrets and trust diagrams, as one PDF | **[MANUAL.md](MANUAL.md)**; `task manual:pdf` builds `MANUAL.pdf` |
 | **explain it to someone in one page** — each lane, when it runs, whether it uses AI | **[LANES.md](LANES.md)** |
 | **understand what this is and why, in two pages, with diagrams** — start here | **[ARCHITECTURE.md](ARCHITECTURE.md)** |
 | **install it on a new box**, from an empty box to a passing `cti-agent-doctor` | **[INSTALL.md](INSTALL.md)** |
