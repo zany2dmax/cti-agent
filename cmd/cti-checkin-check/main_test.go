@@ -20,7 +20,7 @@ func TestOneModeAtATime(t *testing.T) {
 func TestTheModesExitAsTheRunnerExpects(t *testing.T) {
 	d := t.TempDir()
 	s := filepath.Join(d, "s.json")
-	_ = os.WriteFile(s, []byte(`{"disableAllHooks": false, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/g"}]}]}}`), 0o600)
+	_ = os.WriteFile(s, []byte(`{"disableAllHooks": false, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "/g", "timeout": 15, "onFailure": "block"}]}]}}`), 0o600)
 	var o, e bytes.Buffer
 	if rc := run([]string{"--guard-wired", s, "--guard", "/g"}, &o, &e); rc != 0 {
 		t.Errorf("wired: exit %d", rc)
