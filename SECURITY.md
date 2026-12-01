@@ -232,9 +232,9 @@ not see another lane's recipients or switches. These files hold no secret, and s
 text.
 
 **The unit that reads untrusted mail holds six secrets.** The check-in beat
-used to run every lane's credential check itself, so its unit imported 21
-secrets: every system the fleet logs in to, in the one process that reads
-hostile text and drives a model. The checks need no model, so they moved:
+is the one process that reads hostile text and drives a model, so it runs no
+lane's credential check and holds no lane's secrets. The checks need no
+model, and run in their own unit:
 
 - **`run-credcheck`** (`cti-agent-credcheck.service`, daily at 05:30) runs
   the `--check` of every lane the box runs (`FLEET_LANES`), with those lanes'
@@ -246,22 +246,19 @@ hostile text and drives a model. The checks need no model, so they moved:
   was given is withheld whole**, replaced by a notice. The checks print names
   and counts, never values; this is the net under that. Values under eight
   characters are not compared, and no fleet secret is that short.
-- **The check-in unit now imports six:** the three Claude credential names
+- **The check-in unit imports six:** the three Claude credential names
   (one of them is stored) and Graph's three, for `cti-alert`. A test holds it
   to exactly that set.
-- **The beat lost its two previews.** `cti-mailbox --dry-run` and
+- **The beat has no previews.** `cti-mailbox --dry-run` and
   `cti-patchtuesday --dry-run` read the mailbox, Jira and the scanner, so
-  their grants put those secrets in the beat's unit. They are no longer
-  granted, and their bash-guard rows are gone; a beat that needs one asks the
+  granting them would put those secrets in the beat's unit. They are not
+  granted and have no bash-guard rows; a beat that needs one asks the
   operator to run it.
 
-**A comment is not a call.** `scripts/settings-manifest` decides which
-secrets a unit imports by following which programs each runner starts. It
-read `/opt/cti-agent` in a runner's comment as a call to the `cti-agent`
-wrapper, and granted that runner every secret the wrapper can read. That is
-how `run-checkin` held Falcon's keys, and `run-mailbox-cleanup` the Claude
-tokens and Falcon's. Shell and Python comment lines are no longer read, so a
-grant now follows the code, not prose about it.
+**A grant follows the code.** `scripts/settings-manifest` decides which
+secrets a unit imports by following which programs each runner starts. Shell
+and Python comment lines are not read, so a path named in a comment grants
+nothing.
 
 **Limits.** The grants are generated as "could read", so wider than needed:
 a runner gets the secrets of every program it calls. A secret line left in
@@ -312,11 +309,7 @@ instructions are written and reviewable at
 [`fleet-kit/fleet/agents/triage-reader/CLAUDE.md`](fleet-kit/fleet/agents/triage-reader/CLAUDE.md)
 and
 [`fleet-kit/fleet/agents/triage-judge/CLAUDE.md`](fleet-kit/fleet/agents/triage-judge/CLAUDE.md),
-installed root-owned. The earlier design, one agent judging relevance against a
-hand-written organisation profile with a `cti-triage/1` verifier, was removed
-in 1.7. The rest of this section was written for that design; what it requires
-holds for the two agents that replaced it, and each point below says where it
-is now enforced.
+installed root-owned. Each requirement below says where it is enforced.
 
 ### The problem
 
@@ -458,13 +451,10 @@ A generated report pairs exploitability with named machines. Treat it as such.
 - Mailed only to addresses on an allowlist.
 - Carries a "do not commit" banner when it contains real hostnames.
 
-**Every lane writes its files 0600 itself.** The last Python lane,
-`scout.py`, wrote with a bare `open(path, "w")` and relied on the unit's
-umask; `cti-scout`, which replaced it, writes 0600 like the Go lanes that
-replaced `enrich.py` and `brief.py` (`enriched-*.json`, the caches and the
-digest HTML and text, all of which carry host names). Every service unit
-still sets `UMask=0077`, as a floor for the runners and for anything added
-later. Run a runner outside systemd and it inherits your shell's umask
+**Every lane writes its files 0600 itself**: `enriched-*.json`, the caches
+and the digest HTML and text, all of which carry host names. Every service
+unit also sets `UMask=0077`, as a floor for the runners and for anything
+added later. Run a runner outside systemd and it inherits your shell's umask
 instead, which is worth remembering when replaying by hand.
 
 **The AppSec report is the same kind of document for our web estate.** It names
@@ -645,18 +635,16 @@ by hand (an exported report, a downloaded trace) are the operator's to protect.
   (`sudo cti-agent-secrets set NAME`), encrypted to the machine in
   `/etc/credstore.encrypted`; in a checkout they are in `.env`. Never in code,
   never in a settings file, never in systemd unit files, never in arguments.
-  Anything ending `.env` is gitignored. That gap was real until recently: only
-  `.env` was listed, so a production settings file copied into a checkout to
-  replay a run locally could be committed.
+  Anything ending `.env` is gitignored, so a production settings file copied
+  into a checkout to replay a run locally cannot be committed by accident.
 - `internal/fleetenv` is the single reader for the Go commands, and the
   `cti-agent` wrapper loads the command's `fleet.d` files (`FLEET_ENV_FILES`)
   as the service account before any hand run (the Python tools such as
   `fleet-db` included), so a run by hand gets the same configuration as a run by systemd, and there is one place to audit. A lane
   test fails any command that loads config without calling it (`cti-domains`
   calls it before its flag defaults are read, so `DOMAINS_FILE` applies to a
-  run by hand too): `cti-appscan` shipped without, and worked under its timer while failing by hand with
-  "missing required environment variables" on a box where all were set.
-- **The Qualys credentials now reach a second module.** The AppSec lane uses
+  run by hand too).
+- **The Qualys credentials reach a second module.** The AppSec lane uses
   the VM lane's `QUALYS_USERNAME`/`QUALYS_PASSWORD` against the WAS API, which
   needs the WAS module on that account's role. It issues **search requests
   only** - it never launches a scan, edits a web application or touches an
@@ -767,8 +755,7 @@ answer that does not depend on reading a journal.
   to, so its events go to the journal. That includes the commands the
   heartbeat's model runs, like `cti-alert` sending you an escalation. Their
   stderr is captured into the model's tool output, not the journal, which is
-  why the journal is written directly rather than left to stderr. Before
-  2.0-rc6 those events reached only the beat's trace. `run-checkin` marks the
+  why the journal is written directly rather than left to stderr. `run-checkin` marks the
   beat's environment (`CTI_AUDIT_JOURNAL_EXPECTED=1`), so this designed path
   prints no warning there.
 
@@ -921,7 +908,7 @@ Two consequences worth being deliberate about: set `FLEET_OPERATOR_EMAIL`, so
 the fallback to the whole distribution list never happens; and treat alert
 mail as carrying the same sensitivity as a report.
 
-`run-appscan` is now a caller too: when a scanner credential fails it runs
+`run-appscan` is a caller too: when a scanner credential fails it runs
 `cti-alert --kind HOLD` with the **application names** in `--reason`. Not the
 credential record or vendor status - those stay in the `0600` file under
 `state/` - but the names alone say which of our sites a scanner can no longer
@@ -957,9 +944,8 @@ old; at most 3 per run and never most of the open queue (more closes none); a tr
 comment is refused. `--appscan-close-test` closes only a `cti-agent-test` ticket.
 
 **The Jira write gate covers every write.** `cti-jira` writes nothing without
-`--for-real` and a project key in `JIRA_ALLOW_CREATE`. Until 1.3 an empty gate
-stopped new tickets only; comments, CSV attachments and stored exposure
-properties went ahead. Every write is gated now, so with the gate closed the
+`--for-real` and a project key in `JIRA_ALLOW_CREATE`: new tickets, comments,
+CSV attachments and stored exposure properties alike. With the gate closed the
 daily follow-up and the domains lane's lock-down ticket run read-only. The
 lanes that do write - `run-digest` (one ticket per KEV, Sev5, CVSS 9.0+ or QDS 91+ CVE) and
 `run-domains` (one DNS lock-down ticket per run, commented on only when the
@@ -976,31 +962,27 @@ below), and nothing else. Every Bash call also passes a PreToolUse hook,
 Claude Code's read-only file tools, limited to `Read` grants on `reports/`,
 `logs/` and `archive/` under `$FLEET_HOME`.
 
-**The beat cannot edit files, and will not run code it could edit.** A
-PrimeSec scan found that the beat ran with `acceptEdits` (which auto-approves
-file edits) while the generic installer left the fleet's runners and tool
-policy owned by the service account. A beat that read a hostile advisory could
-then have rewritten `run-checkin` or a granted binary, and every later run
-would have executed the change with the fleet's credentials. Nothing in
-`/checkin` writes a file - memory, tasks and board posts all go through the
-granted commands - so the edit grant is removed, and `Edit`, `Write` and
-`NotebookEdit` are disallowed by name so a later default change in Claude Code
-cannot give them back. Separately, on Linux `run-checkin` exits 1 before it
-posts to the board or starts claude unless it, its directory, `$FLEET_CODE`,
-`$FLEET_CODE/bin` and each granted binary are root-owned, not group- or
-world-writable, and not writable by the account running it. The unit's
-`OnFailure` alert tells the operator. The generic installer is retired:
+**The beat cannot edit files, and will not run code it could edit.** A beat
+that read a hostile advisory and could edit files could rewrite `run-checkin`
+or a granted binary, and every later run would execute the change with the
+fleet's credentials. Nothing in `/checkin` writes a file - memory, tasks and
+board posts all go through the granted commands - so there is no edit grant,
+and `Edit`, `Write` and `NotebookEdit` are disallowed by name so a later
+default change in Claude Code cannot give them back. Separately, on Linux
+`run-checkin` exits 1 before it posts to the board or starts claude unless it,
+its directory, `$FLEET_CODE`, `$FLEET_CODE/bin` and each granted binary are
+root-owned, not group- or world-writable, and not writable by the account
+running it. The unit's `OnFailure` alert tells the operator.
 `install-fedora.sh` is the only installer, and it puts the code in
 `/opt/cti-agent` as `root:root` `0755`.
 
 **The beat's instructions and settings are root-owned too.** The code is not
 the only thing a beat runs on: Claude Code also loads `CLAUDE.md`, skills,
 `.claude/settings*.json` (allow rules and hooks, which are shell commands),
-`.mcp.json` and `~/.claude.json` from its working directory and home. The beat
-used to start in `/var/lib/cti-agent`, the service account's own home, where
-the installer put `CLAUDE.md` and the skills owned by that account; an account
-that owns a directory can replace anything in it, root-owned files or not. On
-Linux the beat now starts in `/opt/cti-agent/orchestrator`, a root-owned
+`.mcp.json` and `~/.claude.json` from its working directory and home. An
+account that owns a directory can replace anything in it, root-owned files or
+not, so the beat does not start in the service account's home. On Linux it
+starts in `/opt/cti-agent/orchestrator`, a root-owned
 directory holding only `CLAUDE.md` and `.claude/skills/<name>/SKILL.md`, and
 runs with `--setting-sources project` (nothing from `~/.claude`),
 `--strict-mcp-config` with no server given, and
@@ -1032,22 +1014,22 @@ deleted) and prints a diff hint if the old `CLAUDE.md` had operator edits.
 
 **The journal goes through `fleet-journal`, not `journalctl`.** `journalctl
 --cursor-file=PATH` writes `PATH` as the service account, so a grant of
-`journalctl:*` let a steered beat overwrite `state/budget.json` (resetting the
+`journalctl:*` would let a steered beat overwrite `state/budget.json` (resetting the
 quota that stops the fleet crowding out its owner) or `memory.db`; `--file`,
-`--directory` and `--merge` widen what it can read. The grant is now
+`--directory` and `--merge` widen what it can read. The grant is
 `$FLEET_CODE/bin/fleet-journal:*`, a root-owned wrapper that accepts only
 `-u|--unit cti-agent-*`, `--since`, `-n|--lines` and `--no-pager`, passes each
 as `--opt=VALUE`, and exits 2 on anything else.
 
-**Timers go through `fleet-timers`, not `systemctl`.** The grant
-`systemctl list-timers:*` could not become `stop` or `disable`, but it accepted
+**Timers go through `fleet-timers`, not `systemctl`.** A grant of
+`systemctl list-timers:*` cannot become `stop` or `disable`, but it accepts
 every global option after the prefix: `--host=user@box` runs the query over ssh
-to any machine as the service account, and `--machine` reaches containers (H2
-in the hardening review). The grant is now `$FLEET_CODE/bin/fleet-timers:*`, a
+to any machine as the service account, and `--machine` reaches containers.
+The grant is `$FLEET_CODE/bin/fleet-timers:*`, a
 root-owned wrapper that accepts only `--all` and `cti-agent-*` patterns, passes
 the patterns after `--`, defaults to `cti-agent-*`, and exits 2 on anything
-else. `cti-alert` closed the same hole from its side: `--unit=--host=...` was
-read by `systemctl` as an option, so it now refuses any unit that does not
+else. `cti-alert` closes the same hole from its side: `--unit=--host=...` would
+be read by `systemctl` as an option, so it refuses any unit that does not
 match `^cti-agent-[A-Za-z0-9@._-]+$` (exit 2) and calls `/usr/bin/systemctl`
 and `/usr/bin/journalctl` by absolute path, with the unit after `--`.
 
@@ -1056,7 +1038,7 @@ and `/usr/bin/journalctl` by absolute path, with the unit after `--`.
 `fleet-timers > state/budget.json`, every grant would be an arbitrary file write
 as the service account, and `cmd $(other)` would run something never granted.
 Whether Claude Code's own matcher refuses each of those is its business; the
-fleet no longer depends on it. `checkin-bash-guard` (Go, `cmd/checkin-bash-guard`) is a
+fleet does not depend on it. `checkin-bash-guard` (Go, `cmd/checkin-bash-guard`) is a
 PreToolUse hook on every tool in the root-owned settings file. It refuses any
 tool outside the beat's fixed set (Bash, Read, Glob, Grep, Skill), and on Bash
 it exits 2 on any
@@ -1082,11 +1064,10 @@ does not exit 2. The beat is also started with `--tools` naming the same five
 tools, so nothing else is in its session at all. A blocked call appears in the beat's log as a
 `checkin-bash-guard:` line.
 
-**The beat's arguments, reads and call counts are controlled too** (PrimeSec
-design review 39260, Scenarios 222 to 224).
+**The beat's arguments, reads and call counts are controlled too.**
 
-- *Argument policy (223).* A grant such as `cti-alert:*` names a command, so
-  any arguments passed. `checkin-bash-guard` now holds a static table of what
+- *Argument policy.* A grant such as `cti-alert:*` names a command, so
+  any arguments would pass. `checkin-bash-guard` holds a static table of what
   each granted command may take: subcommands, flags, values and lengths (board
   message 400 characters, memory text 1500, alert reason 800, printable ASCII
   only; `cti-alert` only `--unit cti-agent-checkin.service --kind ESCALATION`
@@ -1095,7 +1076,7 @@ design review 39260, Scenarios 222 to 224).
   parentheses and an unquoted `#` outside quotes are refused as well (bash and
   the guard read them differently). A test fails when `run-checkin`'s grant and
   the table differ.
-- *Sanitizing (222).* Inside a heartbeat only (`CHECKIN_BEAT_ID` set),
+- *Sanitizing.* Inside a heartbeat only (`CHECKIN_BEAT_ID` set),
   `fleet-journal`, `fleet-board read` and `tail`, and all of `fleet-db` pipe
   their output through `cti-sanitize`; `cti-kev`, `cti-mailbox`,
   `cti-patchtuesday` and `cti-alert` clean their own with the same Go package,
@@ -1109,7 +1090,7 @@ design review 39260, Scenarios 222 to 224).
   text on standard error is not (accepted, as the commands' own error messages
   already pass `safelog`). Outside a beat nothing changes. If the cleaner is
   missing the beat gets nothing.
-- *Limits and anomaly notice (224).* Each beat has an id; the guard counts its
+- *Limits and anomaly notice.* Each beat has an id; the guard counts its
   Bash calls in `state/checkin-counts/<id>.json` (not readable by the beat) and
   refuses calls past `CHECKIN_MAX_BASH` (20), `CHECKIN_MAX_ALERTS` (2),
   `CHECKIN_MAX_BOARD_WRITES` (4) and `CHECKIN_MAX_DB_WRITES` (6), logging a trip
@@ -1125,11 +1106,11 @@ mail address of its own, and every action it can take passes the argument
 policy and the per-beat limits, so hostile text in a file can at most waste a
 beat.
 
-**The beat cannot empty the board or forge a line.** The grant was
-`fleet-board:*`, which includes `prune`; `prune .` moves every line to the
-archive, the ERROR lines `cti-alert` and the runners leave for the operator
-among them. The grant is now `fleet-board say`, `read`, `tail`, `resolve` and
-`expire`. Not `prune` (a free regex), and not `post`: `post` names its own
+**The beat cannot empty the board or forge a line.** The grant is
+`fleet-board say`, `read`, `tail`, `resolve` and `expire`. Not `prune`: it
+takes a free regex, and `prune .` moves every line to the archive, the ERROR
+lines `cti-alert` and the runners leave for the operator among them. And not
+`post`: `post` names its own
 sender, so a beat could sign a line as `@operator` (an answer the next beat acts
 on) or `@systemd`. `say <to> <kind> <body>` posts with the sender fixed as
 `@you`. The beat still keeps the board tidy each beat: `resolve <id>` archives
@@ -1139,51 +1120,45 @@ days whatever is passed, and keeps lines with no timestamp. Free-pattern `prune`
 is the operator's. `fleet-board` also validates its arguments (exit 2, nothing
 written): the handles must be `@name` from `[A-Za-z0-9._-]` (at most 32) and the
 kind upper-case letters and digits (at most 16), and `read` requires an `@name`
-handle. Before, a newline in a handle wrote a second, forged board line, such as
-an `ERROR` from `@systemd` or an answer from `@operator`, which every reader
-trusts. Control characters are stripped from post bodies.
+handle. Without that, a newline in a handle would write a second, forged board
+line, such as an `ERROR` from `@systemd` or an answer from `@operator`, which
+every reader trusts. Control characters are stripped from post bodies.
 
-**The beat cannot record its own budget.** The grant was `cti-budget:*`; a beat
-that could `record` its results could talk the quota brake out of engaging, and
-`check` is `run-checkin`'s own gate. The grant is now `cti-budget status`.
+**The beat cannot record its own budget.** The grant is `cti-budget status`
+only: a beat that could `record` its results could talk the quota brake out of
+engaging, and `check` is `run-checkin`'s own gate.
 
 **`cti-kev --enriched` opens only an enrich output.** The beat is granted
-`cti-kev` with any arguments, and `--enriched PATH` opened any file the service
-account could read, the settings files included, where a parse error could quote the
-start of the file back into the beat's context. It now accepts only a regular
+`cti-kev` with any arguments. If `--enriched PATH` opened any file the service
+account can read, the settings files included, a parse error could quote the
+start of the file back into the beat's context. So it accepts only a regular
 file named `enriched-*.json`; symlinks are resolved first, and when `FLEET_HOME`
 is set the file must sit directly in `$FLEET_HOME/state`.
 
-**Named per subcommand, not per binary.** The list used to grant `fleet-db:*`
-and `cti-patchtuesday:*`. The first included `fleet-db sent`, which records a
-digest as delivered so `run-digest` skips the real one, and `fleet-db finding`,
-which rewrites the findings the digest reports. The second included
-`--mark-sent`, which makes the daily digest drop a whole Patch Tuesday
-release's CVEs. `CLAUDE.md` forbade all three, but a prohibition that lives
-only in the prompt, on a capability the grant includes, is not a control. The
-grant is now `fleet-db` read and memory subcommands only. `cti-patchtuesday`
-was narrowed to `--dry-run:*`, made safe by the binary itself refusing
-`--mark-sent` together with `--dry-run`. It likewise refuses `--url-msrc`
-(other than `none`), `--url-bleeping`, `--url-qualys` and `--drop-dir` with
-`--dry-run` (exit 2), because a grant with any arguments would let a steered
-beat make outbound GETs to any host or read any folder; the operator still
-uses them without `--dry-run`. Since the credential split (Secrets, above)
-the beat has no `cti-patchtuesday` grant at all; the binary's refusals stay.
-`tests/test_lanes.py` fails if a forbidden command becomes
-grantable, or if the instructions tell the agent to run something that is not.
+**Named per subcommand, not per binary.** A prohibition that lives only in the
+prompt, on a capability the grant includes, is not a control. So the grant
+names `fleet-db`'s read and memory subcommands only: not `fleet-db sent`, which
+records a digest as delivered so `run-digest` skips the real one, and not
+`fleet-db finding`, which rewrites the findings the digest reports. The beat
+has no `cti-patchtuesday` grant at all (Secrets, above). The binary still
+refuses `--mark-sent` (which makes the daily digest drop a whole Patch Tuesday
+release's CVEs), `--url-msrc` (other than `none`), `--url-bleeping`,
+`--url-qualys` and `--drop-dir` together with `--dry-run` (exit 2), so a
+dry-run grant could never mark a release sent, make outbound GETs to any host
+or read any folder; the operator uses them without `--dry-run`.
+`tests/test_lanes.py` fails if a forbidden command becomes grantable, or if
+the instructions tell the agent to run something that is not.
 
-**The settings files are outside the agent's reach by instruction only.** The
-service account must be able to read `/etc/cti-agent/fleet.d/`, so the
-operating system will not stop the agent's file tools opening it, and the
-prompt used to tell it to. It now says never to, because anything the model
-reads is sent with its context. The files hold no secret (those are systemd
-credentials, and the bash guard keeps the beat from reading one), so what
-they would expose is recipients, paths and switches. Deny rules enforce it
-too: the beat is started with `Read(...)` deny rules on its credentials folder
+**The settings files are outside the agent's reach.** The service account must
+be able to read `/etc/cti-agent/fleet.d/`, so the operating system will not
+stop the agent's file tools opening it. The prompt says never to, because
+anything the model reads is sent with its context, and deny rules enforce it:
+the beat is started with `Read(...)` deny rules on its credentials folder
 and `/run/credentials`, `/proc`, the state folder and the settings folder (the
 fixed two are also in the settings file), and a Read deny rule covers Glob and
-Grep. The guard remains the control for Bash, which it allows only the fleet's
-own commands.
+Grep. The files hold no secret (those are systemd credentials), so what they
+would expose is recipients, paths and switches. The guard remains the control
+for Bash, which it allows only the fleet's own commands.
 
 **The list is a command-line flag in `run-checkin`, not a settings file.**
 A permissions file the agent's account owns is a permissions file the agent
@@ -1194,11 +1169,11 @@ cannot be widened by the thing it constrains. The startup integrity check
 described above is what keeps that true: a box where it stops being true does
 not run a beat.
 
-**Every grant is declared by a lane.** The grant is still written by hand in
+**Every grant is declared by a lane.** The grant is written by hand in
 `run-checkin`, line by line with its reasons. Each lane's manifest
 (`fleet-kit/lanes/<lane>.toml`) also names, in `beat_grants`, what that lane
 adds to it: today the check-in lane declares the fleet-wide tools, and no
-other lane adds anything, since the credential checks left the beat.
+other lane adds anything.
 `scripts/lanes --check` runs `run-checkin`'s grant code with the box's paths
 and compares the result with every lane's `beat_grants`, both ways. A grant
 no lane declares fails; a declared grant that isn't given fails; widening one
@@ -1227,13 +1202,11 @@ Deliberately absent from the grant:
   address nobody approved, and `cti-alert` cannot be pointed at an address at
   all. It remains worth closing, because a future `--to` would silently turn a
   safe grant into an unsafe one.
-- **`cti-mailbox`, in any mode.** It moves mail, so the grant was the exact
-  command `cti-mailbox --dry-run`, without `:*`: nothing could be appended to
-  it and the bare command was not matched. That preview still reads the
-  mailbox with Graph's secrets, so the credential split (Secrets, above)
-  removed it too; the operator runs it by hand when a beat asks. A test
-  (`test_lanes.py`) fails if the bare command or `--for-real` is ever
-  granted. Moving mail is a scheduled decision, not a beat-time one.
+- **`cti-mailbox`, in any mode.** It moves mail, and even its `--dry-run`
+  preview reads the mailbox with Graph's secrets, so neither is granted; the
+  operator runs the preview by hand when a beat asks. A test (`test_lanes.py`)
+  fails if the bare command or `--for-real` is ever granted. Moving mail is a
+  scheduled decision, not a beat-time one.
 - **Any lane's `--check`.** The credential checks run in
   `cti-agent-credcheck.service`, and the beat reads their report.
 - **`run-domains` and `cti-domains`.** Not granted. The first sends to the
@@ -1246,19 +1219,12 @@ Deliberately absent from the grant:
   `fleet-journal -u cti-agent-appscan.service`, which it is granted.
 - **A general shell.** There is no `Bash(*)` entry.
 
-Until this list existed the agent had no Bash capability at all: with nobody
-present to approve, every command was denied. It worked around that by editing
-`board.md` directly for ten days, which only worked because it could edit
-files; it cannot now.
-That was a missing allowlist, not a sandbox — but it is worth noting that the
-failure was in the safe direction.
-
 `cti-budget` rations this fleet's share of a subscription; it cannot see
 account-level exhaustion, so an empty balance is detected from the CLI's own
 output and classified as `exhausted` — held and escalated, never reported as a
 lane failure. The distinction is operational, not cosmetic: a FAILED alert for
-an empty balance is what got the heartbeat timer disabled for six days in
-September, and a disabled timer raises no alarms at all.
+an empty balance invites someone to disable the heartbeat timer, and a
+disabled timer raises no alarms at all.
 
 Only beats that reached the model count against those ceilings. A beat that
 errored before calling it is recorded but not charged, so a failing lane
@@ -1368,24 +1334,24 @@ mail. "The agent read it looking for CVEs and found none" is not "this has
 been dealt with," and filing a colleague's phishing report before anyone
 triaged it is the most damaging thing this lane could plausibly do.
 
-Auto-reply detection is **headers, or a subject prefix** since 1.3.2 (the
+Auto-reply detection is **headers, or a subject prefix** (the
 operator's call: they should always go). A subject is trivially forged, so the
 cost is bounded on purpose: the prefix must start the subject, the move is to
 Deleted Items (recoverable), every move is logged with its reason, and a
 subject-only match the digest took a CVE from is archived rather than deleted.
-Since the 1.7 follow-up the markers are believed only from a sender the
+The markers are believed only from a sender the
 receiving server authenticated (or internal mail): an unauthenticated message
 that carries one is left for a person, and the digest counts a message as CVE
 mail it owns (so the cleanup may archive it) only when it came from a trusted
 feed, a colleague or an authenticated sender.
 
-**The self-sent header is signed.** Until 1.3 its value was the mailbox name,
-and its mere presence marked a message as the fleet's own: the digest skipped
-it unread and cti-mailbox archived it, so anyone able to mail the inbox could
-get a message filed away by adding one header. The value now carries an
+**The self-sent header is signed.** If the header's mere presence marked a
+message as the fleet's own, anyone able to mail the inbox could get a message
+skipped by the digest and filed away by cti-mailbox by adding one header. So
+its value carries an
 HMAC-SHA256 keyed from a key derived from `CLIENT_SECRET`; an unsigned or
 forged header is ignored. cti-mailbox archives only verified mail - the
-sender address alone is no longer enough. The digest still also skips mail
+sender address alone is not enough. The digest also skips mail
 from its own mailbox, which keeps our reports out of its input. Not stopped:
 a recipient of a report copying its header onto a message of their own; every
 recipient is allowlisted and internal, and could archive the mail by hand
@@ -1512,29 +1478,11 @@ position of every setting in the `fleet.d` files, not something this adds; the m
 `internal/appscan/testdata/owners-snapshot.json`) is read by both languages'
 tests, so they cannot drift apart on the format.
 
-`mailer.py` **has been ported to `cmd/cti-mailer`**, because it is the single
-outbound channel and holds the `VM_ALLOW_TO` recipient gate — the control
-deciding who receives a document that names exploitable machines. It had no
-database dependency; it was simply where the code started, and it was the most
-security-relevant code in the repository outside `gosec` and `govulncheck`.
-
-The port is deliberately behaviour-identical. A port that also improves things
-cannot be verified by diffing old output against new, and this is the one
-component where a subtle change is discovered by somebody *not* receiving a
-security finding. The recipient policy now lives in `internal/mailer` as pure
+The mailer and the digest's email layout are Go (`cmd/cti-mailer`,
+`cmd/cti-brief`), because the mailer is the single outbound channel and holds
+the recipient gate. The recipient policy lives in `internal/mailer` as pure
 functions, so the allowlist is tested against a table of cases rather than by
-sending mail — in Python it could only be exercised by sending, which is why
-it never was.
-
-**Since 1.6.6 every runner calls `cti-mailer`**, and `mailer.py` was removed
-after 1.7.2; the installer deletes it from the box. See
-[The mailer](docs/guides/operations.md#11b-the-mailer).
-
-`brief.py`, the digest's email layout, **has been ported to `cmd/cti-brief`**
-(`internal/brief`), byte for byte: the Go tests compare its output with
-golden files the Python wrote, including a case with markup and quotes in
-every field. The escaping is the Python's `html.escape` rule, kept exactly,
-rather than `html/template`, so the email did not change.
+sending mail. See [The mailer](docs/guides/operations.md#11b-the-mailer).
 
 Shell is the third language, for the runners and installers only. It
 orchestrates; it does not parse untrusted input or hold credentials beyond
@@ -1556,8 +1504,8 @@ if a `fleet.d` file does not match policy, because a config file staged in a hom
 directory and moved into `/etc` keeps its original label — which presents as
 every timer failing while manual runs work, with an empty journal.
 
-Every unit sets `UMask=0077`, so a lane that writes with a bare `open()` and
-no `chmod` — which both Python lanes do — cannot leave a group-readable file
+Every unit sets `UMask=0077`, so a program that writes with a bare `open()` and
+no `chmod` cannot leave a group-readable file
 behind.
 
 ---
@@ -1589,9 +1537,9 @@ The units keep their hardening when moved: `StateDirectory=` and
 get the paths stamped at build time (`internal/layout`), and a test fails if
 any other Go file names one of them. Unset, every path is what it was.
 
-**A fork's box builds the fork.** The installer used to take the Go source
-from a hard-coded upstream URL, so a fork's box built upstream's code next to
-the fork's runners. It now uses the kit's own `origin`, or `LAYOUT_REPO`.
+**A fork's box builds the fork.** The installer takes the Go source from the
+kit's own `origin`, or `LAYOUT_REPO`, never a hard-coded upstream URL, so a
+fork's box does not build upstream's code next to the fork's runners.
 
 **An update can be undone.** `cti-agent-update --for-real` snapshots what the
 installer replaces before it runs: the kit's and the Go source's commits,
@@ -1691,8 +1639,8 @@ a run once reported three occurrences of an issue that had twenty-six.
   in a path or a parse error cannot forge a journal record. A forged record in
   the journal an operator reads to diagnose a failure is worth more to an
   attacker than it looks. One gap remains, listed under known gaps: the final
-  `fmt.Printf` lines in the ingest lane. (`cti-mailbox`'s subject lines now
-  go through `internal/safelog`, as the fixed list below says.)
+  `fmt.Printf` lines in the ingest lane. (`cti-mailbox`'s subject lines go through
+  `internal/safelog`.)
 - **Subject lines**: the Patch Tuesday subject is ASCII by construction and
   tested for it, so no gateway or inbox rule can be broken by a character in
   it. The daily digest subject, built in `cti-brief`, is **not** — it can
@@ -1855,55 +1803,12 @@ The operator is aware and has accepted it for now. It is recorded here so the
 decision is visible rather than forgotten, and so that whoever reads this next
 knows the probe above is the way to re-check it.
 
-Remediation needs Exchange admin and PowerShell — there is no portal UI for
-either mechanism, and Microsoft is steering new deployments toward RBAC for
-Applications:
-
-```powershell
-New-ApplicationAccessPolicy -AppId <CLIENT_ID> `
-  -PolicyScopeGroupId <group containing the CTI mailbox> `
-  -AccessRight RestrictAccess -Description "CTI agent: security mailbox only"
-
-Test-ApplicationAccessPolicy -Identity <any other mailbox> -AppId <CLIENT_ID>
-```
-
-Expect up to two hours for the change to take effect; the authorisation cache
-is not immediate. Re-run the two-mailbox probe afterwards — `200` then `403`
-is the pass condition, and the only one worth trusting, since neither Graph
-nor the portal reports the effective scope.
-
-**Fixed since this document was written**
-
-- ~~The Python lanes write world-readable files.~~ `UMask=0077` is now set in
-  every service unit, so a lane writing with a bare `open()` cannot land a
-  group- or world-readable file. Existing files on a deployed host keep their
-  old mode until rewritten — `chmod 0600` the state directory once.
-- ~~`cti-mailbox` logs attacker-controlled subject lines unsanitised.~~ The
-  sanitiser moved to `internal/safelog` and both lanes use it; its truncation
-  is rune-safe rather than byte-slicing.
-- ~~A comment in `.gitignore` claimed `internal/report` redacts by default.~~
-  It does not; the default is `full`. The comment now says so, because
-  somebody reading it would have drawn the wrong conclusion about what a
-  stray report contains.
-- ~~Only `.env` was gitignored.~~ Anything ending `.env`, the production
-  settings files included, is ignored too.
-- ~~Anyone could get mail archived by setting `X-CTI-Agent-Sent`.~~ The header
-  is signed (Mailbox modification, above).
-- ~~An empty `JIRA_ALLOW_CREATE` still let cti-jira comment and attach.~~
-  Every Jira write is gated (Autonomy gates, above).
-- ~~`cti-alert --dry-run` posted a real line to the board.~~ It prints the line
-  it would post and posts nothing.
-- ~~A runner's `--dry-run` wrote the state its real run depends on.~~ The
-  digest's rehearsal recorded processed messages (mailbox cleanup's authority)
-  and findings in `memory.db`; the AppSec, domains and supplier rehearsals
-  deleted or replaced the day's real files and the domains website list. Dry
-  runs now write under `dryrun/<lane>/` and take the lane lock (Test sends,
-  above).
-- ~~The settings generator read comments as calls.~~ A runner's comment
-  naming `/opt/cti-agent` granted it every secret the `cti-agent` wrapper
-  reads; comment lines no longer count (Secrets, above).
-- ~~The check-in unit held every lane's secrets.~~ The credential checks run
-  in their own unit, and the check-in imports six (Secrets, above).
+Remediation is an Application Access Policy or RBAC for Applications, applied
+by an Exchange admin; the commands are in
+[Setting up, section 1](docs/guides/setup.md#1-microsoft-entra-app-registration).
+Expect up to two hours for the change to take effect, then re-run the
+two-mailbox probe: `200` then `403` is the pass condition, and the only one
+worth trusting, since neither Graph nor the portal reports the effective scope.
 
 **Worth fixing**
 
@@ -1927,17 +1832,11 @@ nor the portal reports the effective scope.
 - **No secret scanning in the build gate.** `task ship` does not run one.
   Prevention rests on `.gitignore` and review; `scripts/scrub-history.sh` is
   remediation, and remediation is late.
-- ~~**The Python lanes have no static analysis.**~~ Closed 2026-11-05. `task ship`
-  and `task check` now run `ruff` (bugs and bug patterns), `bandit` (insecure
-  patterns, the gosec of the fleet) over the lanes and the extension-less
-  Python scripts, and `shellcheck` over the runners and installers. All three
-  are dev-machine tools; nothing was added to the deployment host. What is left
-  is that bandit's `# nosec` annotations are not audited the way
-  `scripts/nosec-audit.py` audits gosec's, and that there is no type checker
-  (the code has no annotations to check). The first run found real
-  hardening to do in `scout.py`: `file://` and `ftp://` feed URLs were opened,
-  a feed could be any size, and a feed declaring XML entities was parsed; all
-  three are now refused.
+- **The Python tools' static analysis has two gaps.** `task ship` and
+  `task check` run `ruff`, `bandit` and `shellcheck` (dev-machine tools;
+  nothing is added to the deployment host), but bandit's `# nosec` annotations
+  are not audited the way `scripts/nosec-audit.py` audits gosec's, and there is
+  no type checker (the code has no annotations to check).
 - **The Qualys KnowledgeBase API version is a dependency with a clock.** The
   calls use `/api/4.0/`; `/api/2.0/` reached End-of-Service in September 2026.
   A future EOS is silent until it is not, so it is worth a calendar reminder
@@ -1991,14 +1890,12 @@ A short checklist, in order:
    distribution list.
 6. Decide `REPORT_HOSTNAMES` deliberately, and set `REPORT_REDACTION_SALT` if
    you choose `redact` — without it the pseudonyms are not protective.
-7. Add `UMask=0077` to the units, so the Python-written digest and enriched
-   JSON are not group-readable.
-8. Confirm each file in `/etc/cti-agent/fleet.d/` is `0640 root:ctiagent`,
+7. Confirm each file in `/etc/cti-agent/fleet.d/` is `0640 root:ctiagent`,
    so the service account can read it and not change it, holds no secret
    (those are in `/etc/credstore.encrypted`), and is correctly labelled if
    SELinux is enforcing.
-9. Run every lane with `--dry-run` and read the output before enabling a timer.
-10. For mailbox cleanup specifically, dry-run for several days and confirm the
+8. Run every lane with `--dry-run` and read the output before enabling a timer.
+9. For mailbox cleanup specifically, dry-run for several days and confirm the
    archive list contains nothing but advisories before `--for-real` goes
    anywhere near a timer.
 
