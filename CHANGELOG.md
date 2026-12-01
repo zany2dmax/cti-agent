@@ -35,6 +35,22 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **Ordinary settings read through `fleetenv.Secret` work again under
+  systemd.** 2.0-rc8 stopped `Secret` falling back to the environment under
+  systemd, so a secret left in a settings file was not used. But some
+  commands read ordinary settings through it too: `cti-supplier` reads all of
+  its settings that way, so under systemd it read its request address as
+  unset and did nothing, and `cti-mailer --check` reported `GRAPH_MAILBOX`
+  and `FLEET_OPERATOR_EMAIL` unset (a credential-check FAIL). The refusal now
+  applies only to secret names: the ones `credentials.map` lists, or that
+  systemd gave as files. Every other name comes from the environment as
+  before. `fleet_secret` in the runners follows the same rule. A test now
+  holds an ordinary setting to being read under systemd.
+
 ## 2.0-rc9 — 2026-12-01
 
 ### Security

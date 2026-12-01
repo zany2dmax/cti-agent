@@ -52,11 +52,15 @@ func credentialFile(name string) string {
 // HasCredential reports whether systemd provided name as a credential.
 func HasCredential(name string) bool { return credentialFile(name) != "" }
 
-// Secret returns a secret's value: from its systemd credential. Only a process
-// systemd gave no credentials at all (a developer's checkout, a test) falls
-// back to the environment: under systemd a secret left in a settings file was
-// used, and inherited by every child, contradicting "no secret is in a
-// settings file or in a unit's environment" (pre-release review, 2026-11-30).
+// Secret returns a secret's value: from its systemd credential when there is
+// one. Under systemd, a name that is a secret (credentials.map lists it, or
+// systemd gave it as a file) is never read from the environment: a secret left
+// in a settings file was used, and inherited by every child (pre-release
+// review, 2026-11-30). Any other name - Secret is also how some commands read
+// ordinary settings - comes from the environment as before; refusing those too
+// made the supplier lane read its request address as unset, so it did nothing
+// (2.0-rc9).
+// Outside systemd (a developer's checkout, a test) the environment is used.
 // A trailing newline, as `echo ... | systemd-creds encrypt` leaves, is removed.
 func Secret(name string) string {
 	if p := credentialFile(name); p != "" {
@@ -71,7 +75,7 @@ func Secret(name string) string {
 			}
 		}
 	}
-	if underSystemd() {
+	if underSystemd() && secretNames()[name] {
 		return ""
 	}
 	return os.Getenv(name)
@@ -88,6 +92,14 @@ func dropSecretCopies() {
 	if !underSystemd() {
 		return
 	}
+	for n := range secretNames() {
+		_ = os.Unsetenv(n)
+	}
+}
+
+// secretNames is every name this process must treat as a secret: each one
+// systemd provided as a file, and each one credentials.map lists.
+func secretNames() map[string]bool {
 	dir := strings.TrimSpace(os.Getenv("CREDENTIALS_DIRECTORY"))
 	names := map[string]bool{}
 	if ents, err := os.ReadDir(dir); err == nil {
@@ -114,8 +126,9 @@ func dropSecretCopies() {
 		}
 	}
 	for n := range names {
-		if credName.MatchString(n) {
-			_ = os.Unsetenv(n)
+		if !credName.MatchString(n) {
+			delete(names, n)
 		}
 	}
+	return names
 }

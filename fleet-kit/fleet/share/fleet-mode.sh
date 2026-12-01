@@ -156,14 +156,18 @@ fleet_secrets_from_credentials() {
   done
 }
 
-# fleet_secret NAME - print a secret: its credential. Only outside systemd (a
-# developer's checkout) does it fall back to the environment. $( ) drops the
-# trailing newline either way.
+# fleet_secret NAME - print a secret: its credential when systemd provided
+# one. Under systemd a name credentials.map lists is never read from the
+# environment (fleet_secrets_from_credentials has unset it anyway); any other
+# name, and every name outside systemd, comes from the environment. $( ) drops
+# the trailing newline either way.
 fleet_secret() {
-  local n="$1" d="${CREDENTIALS_DIRECTORY:-}"
+  local n="$1" d="${CREDENTIALS_DIRECTORY:-}" map="${FLEET_CODE:-}/share/credentials.map"
   case "$n" in *[!A-Z0-9_]*|[!A-Z]*|'') return 1 ;; esac
-  if [ -n "$d" ]; then
-    if [ -f "$d/$n" ] && [ ! -L "$d/$n" ]; then head -c 65536 "$d/$n"; fi
+  if [ -n "$d" ] && [ -f "$d/$n" ] && [ ! -L "$d/$n" ]; then
+    head -c 65536 "$d/$n"
+  elif [ -n "$d" ] && [ -f "$map" ] && sed -e '/^[[:space:]]*#/d' -e 's/^[^[:space:]]*//' "$map" | tr ' ' '\n' | grep -qx "$n"; then
+    return 0
   else
     printf '%s' "${!n:-}"
   fi

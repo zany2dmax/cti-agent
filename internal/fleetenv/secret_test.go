@@ -17,10 +17,26 @@ func TestSecretPrefersTheCredential(t *testing.T) {
 		t.Fatalf("Secret = %q", got)
 	}
 	// Under systemd a secret comes only from its credential: one left in a
-	// settings file is not used (pre-release review, 2026-11-30).
+	// settings file is not used (pre-release review, 2026-11-30). A secret is
+	// a name credentials.map lists.
+	code := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(code, "share"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(code, "share", "credentials.map"), []byte("cti-jira JIRA_API_TOKEN\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FLEET_CODE", code)
 	t.Setenv("JIRA_API_TOKEN", "env-only")
 	if got := Secret("JIRA_API_TOKEN"); got != "" {
 		t.Fatalf("no credential under systemd: Secret = %q, want nothing", got)
+	}
+	// An ordinary setting read through Secret still comes from the
+	// environment: refusing it made cti-supplier read SUPPLIER_ADDRESS as
+	// unset under systemd and do nothing (2.0-rc9).
+	t.Setenv("SUPPLIER_ADDRESS", "suppliers@example.test")
+	if got := Secret("SUPPLIER_ADDRESS"); got != "suppliers@example.test" {
+		t.Fatalf("an ordinary setting under systemd: Secret = %q", got)
 	}
 }
 
