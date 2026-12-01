@@ -22,12 +22,10 @@ What a fleet is, what the security lanes it ships with do, and why it is
 shaped the way it is.
 
 - [The fleet at a glance](README.md)
-- [The release brochure](docs/fleet-brochure-2.0-rc6.md)
 - [What the security lanes do](LANES.md)
 - [Architecture: how it works, and why](ARCHITECTURE.md)
 
 <!-- include: README.md -->
-<!-- include: brochure -->
 <!-- include: LANES.md -->
 <!-- include: ARCHITECTURE.md -->
 
@@ -128,22 +126,16 @@ Making the fleet an organization's own, building on it, and releasing it.
 - [Contributing](CONTRIBUTING.md)
 - [Developing and releasing](docs/guides/development.md)
 - [Interfaces: putting another vendor behind one](INTERFACES.md)
-- [The agent harness](HARNESS.md)
-- [The agent fleet pattern](AGENT-FLEET-PATTERN.md)
 
 <!-- include: FORKING.md -->
 <!-- include: CONTRIBUTING.md -->
 <!-- include: docs/guides/development.md -->
 <!-- include: INTERFACES.md -->
-<!-- include: HARNESS.md -->
-<!-- include: AGENT-FLEET-PATTERN.md -->
 
 ## Appendices
 
 - [What is new in this release](CHANGELOG.md): the latest release's section
 - [The RUNBOOK's section numbers](RUNBOOK.md), for "RUNBOOK 11n" in a message
-- [What is planned](BACKLOG.md)
 
 <!-- include: release-notes -->
 <!-- include: RUNBOOK.md -->
-<!-- include: BACKLOG.md -->

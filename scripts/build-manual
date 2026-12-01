@@ -48,6 +48,9 @@ NOT_IN_THE_MANUAL = {
     "CLAUDE.md": "instructions for Claude Code working in the repository",
     "LICENSE.md": "the licence",
     "docs/manual.md": "how this manual is built",
+    "AGENT-FLEET-PATTERN.md": "the general pattern, for someone designing a fleet, not running this one",
+    "HARNESS.md": "a work plan for the agent harness, not how the fleet is run",
+    "BACKLOG.md": "what is planned; it changes between releases",
 }
 
 
