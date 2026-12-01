@@ -301,7 +301,32 @@ func netloc(u string) string {
 	if k := strings.IndexAny(rest, "/?#"); k >= 0 {
 		rest = rest[:k]
 	}
+	// No user name or password: the host is all a log line needs.
+	if k := strings.LastIndex(rest, "@"); k >= 0 {
+		rest = rest[k+1:]
+	}
 	return rest
+}
+
+// logURL is a feed URL as a log line shows it: no user name or password and
+// no query string, where a feed's token would be. The journal is mailed in
+// failure alerts and read by the check-in beat (Prime threat 10786455).
+func logURL(u string) string {
+	scheme := ""
+	if i := strings.Index(u, "://"); i > 0 {
+		scheme, u = u[:i+3], u[i+3:]
+	}
+	if k := strings.IndexAny(u, "?#"); k >= 0 {
+		u = u[:k] + "?..."
+	}
+	if k := strings.IndexAny(u, "/"); k >= 0 {
+		if at := strings.LastIndex(u[:k], "@"); at >= 0 {
+			u = u[at+1:]
+		}
+	} else if at := strings.LastIndex(u, "@"); at >= 0 {
+		u = u[at+1:]
+	}
+	return scheme + u
 }
 
 // fetch reads one feed, https only: feeds.txt is an operator's file, and a
@@ -309,35 +334,35 @@ func netloc(u string) string {
 // refuses a redirect off https too. Every failure is logged and is nil.
 func fetch(client *http.Client, ua, url string, logf func(string, ...any)) []byte {
 	if !strings.HasPrefix(strings.ToLower(url), "https://") {
-		logf("FEED FAIL %s :: not an https URL (plain http feeds are refused)", url)
+		logf("FEED FAIL %s :: not an https URL (plain http feeds are refused)", logURL(url))
 		return nil
 	}
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		logf("FEED FAIL %s :: %v", url, err)
+		logf("FEED FAIL %s :: %v", logURL(url), err)
 		return nil
 	}
 	req.Header.Set("User-Agent", ua)
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
 	resp, err := client.Do(req)
 	if err != nil {
-		logf("FEED FAIL %s :: %v", url, err)
+		logf("FEED FAIL %s :: %v", logURL(url), err)
 		return nil
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		logf("FEED FAIL %s :: HTTP Error %d: %s", url, resp.StatusCode, http.StatusText(resp.StatusCode))
+		logf("FEED FAIL %s :: HTTP Error %d: %s", logURL(url), resp.StatusCode, http.StatusText(resp.StatusCode))
 		return nil
 	}
 	// A feed is a few hundred KB; a hostile or broken server could stream
 	// without end. One byte over the cap means refuse it.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeedBytes+1))
 	if err != nil {
-		logf("FEED FAIL %s :: %v", url, err)
+		logf("FEED FAIL %s :: %v", logURL(url), err)
 		return nil
 	}
 	if len(body) > maxFeedBytes {
-		logf("FEED FAIL %s :: larger than %d MB", url, maxFeedBytes/1024/1024)
+		logf("FEED FAIL %s :: larger than %d MB", logURL(url), maxFeedBytes/1024/1024)
 		return nil
 	}
 	return body

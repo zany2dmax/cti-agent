@@ -105,7 +105,7 @@ class Onboard(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.value(self.env, "FLEET_LANES"), "checkin,digest,scout")
         self.assertEqual(self.value(self.env, "DIGEST_TO"), '"soc@example.com, ir@example.com"')
-        self.assertEqual(self.value(self.env, "GRAPH_MAILBOX"), "cti@example.com")
+        self.assertEqual(self.value(self.env, "GRAPH_MAILBOX"), '"cti@example.com"')
         # Optional settings, and ones with a default, are not asked, even when
         # the example has them uncommented and empty.
         for optional in ("FLEET_ATTRIBUTION=", "CLAUDE_BIN=", "CHECKIN_MODEL=", "MAILBOX_MIN_AGE_HOURS="):
@@ -136,7 +136,7 @@ class Onboard(unittest.TestCase):
             "DIGEST_TO=": ["$(id)", "soc@example.com"], "Store ": "n"})
         self.assertEqual(rc, 0)
         self.assertIn("a value may not hold a quote, a backslash, a $ or a newline; try again", out)
-        self.assertEqual(self.value(self.env, "DIGEST_TO"), "soc@example.com")
+        self.assertEqual(self.value(self.env, "DIGEST_TO"), '"soc@example.com"')
 
     def test_each_setting_goes_in_its_lanes_file(self):
         d = self.fleetd
@@ -146,7 +146,7 @@ class Onboard(unittest.TestCase):
         rc, out, err, _ = self.run_it(["--for-real", "--lanes", "checkin,digest,vmscan"], {
             "VMSCAN_TO=": "vm@example.com", "Store ": "n"})
         self.assertEqual(rc, 0, err)
-        self.assertEqual(self.value(d / "vmscan.env", "VMSCAN_TO"), "vm@example.com")
+        self.assertEqual(self.value(d / "vmscan.env", "VMSCAN_TO"), '"vm@example.com"')
         self.assertIsNone(self.value(d / "00-core.env", "VMSCAN_TO"))
         self.assertEqual(self.value(d / "00-core.env", "FLEET_LANES"), "checkin,digest,vmscan")
 

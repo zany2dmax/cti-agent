@@ -185,19 +185,19 @@ func parseFeed(raw []byte, url string, logf func(string, ...any)) []item {
 	items := []item{}
 	if looksLikeHTML(raw) {
 		logf("NOT A FEED %s :: returned an HTML page, not XML - the feed has probably moved or been retired. "+
-			"Check where the URL redirects to, and replace it in feeds.txt.", url)
+			"Check where the URL redirects to, and replace it in feeds.txt.", logURL(url))
 		return items
 	}
 	// Feeds are untrusted XML. XML-bomb and external-entity attacks need an
 	// <!ENTITY> declaration and a real feed has none, so one that does is
 	// refused. (Go's decoder expands no declared entity anyway.)
 	if bytes.Contains(bytes.ToLower(raw), []byte("<!entity")) {
-		logf("PARSE FAIL %s :: the feed declares XML entities, which a real feed does not - refused", url)
+		logf("PARSE FAIL %s :: the feed declares XML entities, which a real feed does not - refused", logURL(url))
 		return items
 	}
 	root, err := parseXML(raw)
 	if err != nil {
-		logf("PARSE FAIL %s :: malformed XML :: %v", url, err)
+		logf("PARSE FAIL %s :: malformed XML :: %v", logURL(url), err)
 		return items
 	}
 	var entries []*node

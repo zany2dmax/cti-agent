@@ -41,6 +41,31 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 Fixed issues found by PrimeSec AI:
 
+- **The rollback writes the database through a fresh temporary file** (Prime
+  threat 14145937). It copied as root to a fixed name inside the service
+  account's own folder, so a symlink planted there redirected root's write.
+  The copy now goes to a name `mktemp` creates, then is renamed into place.
+- **A supplier "No" needs a thread a member of staff started** (Prime threats
+  11583486, 14145930). The lane is how staff ask for a supplier; an outside
+  sender, or an outside reply that supplied the form, wrote everything the
+  model saw. Such a request can be made Unsure, for a person, never No.
+- **Board addressing and the mailbox warning are matched where they belong**
+  (Prime threats 10786523, 10786500). `fleet-board read` matched `-> @you`
+  anywhere in a line, so text inside a message could address the beat; it now
+  matches the line's header only. The mailbox cleanup took its backlog
+  warning from anywhere in output that lists email subjects; it now matches
+  the line `cti-mailbox` writes.
+- **The digest's lookups are bounded** (Prime threats 10786558, 10786545,
+  10786588). One outside email listing thousands of CVEs ran the brief past
+  its one-hour limit, so nothing went out. A message that is not from a
+  trusted feed contributes at most 300 CVEs; a run looks up at most 1,500, or
+  for 40 minutes, the trusted and asked ones first, and the rest are reported
+  UNKNOWN with the reason. The mailbox read stops at 5,000 messages and the
+  brief goes out from what was read.
+- **Feed URLs are logged without credentials** (Prime threat 10786455), and
+  **`cti-agent-onboard` always quotes the values it writes** (14145962), so a
+  pasted `a;b` cannot run as shell when a lane sources the file.
+
 - **The installer builds only from `AGENT_REPO`, at the kit's commit** (Prime
   threat 14145938). A reused agent checkout whose `origin` was not
   `AGENT_REPO`, on a kit that was not a git checkout, got an unpinned

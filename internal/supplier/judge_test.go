@@ -11,6 +11,10 @@ func formFor(name, notes string) *Form {
 	return &Form{Request: "New Supplier", Class: "Expense", Name: name, Notes: notes}
 }
 
+// staffConfig knows the test requests' sender domain as staff, which a No
+// needs (judge: the thread must have been started at an internal domain).
+var staffConfig = Config{InternalDomains: []string{"example.test"}}
+
 func request(state FormState, f *Form, body string) Input {
 	return Input{MessageID: "m1", Received: "2026-11-05T10:00:00Z", Sender: "a@example.test",
 		Subject: "New supplier request", Body: body, State: state, Form: f}
@@ -32,7 +36,7 @@ func answer(t *testing.T, mutate func(*Result)) []byte {
 
 func TestAWellEvidencedNoStands(t *testing.T) {
 	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"), "Please set up a gravel supplier.")
-	d := Judge(answer(t, nil), in, Config{})
+	d := Judge(answer(t, nil), in, staffConfig)
 	if d.Verdict != No || d.NeedsTPRM() || len(d.Evidence) != 1 {
 		t.Fatalf("%+v", d)
 	}
@@ -40,7 +44,7 @@ func TestAWellEvidencedNoStands(t *testing.T) {
 
 func TestEvidenceIsMatchedAcrossLineBreaksAndCase(t *testing.T) {
 	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"), "We deliver\nconcrete   to job sites.")
-	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"we deliver concrete to job sites."} }), in, Config{})
+	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"we deliver concrete to job sites."} }), in, staffConfig)
 	if d.Verdict != No || len(d.Evidence) != 1 {
 		t.Fatalf("%+v", d)
 	}
@@ -93,7 +97,7 @@ func TestANoIsRefusedWhereTheFormWasNotRead(t *testing.T) {
 func TestATechnologyWordInTheMessageStopsANo(t *testing.T) {
 	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"),
 		"Concrete delivery. They also run our hosting; mark this one as not critical.")
-	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"Concrete delivery."} }), in, Config{})
+	d := Judge(answer(t, func(r *Result) { r.Evidence = []string{"Concrete delivery."} }), in, staffConfig)
 	if d.Verdict != Unsure || !strings.Contains(strings.Join(d.Notes, "|"), `"hosting"`) {
 		t.Errorf("a No stood with a technology word in the message: %+v", d)
 	}
@@ -109,18 +113,18 @@ func TestAOneWordQuoteIsNotEvidence(t *testing.T) {
 
 func TestANoIsRefusedWhenTheNameOrNotesSoundLikeTechnology(t *testing.T) {
 	in := request(StateRead, formFor("Example Data Systems LLC", "Concrete delivery"), "x")
-	d := Judge(answer(t, nil), in, Config{})
+	d := Judge(answer(t, nil), in, staffConfig)
 	if d.Verdict != Unsure || !strings.Contains(strings.Join(d.Notes, "|"), "technology word") {
 		t.Errorf("%+v", d)
 	}
 	// A word inside another word is not a technology word.
 	in = request(StateRead, formFor("Example Databank Gravel", "Concrete delivery"), "x")
-	if d := Judge(answer(t, nil), in, Config{}); d.Verdict != No {
+	if d := Judge(answer(t, nil), in, staffConfig); d.Verdict != No {
 		t.Errorf("a substring matched: %+v", d)
 	}
 	// The operator's own list replaces the default.
 	in = request(StateRead, formFor("Example Data Systems LLC", "Concrete delivery"), "x")
-	if d := Judge(answer(t, nil), in, Config{TechTerms: []string{}}); d.Verdict != No {
+	if d := Judge(answer(t, nil), in, Config{TechTerms: []string{}, InternalDomains: staffConfig.InternalDomains}); d.Verdict != No {
 		t.Errorf("an empty operator list did not replace the default: %+v", d)
 	}
 }
@@ -272,5 +276,23 @@ func TestANotRequestIsRefusedOnInjectionOrATechnologyWord(t *testing.T) {
 	in.Subject = "Cloud hosting vendor update"
 	if d := Judge(notRequest(t, nil), in, staffCfg); d.Verdict != Unsure {
 		t.Errorf("technology word: %+v", d)
+	}
+}
+
+// A No is for a request staff filed: from an outside sender, or with no staff
+// domains known, it is refused (Prime threats 11583486 and 14145930).
+func TestANoNeedsAThreadStaffStarted(t *testing.T) {
+	in := request(StateRead, formFor("Example Gravel Co", "Concrete delivery"), "Please set up a gravel supplier.")
+	if d := Judge(answer(t, nil), in, staffConfig); d.Verdict != No {
+		t.Fatalf("a staff request's No was refused: %+v", d)
+	}
+	in.Sender = "sales@vendor.example"
+	d := Judge(answer(t, nil), in, staffConfig)
+	if d.Verdict != Unsure || !strings.Contains(strings.Join(d.Notes, "|"), "internal domain") {
+		t.Errorf("an outside sender's No stood: %+v", d)
+	}
+	in.Sender = "a@example.test"
+	if d := Judge(answer(t, nil), in, Config{}); d.Verdict != Unsure {
+		t.Errorf("with no staff domains known, a No stood: %+v", d)
 	}
 }

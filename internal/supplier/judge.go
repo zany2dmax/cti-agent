@@ -429,6 +429,14 @@ func judge(raw []byte, in Input, source string, cfg Config) Decision {
 		// A No rests on the form. Without one read, the sender wrote every
 		// word the model saw, and SECURITY.md promises they can make the
 		// lane ask a person but never make it say No.
+		// A No is for a request a member of staff filed: the lane is how staff
+		// ask for a supplier. An outside sender, or an outside reply that
+		// brought the form, wrote every word the model saw and supplied the
+		// form too, so it may make the lane ask a person but never say No
+		// (Prime threats 11583486 and 14145930, 2026-12-01).
+		if !cfg.internalSender(in.Sender) {
+			return gate("the thread was not started by a sender at an internal domain, so a No is not accepted")
+		}
 		switch in.State {
 		case StateRead:
 		case StateLinked:

@@ -162,7 +162,10 @@ def target(where, key, man):
 def render_value(v):
     if any(c in v for c in "\"'$`\\\n\r"):
         raise ValueError("a value may not hold a quote, a backslash, a $ or a newline")
-    return f'"{v}"' if re.search(r"\s", v) else v
+    # Always quoted: the runners source these files as shell, so a bare
+    # a;b or a&b ran or broke every lane that read it (Prime threat
+    # 14145962). The refused characters above make the quotes literal.
+    return f'"{v}"'
 
 
 def set_line(text, key, value, comment):

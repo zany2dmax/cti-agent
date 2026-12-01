@@ -166,7 +166,8 @@ stranger's personal and financial detail that redaction by pattern cannot remove
 
 What code does with the answer is the control. `cti-supplier` parses it
 strictly, requires every quoted line to appear in the request, and can **only
-move an answer toward Unsure**: a No is refused when no form was attached and
+move an answer toward Unsure**: a No is refused when the thread was not started
+by a member of staff (a sender at an internal domain), when no form was attached and
 read, when the name, notes or message hold a technology word, or when the
 request tried to steer the reader; a quote shorter than 15 characters is not
 evidence; and output code cannot use is Unsure. An attacker who fully controls the

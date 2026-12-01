@@ -179,7 +179,7 @@ func TestFinishFilesYesAndUnsureOnceAndNotNo(t *testing.T) {
 	no := []byte(`{"schema":"cti-supplier/1","message_id":"c","verdict":"no","reason":"gravel","evidence":["SUBJECT: New supplier request"]}`)
 	results := map[int][]byte{0: yes("a"), 2: no} // 1 has no judgement at all
 	tk := &fakeTickets{}
-	out := Finish(context.Background(), items, results, Config{}, tk, "CYBR", true)
+	out := Finish(context.Background(), items, results, staffConfig, tk, "CYBR", true)
 	if len(tk.created) != 2 {
 		t.Fatalf("created %v, want the yes and the unsure", tk.created)
 	}
@@ -462,7 +462,7 @@ func TestACommentOnANoSaysAPersonCanCloseItAndNothingIsClosed(t *testing.T) {
 	it.Request.Form.Name = "Gravel Co" // no technology word in the name
 	no := []byte(`{"schema":"cti-supplier/1","message_id":"a","verdict":"no","reason":"gravel","evidence":["SUBJECT: New supplier request"]}`)
 	tk := &fakeTickets{}
-	Finish(context.Background(), []Item{it}, map[int][]byte{0: no}, Config{}, tk, "CYBR", true)
+	Finish(context.Background(), []Item{it}, map[int][]byte{0: no}, staffConfig, tk, "CYBR", true)
 	if len(tk.comments) != 1 || !strings.Contains(tk.comments[0], "never closes items") {
 		t.Fatalf("%v", tk.comments)
 	}

@@ -166,10 +166,16 @@ restore() {
     local own
     own="$(python3 -c 'import os, sys; s = os.stat(sys.argv[1]); print(f"{s.st_uid}:{s.st_gid}")' "$(dirname "$STATE_DB")")"
     rm -f -- "$STATE_DB-wal" "$STATE_DB-shm"
-    cp -- "$d/memory.db" "$STATE_DB.restore"
-    chown "$own" "$STATE_DB.restore"
-    chmod 0600 "$STATE_DB.restore"
-    mv -f -- "$STATE_DB.restore" "$STATE_DB"
+    # The temporary copy is made by mktemp, which creates a new file and
+    # never follows a name the service account could have planted in its own
+    # folder; a fixed name let root's cp write through a symlink anywhere
+    # (Prime threat 14145937). mv then replaces the name, not a link target.
+    local tmp
+    tmp="$(mktemp "$STATE_DB.restore.XXXXXX")" || { echo "update-fedora: cannot make a temporary file beside $STATE_DB" >&2; return 1; }
+    cat -- "$d/memory.db" > "$tmp"
+    chown "$own" "$tmp"
+    chmod 0600 "$tmp"
+    mv -f -- "$tmp" "$STATE_DB"
   fi
   return 0
 }

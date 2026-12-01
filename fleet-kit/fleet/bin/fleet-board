@@ -147,7 +147,11 @@ case "$cmd" in
     case "$handle" in @?*) ;; *) echo "fleet-board: read takes an @name handle" >&2; exit 2 ;; esac
     case "$handle" in *[!@A-Za-z0-9._-]*)
       echo "fleet-board: handles are @name ([A-Za-z0-9._-])" >&2; exit 2 ;; esac
-    { grep -E -- "-> +(${handle}|@all) " "$BOARD" 2>/dev/null || echo "(nothing for ${handle})"; } | beat_clean
+    # Matched in the line's own header ([date time] FROM -> TO), never in its
+    # text: a message quoting "-> @you" would otherwise read as addressed to
+    # the beat (Prime threat 10786523).
+    { grep -E -- "^\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}\] [^ ]+ +-> +(${handle}|@all) " "$BOARD" 2>/dev/null \
+        || echo "(nothing for ${handle})"; } | beat_clean
     ;;
   resolve)
     # The heartbeat's pruning: one question and its answers, by board id.

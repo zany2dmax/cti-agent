@@ -227,3 +227,21 @@ func TestFleetDB(t *testing.T) {
 		t.Errorf("an empty record ran fleet-db: %v", err)
 	}
 }
+
+// A feed URL is logged with no user name, password or query string, where a
+// token would be (Prime threat 10786455).
+func TestFeedURLsAreLoggedWithoutCredentials(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://user:s3cret@feeds.example.test/rss?token=abc": "https://feeds.example.test/rss?...",
+		"https://feeds.example.test/a/b.xml":                   "https://feeds.example.test/a/b.xml",
+		"https://key@feeds.example.test":                       "https://feeds.example.test",
+		"https://feeds.example.test/x?a=1#f":                   "https://feeds.example.test/x?...",
+	} {
+		if got := logURL(in); got != want {
+			t.Errorf("logURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := netloc("https://user:s3cret@feeds.example.test/rss"); got != "feeds.example.test" {
+		t.Errorf("netloc kept the credentials: %q", got)
+	}
+}

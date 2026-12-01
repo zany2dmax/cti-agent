@@ -231,6 +231,14 @@ class UpdateFedora(unittest.TestCase):
         self.assertEqual((d / "kit-rev").read_text().strip(), git(self.kit, "rev-parse", "v1.0").strip())
         self.assertEqual(oct(d.stat().st_mode & 0o777), "0o700")
 
+    def test_the_database_is_restored_through_a_fresh_temporary_file(self):
+        """Root copies the snapshot into the service account's own folder, so
+        a fixed temporary name there could be a planted symlink (Prime threat
+        14145937): the copy goes to a name mktemp creates."""
+        src = (pathlib.Path(__file__).resolve().parents[1] / "update-fedora.sh").read_text()
+        self.assertIn('mktemp "$STATE_DB.restore.XXXXXX"', src)
+        self.assertNotIn('"$STATE_DB.restore"', src, "a fixed temporary name is back")
+
     def test_a_failed_install_is_rolled_back_whole(self):
         p = self.tmp / "other-bad"
         subprocess.run(["git", "clone", "-q", str(self.origin), str(p)], check=True)

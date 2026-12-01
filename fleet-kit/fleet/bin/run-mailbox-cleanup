@@ -133,9 +133,13 @@ fi
 # A backlog of unread mail is reported by the binary on stderr. Surface it as
 # its own board line: it is the symptom of the agent having stopped reading the
 # mailbox, which is otherwise silent because the digest keeps succeeding.
-if printf '%s' "$OUT" | grep -q 'no processing record, at or above'; then
+# Anchored to the line cti-mailbox writes: the output also lists mail it read,
+# subjects included, and an outside sender's subject carrying the phrase was
+# posted to the board as this lane's WARN (Prime threat 10786500).
+BACKLOG_RE='^cti-mailbox: [0-9]+ message\(s\) in the inbox have no processing record, at or above '
+if printf '%s' "$OUT" | grep -Eq "$BACKLOG_RE"; then
   "$BOARD" post @mailbox @you WARN \
-    "$(printf '%s' "$OUT" | grep 'no processing record, at or above')" \
+    "$(printf '%s' "$OUT" | grep -E "$BACKLOG_RE" | head -n 1)" \
     2>/dev/null || true
 fi
 

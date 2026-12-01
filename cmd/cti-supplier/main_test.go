@@ -92,6 +92,8 @@ func TestFinishWithNoModelMakesEveryRequestUnsureAndStillWritesTheDigest(t *test
 }
 
 func TestFinishUsesTheModelsJudgementWhenItIsThere(t *testing.T) {
+	// A No needs a staff sender: the test requests come from example.test.
+	t.Setenv("SUPPLIER_INTERNAL_DOMAINS", "example.test")
 	dir := setup(t, twoItems())
 	no := `{"schema":"cti-supplier/1","message_id":"b","verdict":"no","reason":"gravel","evidence":["SUBJECT: New supplier request"]}`
 	if err := os.WriteFile(filepath.Join(dir, "001.result.json"), []byte(no), 0o600); err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -337,6 +338,15 @@ func (c *Client) RecentMessagesHTML(ctx context.Context, mailbox, folder string,
 	return c.recentMessages(ctx, mailbox, folder, since, "html")
 }
 
+// ErrTruncated is returned with the messages read so far when the window holds
+// more than maxRecentPages pages: a flood would otherwise grow the read, and
+// everything after it, without bound (Prime threats 10786558, 10786588). A
+// caller that can work with part of the window says so; the others fail.
+var ErrTruncated = errors.New("the mailbox read stopped at its page limit")
+
+// maxRecentPages bounds recentMessages: 100 pages of 50 messages.
+const maxRecentPages = 100
+
 func (c *Client) recentMessages(ctx context.Context, mailbox, folder string, since time.Time, bodyType string) ([]Message, error) {
 	tok, err := c.token(ctx)
 	if err != nil {
@@ -346,7 +356,10 @@ func (c *Client) recentMessages(ctx context.Context, mailbox, folder string, sin
 	endpoint := messagesURLBase(c.graphBase, mailbox, folder, since)
 
 	var all []Message
-	for endpoint != "" {
+	for pages := 0; endpoint != ""; pages++ {
+		if pages == maxRecentPages {
+			return all, fmt.Errorf("%w: %d messages read, more in the window", ErrTruncated, len(all))
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {
 			return nil, err
@@ -358,10 +371,13 @@ func (c *Client) recentMessages(ctx context.Context, mailbox, folder string, sin
 		if err != nil {
 			return nil, err
 		}
-		body, readErr := io.ReadAll(resp.Body)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxPageBytes+1))
 		closeErr := resp.Body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("failed to read graph messages response: %w", readErr)
+		}
+		if int64(len(body)) > maxPageBytes {
+			return nil, fmt.Errorf("a graph messages page is over %d bytes", maxPageBytes)
 		}
 		if closeErr != nil {
 			return nil, fmt.Errorf("failed to close graph messages response body: %w", closeErr)

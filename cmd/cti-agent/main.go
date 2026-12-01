@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -79,7 +80,12 @@ func main() {
 
 	graphClient := graph.New(cfg.TenantID, cfg.ClientID, cfg.ClientSecret)
 	messages, err := graphClient.RecentMessages(ctx, cfg.GraphMailbox, cfg.GraphFolder, since)
-	if err != nil {
+	switch {
+	case errors.Is(err, graph.ErrTruncated):
+		// A flood: the brief still goes out, from what was read, and says so
+		// in the run's log rather than not going out at all.
+		log.Printf("WARNING: %s - the brief covers those only", safelog.Line(err.Error()))
+	case err != nil:
 		log.Fatalf("graph read failed: %s", safelog.Line(err.Error()))
 	}
 
@@ -150,6 +156,15 @@ func main() {
 			withCVEs++
 		}
 		fromFeed := trustedSource(msg, feed)
+		// One message from anyone but a trusted feed names at most
+		// maxCVEsPerMessage CVEs. Each is a live scanner lookup, and one
+		// outside email listing thousands ran the brief past its time limit
+		// (Prime threats 10786558, 10786545). A colleague's mail names a few.
+		if !fromFeed && len(found) > maxCVEsPerMessage {
+			log.Printf("WARNING: a message names %d CVEs, more than %d from a sender that is not a trusted feed; none of them are looked up: %s",
+				len(found), maxCVEsPerMessage, safelog.Line(msg.Subject))
+			found = nil
+		}
 		// A colleague's ask names a CVE or a few. A message with more is a
 		// forwarded newsletter or a reply to the daily, quoted text and all,
 		// and marking all of it would skip the Patch Tuesday hold for a
@@ -317,8 +332,21 @@ func main() {
 		log.Fatalf("lookup provider config error: %s", safelog.Line(err.Error()))
 	}
 
+	// A budget for the lookups, inside the unit's one-hour limit: the trusted
+	// feeds' CVEs and the ones colleagues asked about first, and past the
+	// budget a CVE is reported UNKNOWN with the reason, not dropped.
+	sort.SliceStable(keep, func(i, j int) bool {
+		pi, pj := trusted[keep[i]] || asked[keep[i]], trusted[keep[j]] || asked[keep[j]]
+		return pi && !pj
+	})
+	lookupDeadline := time.Now().Add(lookupBudget)
 	results := make([]vulnlookup.Result, 0, len(keep))
-	for _, cve := range keep {
+	for n, cve := range keep {
+		if n >= maxLookups || time.Now().After(lookupDeadline) {
+			results = append(results, vulnlookup.Result{CVE: cve, Source: provider.Name(), Status: vulnlookup.StatusUnknown,
+				Reason: "not looked up: over this run's lookup budget"})
+			continue
+		}
 		res, err := provider.LookupCVE(ctx, cve)
 		if err != nil && res.Status == "" {
 			res = vulnlookup.Result{CVE: cve, Source: provider.Name(), Status: vulnlookup.StatusUnknown, Reason: err.Error()}
@@ -591,6 +619,15 @@ func triagePick(msg graph.Message, text string, intel []string) (save, listed bo
 
 // maxAskedPerMessage is the most CVEs one message can ask about.
 const maxAskedPerMessage = 5
+
+// The digest's lookup bounds: CVEs taken from one message that is not from a
+// trusted feed, scanner lookups in one run, and the time they may take
+// inside the unit's one-hour TimeoutStartSec.
+const (
+	maxCVEsPerMessage = 300
+	maxLookups        = 1500
+	lookupBudget      = 40 * time.Minute
+)
 
 // teamSource reports a message from a colleague asking for a CVE to be
 // checked: a sender on the team list, and authenticated - by Exchange as
