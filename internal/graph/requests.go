@@ -114,13 +114,17 @@ func (c *Client) get(ctx context.Context, endpoint string, header map[string]str
 // maxPageBytes bounds one page of message listings, whose bodies can be large.
 const maxPageBytes = 64 << 20
 
+// maxAddressedPages bounds MessagesAddressedTo: 40 pages of 50 messages.
+const maxAddressedPages = 40
+
 // MessagesAddressedTo reads the messages received since a time in one folder
 // and returns those with the address in To or Cc, newest first as Graph gives
 // them. The match is done here, by address and ignoring case, rather than in
 // the query: a server-side filter on a recipient collection is the kind of
 // query Graph is picky about, and a mailbox this size does not need it.
 //
-// Read-only. It never moves or marks a message.
+// Read-only. It never moves or marks a message. It reads at most
+// maxAddressedPages pages, and past that returns an error and nothing.
 func (c *Client) MessagesAddressedTo(ctx context.Context, mailbox, folder, address string, since time.Time) ([]AddressedMessage, error) {
 	if strings.TrimSpace(address) == "" {
 		return nil, fmt.Errorf("no address to look for: an unset address means the lane does nothing")
@@ -136,7 +140,13 @@ func (c *Client) MessagesAddressedTo(ctx context.Context, mailbox, folder, addre
 		c.graphBase, url.PathEscape(mailbox), url.PathEscape(folder), strings.Join(params, "&"))
 
 	var out []AddressedMessage
-	for endpoint != "" {
+	for pages := 0; endpoint != ""; pages++ {
+		// Bounded: a flood in the window would otherwise grow this read without
+		// limit (Prime threat 11583479). Past the bound the lane stops, loudly,
+		// rather than judging a window it did not read whole.
+		if pages == maxAddressedPages {
+			return nil, fmt.Errorf("more than %d messages in the window: the mailbox is being flooded, or the lane's window is too long; nothing was read", maxAddressedPages*50)
+		}
 		body, err := c.get(ctx, endpoint, map[string]string{"Prefer": `outlook.body-content-type="text"`}, maxPageBytes)
 		if err != nil {
 			return nil, err

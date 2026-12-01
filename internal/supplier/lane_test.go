@@ -902,3 +902,45 @@ func TestAHoldPhraseSplitByInvisibleCharactersIsStillHeld(t *testing.T) {
 		}
 	}
 }
+
+// One run takes on at most MaxNew requests, and MaxPerSender from one sender,
+// oldest first; the rest are deferred, not judged or recorded, so the next run
+// takes them (Prime threat 11583479, 2026-12-01). A request reported before
+// with nothing newer is not counted.
+func TestARunTakesOnABoundedNumberOfRequests(t *testing.T) {
+	var msgs []graph.AddressedMessage
+	for i := 0; i < 6; i++ { // one sender, six fresh threads
+		msgs = append(msgs, msg(fmt.Sprintf("f%d", i), fmt.Sprintf("cf%d", i), "flood", "flood@example.test", "x", 1+i, false))
+	}
+	msgs = append(msgs,
+		msg("a1", "ca", "gravel", "a@example.test", "gravel", 8, false),
+		msg("b1", "cb", "paving", "b@example.test", "paving", 9, false),
+		msg("o1", "co", "old", "o@example.test", "seen", 10, false))
+	old := Request{ConversationID: "co"}
+	seen := Seen{old.Label(): SeenEntry{Reported: epoch, LastReceived: time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)}}
+	col, err := CollectRead(context.Background(), fakeMail{msgs}, &perMessage{}, Policy{},
+		Config{MaxNew: 4, MaxPerSender: 2}, seen, mailbox, epoch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range col.Items {
+		got = append(got, it.Request.MessageID)
+	}
+	if strings.Join(got, ",") != "f0,f1,a1,b1" {
+		t.Errorf("taken = %v, want the sender's oldest two, then the others, to the cap of 4", got)
+	}
+	if len(col.Deferred) != 4 {
+		t.Errorf("deferred %d, want 4 (four more from the flood): %+v", len(col.Deferred), col.Deferred)
+	}
+	for _, d := range col.Deferred {
+		if d.Handling != HandledDeferred || d.From != "flood@example.test" {
+			t.Errorf("deferred row %+v", d)
+		}
+	}
+	// The defaults apply when the settings are unset.
+	col, _ = CollectRead(context.Background(), fakeMail{msgs}, &perMessage{}, Policy{}, Config{}, seen, mailbox, epoch, nil)
+	if len(col.Items) != DefaultMaxPerSender+2 {
+		t.Errorf("with the defaults, %d taken, want %d", len(col.Items), DefaultMaxPerSender+2)
+	}
+}

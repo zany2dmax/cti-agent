@@ -226,12 +226,23 @@ judge_all() {
   fi
   local trace_arg=()
   [ -n "$cost_trace" ] && trace_arg=(--trace "$cost_trace")
-  local in out ok=0 bad=0
+  local in out ok=0 bad=0 later=0
+  # A deadline well inside the unit's TimeoutStartSec (1800 s): past it the
+  # rest are deferred to the next run, not called and not filed as Unsure.
+  # Before it, a flood or a slow model kept the run going until systemd
+  # killed it, and nothing at all was filed (Prime threat 11583479).
+  local budget="${SUPPLIER_JUDGE_BUDGET_SECONDS:-1200}" t0="$SECONDS"
+  case "$budget" in ''|*[!0-9]*) budget=1200 ;; esac
   # Captured before the scrub: SUPPLIER_MODEL is exported, and the command
   # line is expanded only after scrub_env has run.
   local model="$SUPPLIER_MODEL"
   local chome="$WORK/.claude-home"
   for in in ${INPUTS[@]+"${INPUTS[@]}"}; do
+    if [ $((SECONDS - t0)) -ge "$budget" ]; then
+      : > "${in%.input.txt}.deferred"
+      later=$((later + 1))
+      continue
+    fi
     # A fresh empty home for every request: nothing one call writes there
     # reaches the next.
     rm -rf "$chome"
@@ -271,6 +282,7 @@ judge_all() {
     rm -f "$out.err" "$out.reply"
   done
   log "judged $ok request(s); $bad without a judgement"
+  [ "$later" -eq 0 ] || log "deadline: ${budget}s reached, $later request(s) deferred to the next run"
   [ -n "$cost_trace" ] && [ -e "$cost_trace" ] && log "cost recorded in $cost_trace (sudo cti-agent fleet-trace list)"
   return 0
 }
@@ -303,6 +315,24 @@ if [ -s "$WORK/digest.subject" ]; then
   fi
 else
   log "no digest to send"
+fi
+# ── deferred ────────────────────────────────────────────────────────────────
+# Requests over this run's caps, or not reached before the deadline, are not
+# judged, filed or recorded, so the next run inside the window takes them.
+# Not a failure, but not quiet either: a day with any is a flood or a backlog,
+# and the operator is told whose mail it is.
+if [ -s "$WORK/deferred.txt" ]; then
+  ndef="$(wc -l < "$WORK/deferred.txt" | tr -d ' ')"
+  while IFS= read -r line || [ -n "$line" ]; do log "deferred: $line"; done < "$WORK/deferred.txt"
+  reason="$ndef supplier request(s) were not taken on this run and are carried to the next one (SUPPLIER_MAX_NEW_PER_RUN, SUPPLIER_MAX_PER_SENDER, SUPPLIER_JUDGE_BUDGET_SECONDS). The oldest: $(head -n 5 "$WORK/deferred.txt" | awk '{printf "%s%s", sep, $0; sep="; "}'). Many from one sender is a flood: block the sender at the mail gateway. A request older than SUPPLIER_WINDOW_DAYS is not seen again: forward it to the request address to have it judged."
+  if [ -n "$DRY" ] || [ -n "$TODEV" ]; then
+    log "dry run - would alert the operator: $reason"
+  elif [ -x "$FLEET_CODE/bin/cti-alert" ]; then
+    "$FLEET_CODE/bin/cti-alert" --unit cti-agent-supplier.service --kind HOLD --finished --for-real --reason "$reason" \
+      || log "warn: cti-alert failed - the deferred requests are in this run's journal"
+  else
+    log "warn: cti-alert not found - the deferred requests are in this run's journal"
+  fi
 fi
 record_seen
 record_owned

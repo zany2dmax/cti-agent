@@ -1063,8 +1063,21 @@ fi
 # ────────────────────────────────────────────────────────── the Go agent ─────
 bold "Go agent"
 AGENT_SRC="$CODE_DIR/agent"
+# repo_url URL - a remote URL compared loosely: no trailing slash or .git.
+repo_url() { local u="${1%/}"; printf '%s' "${u%.git}"; }
 if [ -d "$AGENT_SRC/.git" ]; then
-  ok "already cloned at $AGENT_SRC"
+  # A checkout reused only if it fetches from $AGENT_REPO. One left pointing at
+  # a remote the operator has since moved away from (an old fork, a former
+  # upstream) would build whatever that remote's owner pushed, as root
+  # (Prime threat 14145938, 2026-12-01).
+  agent_origin="$(git -C "$AGENT_SRC" remote get-url origin 2>/dev/null || true)"
+  if [ "$(repo_url "$agent_origin")" != "$(repo_url "$AGENT_REPO")" ]; then
+    bad "$AGENT_SRC fetches from ${agent_origin:-no origin}, not $AGENT_REPO - refusing to build from it"
+    info "  if $AGENT_REPO is right: sudo git -C $AGENT_SRC remote set-url origin $AGENT_REPO"
+    info "  or remove the checkout and run the update again: sudo rm -rf $AGENT_SRC"
+    bail 1
+  fi
+  ok "already cloned at $AGENT_SRC (origin $AGENT_REPO)"
 else
   run git clone --depth 1 "$AGENT_REPO" "$AGENT_SRC"
 fi
@@ -1083,8 +1096,11 @@ if [ -n "$KIT_REV" ]; then
   fi
   ok "Go source at the kit's commit $(printf '%.12s' "$KIT_REV")"
 else
-  warn "the kit is not a git checkout, so the Go source is built from its own branch tip"
-  run git -C "$AGENT_SRC" pull --ff-only
+  # Never an unpinned pull: without the kit's commit there is nothing to pin
+  # the source to, and a pull takes whatever the remote's tip is.
+  bad "the kit at $SRC is not a git checkout, so there is no commit to build the Go source at"
+  info "  install from a clone of the kit: sudo git clone $AGENT_REPO /root/cti-agent-kit"
+  bail 1
 fi
 # WHAT IS THIS BOX RUNNING?
 #
@@ -1101,12 +1117,8 @@ VERSION_PKG="github.com/zany2dmax/cti-agent/internal/version"
 if [ "$MODE" != dryrun ]; then
   # The tag comes from the kit, which has the history; the agent checkout is
   # shallow. A local edit in the agent checkout still marks the build dirty.
-  if [ -n "$KIT_REV" ]; then
-    BUILD_TAG="$(git -C "$SRC" describe --tags --always 2>/dev/null || echo unknown)"
-    git -C "$AGENT_SRC" diff --quiet HEAD 2>/dev/null || BUILD_TAG="$BUILD_TAG-dirty"
-  else
-    BUILD_TAG="$( cd "$AGENT_SRC" && git describe --tags --always --dirty 2>/dev/null || echo unknown )"
-  fi
+  BUILD_TAG="$(git -C "$SRC" describe --tags --always 2>/dev/null || echo unknown)"
+  git -C "$AGENT_SRC" diff --quiet HEAD 2>/dev/null || BUILD_TAG="$BUILD_TAG-dirty"
   BUILD_COMMIT="$( cd "$AGENT_SRC" && git rev-parse HEAD 2>/dev/null || echo unknown )"
   BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   LDFLAGS="-X $VERSION_PKG.Tag=$BUILD_TAG -X $VERSION_PKG.Commit=$BUILD_COMMIT -X $VERSION_PKG.Built=$BUILD_TIME"

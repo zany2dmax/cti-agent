@@ -35,6 +35,29 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Security
+
+Fixed issues found by PrimeSec AI:
+
+- **The installer builds only from `AGENT_REPO`, at the kit's commit** (Prime
+  threat 14145938). A reused agent checkout whose `origin` was not
+  `AGENT_REPO`, on a kit that was not a git checkout, got an unpinned
+  `git pull` and a root build of whatever that remote held. The installer now
+  refuses a checkout that fetches from anywhere else, with the fix, and refuses
+  a kit that is not a git checkout rather than pull the branch tip.
+- **The supplier lane can't be flooded** (Prime threat 11583479). Anyone can
+  mail the request address, and every fresh thread was a model call and a
+  Jira item, with no bound until systemd killed the run before anything was
+  filed. One run now takes on at most `SUPPLIER_MAX_NEW_PER_RUN` requests
+  (default 20) and `SUPPLIER_MAX_PER_SENDER` from one sender (default 3),
+  oldest first, before any attachment is opened. The model stops after
+  `SUPPLIER_JUDGE_BUDGET_SECONDS` (default 1200). The rest are not judged,
+  filed or recorded, so the next run inside the window takes them, and the
+  operator gets a HOLD alert naming the oldest. The mailbox read stops, and
+  the run fails, past 2,000 messages.
+
 ## 2.0-rc8 — 2026-11-30
 
 ### Added

@@ -143,6 +143,11 @@ func laneConfig() supplier.Config {
 			}
 		}
 	}
+	// How many requests one run takes on, in all and from one sender. Unset or
+	// not a number from 1 to 500: the defaults (supplier.DefaultMaxNew,
+	// DefaultMaxPerSender).
+	c.MaxNew = capSetting("SUPPLIER_MAX_NEW_PER_RUN")
+	c.MaxPerSender = capSetting("SUPPLIER_MAX_PER_SENDER")
 	// Set and empty means "no technology words"; unset means the defaults.
 	if v, ok := os.LookupEnv("SUPPLIER_TECH_TERMS"); ok {
 		c.TechTerms = []string{}
@@ -153,6 +158,29 @@ func laneConfig() supplier.Config {
 		}
 	}
 	return c
+}
+
+func capSetting(name string) int {
+	v := env(name)
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 500 {
+		logf("warn   : %s %q is not a number from 1 to 500, so the default is used", name, safelog.Line(v))
+		return 0
+	}
+	return n
+}
+
+// deferredPath lists, one line each, the requests this run did not take on:
+// over the caps, or not reached before the runner's deadline. The runner
+// tells the operator when it is not empty.
+func deferredPath(dir string) string { return filepath.Join(dir, "deferred.txt") }
+
+func deferredLine(r supplier.MailRow, why string) string {
+	return fmt.Sprintf("%s  %s  %q (%s)", r.Received.UTC().Format("2006-01-02 15:04"),
+		safelog.Line(r.From), safelog.Line(r.Subject), why)
 }
 
 func policy() supplier.Policy {
@@ -251,6 +279,9 @@ func doCollect(dir string, window time.Duration) int {
 		logf("found  : %s (form %s, %d file(s) left unopened%s)", safelog.Line(r.Name()), r.State, len(r.Skipped), again)
 	}
 	logf("collect: %d new request(s) in the last %s, %d already reported, %d automatic message(s) left out", len(items), window, len(seen), skipped)
+	if len(col.Deferred) > 0 {
+		logf("collect: %d more request(s) deferred to the next run: over the caps of this run", len(col.Deferred))
+	}
 	if err := writeItems(dir, col); err != nil {
 		return die("%s", safelog.Line(err.Error()))
 	}
@@ -272,6 +303,7 @@ type collected struct {
 	AutomaticSkipped int                `json:"automatic_skipped"`
 	Read             []supplier.MailRow `json:"read,omitempty"`
 	Settled          []supplier.MsgRef  `json:"settled,omitempty"`
+	Deferred         []supplier.MailRow `json:"deferred,omitempty"`
 }
 
 func writeItems(dir string, c supplier.Collected) error {
@@ -279,11 +311,18 @@ func writeItems(dir string, c supplier.Collected) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(collected{Items: items, AutomaticSkipped: c.Automatic, Read: c.Read, Settled: c.Settled}, "", "  ")
+	b, err := json.MarshalIndent(collected{Items: items, AutomaticSkipped: c.Automatic, Read: c.Read, Settled: c.Settled, Deferred: c.Deferred}, "", "  ")
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(itemsPath(dir), b, 0o600); err != nil {
+		return err
+	}
+	var dl strings.Builder
+	for _, r := range c.Deferred {
+		dl.WriteString(deferredLine(r, "over this run's caps") + "\n")
+	}
+	if err := os.WriteFile(deferredPath(dir), []byte(dl.String()), 0o600); err != nil {
 		return err
 	}
 	// What the cleanup may file away: requests already dealt with and reported.
@@ -350,12 +389,47 @@ func doFinish(dir string, fileJira bool) int {
 		return exitOK
 	}
 
+	// A request the runner did not reach before its deadline (NNN.deferred) is
+	// left out whole: not filed as Unsure, not recorded as seen, so the next
+	// run judges it. Filed unjudged, a slow model or a flood would have made
+	// every one an Unsure ticket.
 	results := map[int][]byte{}
-	for i := range items {
+	var kept []supplier.Item
+	var dl strings.Builder
+	for i, it := range items {
+		// #nosec G304 -- a file the runner wrote in its own work directory.
+		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("%03d.deferred", i))); err == nil {
+			r := it.Request
+			dl.WriteString(deferredLine(supplier.MailRow{Received: r.Received, From: r.From, Subject: r.Subject}, "not reached before the run's deadline") + "\n")
+			continue
+		}
 		// #nosec G304 -- a file the runner wrote in its own work directory.
 		if rb, err := os.ReadFile(resultPath(dir, i)); err == nil {
-			results[i] = rb
+			results[len(kept)] = rb
 		}
+		kept = append(kept, it)
+	}
+	if dl.Len() > 0 {
+		// #nosec G304 -- the runner's own work directory
+		f, err := os.OpenFile(deferredPath(dir), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			return die("%s", safelog.Line(err.Error()))
+		}
+		_, werr := f.WriteString(dl.String())
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return die("%s", safelog.Line(werr.Error()))
+		}
+	}
+	if len(kept) < len(items) {
+		logf("finish : %d request(s) deferred to the next run: not reached before the deadline", len(items)-len(kept))
+	}
+	items = kept
+	if len(items) == 0 {
+		logf("finish : nothing left to judge or send this run")
+		return exitOK
 	}
 	logf("finish : %d request(s), %d with a model judgement", len(items), len(results))
 

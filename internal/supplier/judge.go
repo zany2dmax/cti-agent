@@ -86,6 +86,10 @@ type Config struct {
 	// supplier request and holds a stranger's financial and personal detail).
 	// Nil means DefaultHoldPhrases; empty means none.
 	HoldPhrases []string
+	// MaxNew and MaxPerSender cap the requests one run takes on, in all and
+	// from one sender; zero means DefaultMaxNew and DefaultMaxPerSender.
+	MaxNew       int
+	MaxPerSender int
 }
 
 // internalSender is true when the address is at one of the internal domains.

@@ -816,6 +816,22 @@ section: 4. RECIPIENTS AND THE SEND GATE - required
 readers: cti-supplier
 file: supplier
 
+key: SUPPLIER_JUDGE_BUDGET_SECONDS
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: run-supplier
+code-default: 1200
+file: supplier
+
+key: SUPPLIER_MAX_NEW_PER_RUN
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-supplier run-supplier
+file: supplier
+
+key: SUPPLIER_MAX_PER_SENDER
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-supplier run-supplier
+file: supplier
+
 key: SUPPLIER_MEANING
 section: not in fleet.d.example
 readers: cti-supplier
@@ -865,7 +881,7 @@ file: supplier
 
 key: SUPPLIER_WINDOW_DAYS
 section: 4. RECIPIENTS AND THE SEND GATE - required
-readers: cti-supplier
+readers: cti-supplier run-supplier
 file: supplier
 
 key: TENANT_ID

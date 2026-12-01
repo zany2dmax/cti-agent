@@ -134,6 +134,7 @@ const (
 	HandledUpdate    = "update"    // a reported request with a newer message, judged again
 	HandledReported  = "reported"  // a request reported before, nothing newer
 	HandledAutomatic = "automatic" // one of the fleet's own machine senders, left out
+	HandledDeferred  = "deferred"  // over this run's caps: not judged, filed or recorded, so the next run takes it
 )
 
 // MailRow is one message the lane read in the window, for the digest's list of
@@ -160,7 +161,21 @@ type Collected struct {
 	// Settled holds the messages of requests reported earlier that were dealt
 	// with (see settled) and have nothing newer: the cleanup may file them away.
 	Settled []MsgRef
+	// Deferred lists the requests over this run's caps (Config.MaxNew,
+	// MaxPerSender). They are not judged, filed or recorded as seen, so the
+	// next run inside the window takes them; the runner tells the operator.
+	Deferred []MailRow
 }
+
+// Default caps on what one run takes on. An outside sender could mail the
+// request address any number of fresh threads, each a model call and a Jira
+// item, until the run was killed before filing anything (Prime threat
+// 11583479, 2026-12-01). Oldest first, so a flood does not push back the
+// requests that came before it.
+const (
+	DefaultMaxNew       = 20
+	DefaultMaxPerSender = 3
+)
 
 // Collect finds the new supplier requests: see CollectRead. It returns the items
 // and the count of automatic messages left out.
@@ -192,6 +207,14 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 	row := func(m graph.AddressedMessage, label, handling string) MailRow {
 		return MailRow{Label: label, Received: m.Received, From: m.From, Subject: m.Subject, Handling: handling}
 	}
+	maxNew, maxSender := cfg.MaxNew, cfg.MaxPerSender
+	if maxNew <= 0 {
+		maxNew = DefaultMaxNew
+	}
+	if maxSender <= 0 {
+		maxSender = DefaultMaxPerSender
+	}
+	taken, bySender := 0, map[string]int{}
 	for _, t := range group(msgs) {
 		// The fleet's own mail is not a request, and neither is its quarantine digest.
 		var mine thread
@@ -228,6 +251,24 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 				out.Settled = append(out.Settled, refs(mine)...)
 			}
 			continue
+		}
+		// The caps, before any attachment is opened. A thread reported before
+		// with nothing newer costs nothing and is not counted.
+		pre := Request{ConversationID: mine[0].ConversationID, MessageID: mine[0].ID}
+		prior, wasSeen := seen[pre.Label()]
+		if !wasSeen || (!prior.LastReceived.IsZero() && mine[len(mine)-1].Received.After(prior.LastReceived)) {
+			sender := strings.ToLower(strings.TrimSpace(mine[0].From))
+			if taken >= maxNew || bySender[sender] >= maxSender {
+				for _, m := range mine {
+					if !m.Received.Before(since) {
+						out.Read = append(out.Read, row(m, pre.Label(), HandledDeferred))
+					}
+				}
+				out.Deferred = append(out.Deferred, row(mine[0], pre.Label(), HandledDeferred))
+				continue
+			}
+			taken++
+			bySender[sender]++
 		}
 		it, err := buildItem(ctx, mine, src, p, cfg)
 		if err != nil {

@@ -3041,6 +3041,18 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
                 self.assertRegex(text, r"(?m)^\.SH \"?(OPTIONS|COMMANDS)",
                                  "neither OPTIONS nor COMMANDS")
 
+    def test_the_go_source_is_built_only_at_the_kits_commit_from_agent_repo(self):
+        """Prime threat 14145938 (2026-12-01): a reused checkout whose origin
+        was not AGENT_REPO, on a kit that was not a git checkout, got an
+        unpinned pull and a root build of whatever that remote held."""
+        code = (KIT / "install-fedora.sh").read_text()
+        block = code[code.index('AGENT_SRC="$CODE_DIR/agent"'):code.index("# WHAT IS THIS BOX RUNNING?")]
+        self.assertIn('remote get-url origin', block)
+        self.assertIn('refusing to build from it', block)
+        self.assertIn('is not a git checkout, so there is no commit to build the Go source at', block)
+        self.assertNotIn("pull --ff-only", block, "an unpinned pull of the Go source is back")
+        self.assertIn('fetch --quiet --depth 1 origin "$KIT_REV"', block)
+
     def test_the_installer_installs_the_man_pages(self):
         root = pathlib.Path(__file__).resolve().parents[2]
         inst = (root / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")

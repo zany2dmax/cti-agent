@@ -173,7 +173,10 @@ evidence; and output code cannot use is Unsure. An attacker who fully controls t
 request can therefore make the lane ask a person; they cannot make it say No.
 The attachments the lane may open are `.xlsx` forms only, by a policy that
 refuses names like w9, bank, routing, void, tax, irs and ach, so the scanned tax
-and bank files are never fetched. The lane never replies to a requester and
+and bank files are never fetched. Anyone can mail the request address, so one
+run takes on at most 20 requests, and 3 from one sender, oldest first, and stops
+judging after 20 minutes; the rest wait for the next run, unfiled, and the
+operator is told. The mailbox read stops past 2,000 messages. The lane never replies to a requester and
 never moves mail itself. It records the messages of a request it has dealt with
 (judged not critical, or critical or unsure with its Kanban item filed) in its
 own log, and the daily mailbox cleanup files those in Archive after its usual
