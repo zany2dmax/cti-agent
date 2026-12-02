@@ -24,6 +24,8 @@ import (
 // Each needs a one-line reason: the value is built from trusted constants or
 // already escaped before it reaches the call. A new entry is a review item.
 var allowed = map[string]string{
+	"internal/brief/render.go:Render:anchor(\"sec-asked\")":                      "anchor() returns markup it built from an escaped id",
+	"internal/brief/render.go:Render:anchor(id)":                                 "anchor() returns markup it built from an escaped id",
 	"internal/emailkit/emailkit.go:*":                                            "layout helpers: title/org/heading/text are escaped inside; inner/lines/caption/subtitle params are documented as already-built HTML and are checked at each caller",
 	"internal/xlsx/xlsxtest/build.go:*":                                          "test fixture builder for spreadsheet XML, never rendered to a reader",
 	"internal/appscan/qualys/findings.go:*":                                      "Qualys request XML, not HTML to a reader; values are escaped with xmlEscape or are constants",

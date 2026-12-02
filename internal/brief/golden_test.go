@@ -5,6 +5,12 @@ package brief
 // digests; and 9 command-line runs). These tests hold the port to them byte
 // for byte.
 //
+// Since 2026-12-02 the HTML and text in golden-render.json.gz are this
+// package's own output, rewritten once when the brief gained its contents
+// line and section anchors and the advisories moved above the tickets. That
+// rewrite was checked to be the Python output plus those, reordered and
+// nothing else. A change to the brief is a deliberate rewrite of these files.
+//
 // One deliberate difference, corrected in golden-render.json.gz by hand: the
 // Python put the counts and KEV deadline numbers into the HTML unescaped. Go
 // escapes them (internal/renderguard requires it). For a real number that
@@ -17,6 +23,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -96,5 +103,38 @@ func TestRenderMatchesThePython(t *testing.T) {
 				firstDiff(t, "stderr", warned.String(), want.Stderr)
 			})
 		}
+	}
+}
+
+// The contents line links every section the brief has to an anchor at that
+// section, and the advisories come before the tickets (2026-12-02).
+func TestTheContentsLinksEverySection(t *testing.T) {
+	var g struct {
+		Cases []struct {
+			Name string         `json:"name"`
+			Env  map[string]any `json:"env"`
+			Data map[string]any `json:"data"`
+		} `json:"cases"`
+	}
+	readGolden(t, "testdata/golden-render.json.gz", &g)
+	checked := 0
+	for _, c := range g.Cases {
+		html := Render(c.Data, "daily", goldenNow, envOf(c.Env, func(string) {}))
+		if !strings.Contains(html, ">Contents</b>") {
+			continue
+		}
+		checked++
+		for _, m := range regexp.MustCompile(`href="#(sec-[a-z0-9-]+)"`).FindAllStringSubmatch(html, -1) {
+			if !strings.Contains(html, `<a name="`+m[1]+`" id="`+m[1]+`"></a>`) {
+				t.Errorf("%s: the contents links #%s, which no section has", c.Name, m[1])
+			}
+		}
+		adv, tix := strings.Index(html, `id="sec-advisories"`), strings.Index(html, `id="sec-tickets"`)
+		if adv >= 0 && tix >= 0 && adv > tix {
+			t.Errorf("%s: the tickets come before the advisories", c.Name)
+		}
+	}
+	if checked < 10 {
+		t.Fatalf("only %d briefs had a contents line", checked)
 	}
 }

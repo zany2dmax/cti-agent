@@ -37,6 +37,22 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ## Unreleased
 
+### Added
+
+- **The Daily and Weekly Brief open with a contents line.** Under the
+  severity tiles, one link per section the brief has: the asked-about CVEs,
+  each severity band shown, then held for approval, fleet advisories, fleet
+  tickets and the emails read. Each jumps to its section (anchors by both
+  `name` and `id`, for older Outlook and for web mail). A brief with a single
+  section has none.
+
+### Changed
+
+- **Fleet advisories come before fleet tickets** in the brief, HTML and
+  text. The brief's golden test files are now its own output: rewritten once
+  for this change, after checking that the only differences from the Python
+  output they came from were the contents line, the anchors and this order.
+
 ### Fixed
 
 - **Ordinary settings read through `fleetenv.Secret` work again under
