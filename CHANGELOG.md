@@ -57,6 +57,11 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   text. The brief's golden test files are now its own output: rewritten once
   for this change, after checking that the only differences from the Python
   output they came from were the contents line, the anchors and this order.
+- **`task test` runs the Python tests in parallel.** `test:py` runs
+  `fleet-kit/tests/run_parallel.py`, which discovers the same tests and deals
+  them across up to eight processes: about a minute instead of five. It fails
+  if a file will not import or the workers ran fewer tests than it found.
+  `TEST_WORKERS=1` runs them in one process.
 
 ### Fixed
 

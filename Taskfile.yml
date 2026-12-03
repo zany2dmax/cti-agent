@@ -702,8 +702,12 @@ tasks:
     # test_repo_hygiene ran in no task at all, and a new test file would have
     # joined them. The same lesson as test:syntax: a list that must be edited
     # by hand whenever a file is added will be wrong eventually.
+    #
+    # Split across processes (run_parallel.py, which discovers the same way):
+    # one at a time took over five minutes, almost all of it waiting on the
+    # runners the tests start. TEST_WORKERS=1 runs them in one process.
     cmds:
-      - python3 -m unittest discover -s fleet-kit/tests
+      - python3 fleet-kit/tests/run_parallel.py
 
   test:lanes:
     desc: Python lanes - priority truth table, parsing, digest, mailer gate
