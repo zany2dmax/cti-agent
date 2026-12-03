@@ -1162,7 +1162,7 @@ message was never read.
 it broke, a credential expired, the mailbox went quiet — is a day to file
 nothing away. A day it read only out-of-office replies does not count either.
 A day with no CVE does: whether the feeds named a CVE says nothing about
-whether the fleet is working, and until the fix in the 1.6 CHANGELOG
+whether the fleet is working, and until the fix in 1.6 ([docs/CHANGELOG-1.x.md](../docs/CHANGELOG-1.x.md))
 that check held every archive on every quiet day. Since 1.3.2 the auto-replies themselves are still
 deleted that day: skipping whole days is how they piled up, and deleting one
 needs no fleet health.

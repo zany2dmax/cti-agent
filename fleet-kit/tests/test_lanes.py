@@ -219,14 +219,27 @@ class ReleaseNotesAndWorkflow(unittest.TestCase):
                 self.assertEqual(self.notes(ver).returncode, 2)
 
     def test_every_tagged_version_in_the_real_changelog_has_notes(self):
-        text = (self.ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        versions = re.findall(r"^## (\d+(?:\.\d+){1,2}(?:-rc\d+)?) ", text, flags=re.M)
-        self.assertIn("1.0", versions)
-        for v in versions:
-            with self.subTest(version=v):
-                r = subprocess.run(["bash", str(self.SCRIPT), v, str(self.ROOT / "CHANGELOG.md")],
-                                   capture_output=True, text=True, check=False)
-                self.assertEqual(r.returncode, 0, r.stderr)
+        # 2.0 on in CHANGELOG.md, 1.x in docs/CHANGELOG-1.x.md: every tag is
+        # in one or the other, which is where the release workflow looks.
+        files = {"CHANGELOG.md": self.ROOT / "CHANGELOG.md",
+                 "docs/CHANGELOG-1.x.md": self.ROOT / "docs" / "CHANGELOG-1.x.md"}
+        found = {}
+        for name, path in files.items():
+            text = path.read_text(encoding="utf-8")
+            found[name] = re.findall(r"^## (\d+(?:\.\d+){1,2}(?:-rc\d+)?) ", text, flags=re.M)
+            for v in found[name]:
+                with self.subTest(file=name, version=v):
+                    r = subprocess.run(["bash", str(self.SCRIPT), v, str(path)],
+                                       capture_output=True, text=True, check=False)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("2.0-rc1", found["CHANGELOG.md"])
+        self.assertIn("1.0", found["docs/CHANGELOG-1.x.md"])
+        self.assertFalse([v for v in found["CHANGELOG.md"] if v.startswith("1.")],
+                         "a 1.x section belongs in docs/CHANGELOG-1.x.md")
+        self.assertFalse([v for v in found["docs/CHANGELOG-1.x.md"] if not v.startswith("1.")],
+                         "only 1.x sections belong in docs/CHANGELOG-1.x.md")
+        self.assertIn("docs/CHANGELOG-1.x.md", (self.ROOT / "CHANGELOG.md").read_text(encoding="utf-8"),
+                      "CHANGELOG.md must point to the 1.x file")
 
     def test_the_workflow_is_guarded(self):
         wf = self.WORKFLOW.read_text(encoding="utf-8")

@@ -116,7 +116,9 @@ class PdfSourcesArePlainASCII(unittest.TestCase):
 
     def test_every_pdf_source_is_ascii(self):
         bad = []
-        for p in [REPO / "CHEATSHEET.md", *sorted((REPO / "docs").glob("*.md"))]:
+        # docs/CHANGELOG-*.md are release notes that docs:pdf skips.
+        docs = [p for p in sorted((REPO / "docs").glob("*.md")) if not p.name.startswith("CHANGELOG-")]
+        for p in [REPO / "CHEATSHEET.md", *docs]:
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 for c in line:
                     if ord(c) > 127:

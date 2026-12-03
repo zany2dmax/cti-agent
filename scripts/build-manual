@@ -45,6 +45,7 @@ LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)\)")
 NOT_IN_THE_MANUAL = {
     "MANUAL.md": "the spine itself",
     "CHANGELOG.md": "every release's notes; the manual takes the newest (release-notes)",
+    "docs/CHANGELOG-1.x.md": "the 1.x releases' notes, moved out of CHANGELOG.md at 2.0",
     "CLAUDE.md": "instructions for Claude Code working in the repository",
     "LICENSE.md": "the licence",
     "docs/manual.md": "how this manual is built",

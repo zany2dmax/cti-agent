@@ -146,15 +146,21 @@ jobs:
           fi
 
           # Notes from CHANGELOG.md at this run's commit: the tag's own commit
-          # on a push, the default branch on a backfill (which has every
-          # section). The extractor comes from the same commit.
+          # on a push, the default branch on a backfill. Since 2.0 the 1.x
+          # sections are in docs/CHANGELOG-1.x.md, so a backfill of a 1.x tag
+          # finds its notes there; a commit from before 2.0 has no such file
+          # and every section in CHANGELOG.md. The extractor comes from the
+          # same commit.
           for f in CHANGELOG.md scripts/release-notes.sh; do
             if ! raw "$f" > "$RUNNER_TEMP/${f##*/}"; then
               echo "::error::could not read $f at $SHA - start this from main: Actions > Release > Run workflow, tag=$tag"
               exit 1
             fi
           done
-          if ! bash "$RUNNER_TEMP/release-notes.sh" "$tag" "$RUNNER_TEMP/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"; then
+          raw docs/CHANGELOG-1.x.md > "$RUNNER_TEMP/CHANGELOG-1.x.md" 2>/dev/null \
+            || : > "$RUNNER_TEMP/CHANGELOG-1.x.md"
+          if ! bash "$RUNNER_TEMP/release-notes.sh" "$tag" "$RUNNER_TEMP/CHANGELOG.md" > "$RUNNER_TEMP/notes.md" \
+             && ! bash "$RUNNER_TEMP/release-notes.sh" "$tag" "$RUNNER_TEMP/CHANGELOG-1.x.md" > "$RUNNER_TEMP/notes.md"; then
             echo "::error::CHANGELOG.md has no section for $tag - fix its heading, push main, then Actions > Release > Run workflow, tag=$tag (not Re-run jobs)"
             exit 1
           fi

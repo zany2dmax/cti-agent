@@ -273,4 +273,4 @@ If it prints `off`, add `FLEET_UNAUTHENTICATED_SENDERS=` followed by the scanner
   ```
 - **Any URL in `fleet.env` or `feeds.txt` that starts with `http://`** is now refused. Change it to `https://`.
 
-Full detail, including every PrimeSec finding ID closed, is in the CHANGELOG under 1.6.7 and 1.7.
+Full detail, including every PrimeSec finding ID closed, is in [CHANGELOG-1.x.md](CHANGELOG-1.x.md) under 1.6.7 and 1.7.
