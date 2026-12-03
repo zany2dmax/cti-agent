@@ -45,6 +45,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zany2dmax/cti-agent/internal/attribution"
 	"github.com/zany2dmax/cti-agent/internal/config"
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 	"github.com/zany2dmax/cti-agent/internal/httpx"
@@ -322,7 +323,7 @@ func main() {
 	}
 
 	report := &patchtuesday.Report{Digest: d, Org: org, MaxRows: *maxRows,
-		Attribution: patchtuesday.LoadAttribution(org)}
+		Attribution: attribution.Load(org, "cti-patchtuesday")}
 	var detections map[int]patchtuesday.DetectionLike
 
 	if strings.EqualFold(*provider, "none") {

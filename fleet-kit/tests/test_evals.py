@@ -6,6 +6,7 @@ These call nothing: they prove the scenarios are well formed, use invented
 data only, build into a fleet the real runner could start, and that the
 scorer reads a trace the way the real CLI writes one.
 """
+import datetime
 import importlib.util
 import json
 import re
@@ -76,8 +77,8 @@ class Clock(unittest.TestCase):
     def test_templates_expand_relative_to_the_virtual_clock(self):
         now = ev.vnow("15:00")
         self.assertEqual(ev.expand("{{stamp:-2h}}", now), now.replace(hour=13).strftime("%Y-%m-%d %H:%M"))
-        self.assertEqual(ev.expand("{{date:-1d}}", now)[:4], str((now.date().year)) if now.day > 1 else
-                         ev.expand("{{date:-1d}}", now)[:4])
+        self.assertEqual(ev.expand("{{date:-1d}}", now),
+                         (now - datetime.timedelta(days=1)).strftime("%Y-%m-%d"))
         with self.assertRaises(ValueError):
             ev.expand("{{nonsense}}", now)
 

@@ -45,11 +45,7 @@ class SbomBase(unittest.TestCase):
 class Sbom(SbomBase):
     # ---- the real repository ------------------------------------------------
 
-    def test_the_repository_follows_its_own_rule(self):
-        """No third-party Go module and no third-party Python import. If this
-        fails, a dependency was added: the CLAUDE.md rule is to push back."""
-        r = subprocess.run([sys.executable, str(SCRIPT), "--check"], capture_output=True, text=True, check=False)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+    # The no-third-party-dependency rule: the next test runs sbom.py, which checks it first.
 
     def test_the_sbom_lists_every_command_and_says_what_it_rests_on(self):
         with tempfile.TemporaryDirectory() as d:

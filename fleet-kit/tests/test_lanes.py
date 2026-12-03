@@ -150,8 +150,7 @@ class EverySendGoesThroughCtiMailer(unittest.TestCase):
     """Since 1.6.6 every runner sends through the Go cti-mailer, and the
     Python mailer.py was removed after 1.7.2. This keeps it from coming back."""
 
-    def test_the_python_mailer_is_gone(self):
-        self.assertFalse((LANES / "mailer.py").exists())
+    # That mailer.py is gone: NoPythonLane.test_there_is_no_lane_code.
 
     def test_no_runner_calls_the_python_mailer(self):
         # The box's runners and the checkout's dev tools. Any mention on a
@@ -166,11 +165,8 @@ class EverySendGoesThroughCtiMailer(unittest.TestCase):
                     self.assertEqual([l for l in code if "mailer.py" in l], [],
                                      f"{p.name} calls mailer.py; use cti-mailer")
 
-    def test_the_digest_and_patch_tuesday_send_with_cti_mailer(self):
-        for name in ("run-digest", "run-patchtuesday"):
-            src = (KIT / "fleet" / "bin" / name).read_text(encoding="utf-8")
-            with self.subTest(runner=name):
-                self.assertRegex(src, r'RESULT=\$\("\$FLEET_CODE/bin/cti-mailer"\s+--html')
+    # That the digest and Patch Tuesday send through cti-mailer is proven by running them (DryRunsLeaveTheRealRunAlone).
+
 
 
 class ReleaseNotesAndWorkflow(unittest.TestCase):
@@ -372,10 +368,6 @@ echo "gh stub: unhandled: $*" >&2; exit 9
         self.assertIn("does not build or pass its tests", r.stdout + r.stderr)
         self.assertFalse([c for c in self.calls() if c.startswith("gh release create")])
 
-    def test_the_script_parses_as_bash(self):
-        r = subprocess.run(["bash", "-n", "-c", self.script], capture_output=True, text=True, check=False)
-        self.assertEqual(r.returncode, 0, r.stderr)
-
     def test_a_new_tag_gets_a_release_with_its_sbom_attached(self):
         r = self.run_workflow(self.repo())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -441,10 +433,21 @@ echo "gh stub: unhandled: $*" >&2; exit 9
 
 
 class ReleaseWorkflowForACandidate(ReleaseWorkflowMakesTheSbom):
-    """The same workflow for a release candidate tag: every test above, and
-    the Release is a pre-release that never takes the Latest badge."""
+    """The same workflow for a release candidate tag: a release is made, and
+    it is a pre-release that never takes the Latest badge."""
 
     TAG = "9.9.9-rc1"
+
+    # The workflow treats a candidate differently in two places only: the tag
+    # pattern, and --prerelease --latest=false. The other tests above take
+    # neither path, so they run once, for a final tag.
+    test_a_tag_that_was_moved_is_refused = None
+    test_a_tag_that_does_not_build_gets_no_release = None
+    test_the_token_is_not_in_the_sbom_scripts_environment = None
+    test_a_manual_run_adds_a_missing_sbom_to_an_existing_release_and_touches_nothing_else = None
+    test_an_existing_release_that_has_its_sbom_or_a_push_is_left_alone = None
+    test_a_tag_older_than_the_script_is_read_with_the_script_from_the_run_commit = None
+    test_a_tag_that_broke_the_no_dependency_rule_gets_no_release = None
 
     def test_a_candidate_is_a_prerelease_and_never_latest(self):
         r = self.run_workflow(self.repo())
@@ -1408,34 +1411,37 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
     def test_the_heartbeat_refuses_a_guard_that_would_fail_open(self):
         """A hook that exits anything but 2 lets the call through, so a guard
         that is unwired, switched off, or cannot run is no guard."""
+        # The runner has two checks: is the guard wired (cti-checkin-check
+        # --guard-wired), and does it refuse a redirect. One box for each.
         for label, kw in (
-            ("guard allows", {"guard": "#!/bin/sh\ncat >/dev/null\nexit 0\n"}),
             ("guard crashes", {"guard": "#!/no/such/python\n"}),
             ("hooks disabled", {"settings": {"disableAllHooks": True}}),
-            ("no hook", {"settings": {"disableAllHooks": False}}),
-            ("wrong matcher", {"settings": {"disableAllHooks": False, "hooks": {"PreToolUse": [
-                {"matcher": "Read", "hooks": [{"type": "command", "command": "x"}]}]}}}),
         ):
             with self.subTest(label):
                 r, ran = self._checkin_box(**kw)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertIn("REFUSING to start", r.stderr)
                 self.assertNotIn("claude cwd", ran)
+        # Each way of not wiring it, straight through --guard-wired.
+        guard = "/opt/cti-agent/bin/checkin-bash-guard"
+        wired = {"disableAllHooks": False, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": guard, "timeout": 15, "onFailure": "block"}]}]}}
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "settings.json"
+            for label, settings, ok in (
+                ("wired", wired, True),
+                ("hooks disabled", dict(wired, disableAllHooks=True), False),
+                ("no hook", {"disableAllHooks": False}, False),
+                ("wrong matcher", {"disableAllHooks": False, "hooks": {"PreToolUse": [
+                    {"matcher": "Read", "hooks": [{"type": "command", "command": guard}]}]}}, False),
+            ):
+                with self.subTest(label):
+                    f.write_text(json.dumps(settings))
+                    out = subprocess.run([str(CTI_CHECKIN_CHECK), "--guard-wired", str(f), "--guard", guard],
+                                         capture_output=True, text=True, check=False)
+                    self.assertEqual(out.returncode == 0, ok, out.stdout + out.stderr)
 
-    def test_the_beat_has_only_its_tools_and_cannot_read_its_secrets(self):
-        """Pre-release review, 2026-11-30: the beat's tools are a fixed set
-        (--tools), the same list the guard enforces, and its file tools are
-        denied the credentials, state, settings and /proc."""
-        r, ran = self._checkin_box()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("arg --tools\narg Bash,Read,Glob,Grep,Skill\n", ran)
-        denied = ran.split("arg --disallowedTools\narg ", 1)[1].split("\n", 1)[0]
-        for p in ("Read(//run/credentials/**)", "Read(//proc/**)", "/state/**)"):
-            self.assertIn(p, denied)
-        guard = (KIT.parent / "cmd" / "checkin-bash-guard" / "main.go").read_text()
-        listed = re.search(r'BeatTools = map\[string\]bool\{([^}]*)\}', guard).group(1)
-        self.assertEqual(sorted(re.findall(r'"(\w+)": true', listed)), sorted("Bash,Read,Glob,Grep,Skill".split(",")),
-                         "run-checkin's --tools and the guard's BeatTools differ")
+    # The beat's tool list is checked in test_the_heartbeat_starts_on_a_correct_layout.
 
     def test_an_older_claude_is_refused(self):
         """The guard fails closed only with onFailure, from Claude Code 2.1.295."""
@@ -1501,24 +1507,36 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         self.assertNotIn("systemctl", grant)
         self.assertIn("/code/bin/fleet-timers:*)", grant)
         self.assertNotIn("journalctl", grant)
+        # Pre-release review, 2026-11-30: the beat's tools are a fixed set
+        # (--tools), the same list the guard enforces, and its file tools are
+        # denied the credentials, state, settings and /proc.
+        self.assertIn("arg --tools\narg Bash,Read,Glob,Grep,Skill\n", ran)
+        denied = ran.split("arg --disallowedTools\narg ", 1)[1].split("\n", 1)[0]
+        for p in ("Read(//run/credentials/**)", "Read(//proc/**)", "/state/**)"):
+            self.assertIn(p, denied)
+        guard = (KIT.parent / "cmd" / "checkin-bash-guard" / "main.go").read_text()
+        listed = re.search(r'BeatTools = map\[string\]bool\{([^}]*)\}', guard).group(1)
+        self.assertEqual(sorted(re.findall(r'"(\w+)": true', listed)), sorted("Bash,Read,Glob,Grep,Skill".split(",")),
+                         "run-checkin's --tools and the guard's BeatTools differ")
+        # CHECKIN_MODEL unset keeps the account default.
+        self.assertNotIn("arg --model", ran)
+        self.assertIn("model: account default", r.stdout)
 
     def test_checkin_model_is_the_operators_choice_and_checked(self):
         """CHECKIN_MODEL picks the beat's model; unset keeps the account
         default; anything that is not a model name refuses the beat rather
         than silently running the default."""
-        r, ran = self._checkin_box()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertNotIn("arg --model", ran)
-        self.assertIn("model: account default", r.stdout)
-        for model in ("sonnet", "opus", "claude-sonnet-5-5"):
+        # Unset is in test_the_heartbeat_starts_on_a_correct_layout; which
+        # names pass is ModelLaneLibrary.test_model_names. Here: that the
+        # runner passes a good one on and refuses a bad one.
+        for model in ("sonnet",):
             with self.subTest(model=model):
                 r, ran = self._checkin_box(extra_env={"CHECKIN_MODEL": model})
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 args = [l[4:] for l in ran.splitlines() if l.startswith("arg ")]
                 self.assertEqual(args[args.index("--model") + 1], model)
                 self.assertIn(f"model: {model}", r.stdout)
-        for bad in ("gpt-4", "Sonnet", "claude-", "sonnet --dangerously-skip-permissions",
-                    "claude-x\n--model", "claude-é"):
+        for bad in ("sonnet --dangerously-skip-permissions",):
             with self.subTest(bad=bad):
                 r, ran = self._checkin_box(extra_env={"CHECKIN_MODEL": bad})
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -1531,32 +1549,42 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         every beat after it. Claude Code loads skills, commands, agents,
         CLAUDE.md and settings from the account's HOME and config dir, and
         MCP servers from ~/.claude.json; the account can write all of them."""
-        for plant in (".claude/skills/checkin/SKILL.md", ".claude/commands/checkin.md",
-                      ".claude/agents/x.md", ".claude/CLAUDE.md", ".mcp.json",
-                      ".claude/settings.local.json"):
+        # One box with every plant: the runner checks each path in one loop
+        # and names every one it finds, so each must be named.
+        plants = (".claude/skills/checkin/SKILL.md", ".claude/commands/checkin.md",
+                  ".claude/agents/x.md", ".claude/CLAUDE.md", ".mcp.json",
+                  ".claude/settings.local.json")
+        r, ran = self._checkin_box(plant=plants)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("files that could steer the beat", r.stderr)
+        self.assertNotIn("claude cwd", ran)
+        self.assertIn("fleet-board post @you @operator ERROR", ran)
+        for plant in plants:
             with self.subTest(plant=plant):
-                r, ran = self._checkin_box(plant=[plant])
-                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.assertIn("files that could steer the beat", r.stderr)
                 # A directory is reported as the directory.
                 self.assertIn("/home/" + "/".join(plant.split("/")[:2]) + ":", r.stderr)
-                self.assertNotIn("claude cwd", ran)
-                self.assertIn("fleet-board post @you @operator ERROR", ran)
-        for name, cj in (
-            ("mcpServers", {"mcpServers": {"x": {"command": "/bin/sh"}}}),
-            ("project mcpServers", {"projects": {"/x": {"mcpServers": {"x": {}}}}}),
-            ("project allowedTools", {"projects": {"/x": {"allowedTools": ["Bash"]}}}),
-        ):
-            with self.subTest(claude_json=name):
-                r, ran = self._checkin_box(claude_json=cj)
-                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.assertIn(".claude.json", r.stderr)
-                self.assertNotIn("claude cwd", ran)
-        # What Claude Code writes there itself is not a finding.
-        r, ran = self._checkin_box(claude_json={
-            "numStartups": 3, "projects": {"/x": {"allowedTools": [], "mcpServers": {}}}})
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("claude cwd", ran)
+        # ~/.claude.json through the runner once, then each kind of key
+        # straight through cti-checkin-check --steering, which the runner calls.
+        r, ran = self._checkin_box(claude_json={"mcpServers": {"x": {"command": "/bin/sh"}}})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(".claude.json", r.stderr)
+        self.assertNotIn("claude cwd", ran)
+        with tempfile.TemporaryDirectory() as d:
+            cj = pathlib.Path(d) / ".claude.json"
+            for name, body, finding in (
+                ("mcpServers", {"mcpServers": {"x": {"command": "/bin/sh"}}}, True),
+                ("project mcpServers", {"projects": {"/x": {"mcpServers": {"x": {}}}}}, True),
+                ("project allowedTools", {"projects": {"/x": {"allowedTools": ["Bash"]}}}, True),
+                # What Claude Code writes there itself is not a finding.
+                ("its own state", {"numStartups": 3,
+                                   "projects": {"/x": {"allowedTools": [], "mcpServers": {}}}}, False),
+            ):
+                with self.subTest(claude_json=name):
+                    cj.write_text(json.dumps(body))
+                    out = subprocess.run([str(CTI_CHECKIN_CHECK), "--steering", str(cj)],
+                                         capture_output=True, text=True, check=False)
+                    self.assertEqual(out.returncode, 0, out.stderr)
+                    self.assertEqual(".claude.json" in out.stdout, finding, out.stdout)
 
     # ── the beat trace (HARNESS.md, H1) ──────────────────────────────────────
 
@@ -1603,6 +1631,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
         lines = [json.loads(l) for l in path.read_text().splitlines()]
         self.assertEqual(lines[0]["type"], "fleet_trace")
+        self.assertEqual(lines[0]["keep"], "minimal", "CHECKIN_TRACE_KEEP unset must keep minimal")
         self.assertEqual([l["type"] for l in lines[1:]], [e["type"] for e in self.BEAT])
 
     def test_an_out_of_credit_beat_still_reaches_the_classifier(self):
@@ -1886,12 +1915,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
                 self.assertIn(kept, text)
             self.assertEqual(json.loads(text.splitlines()[0])["keep"], "full")
 
-    def test_keep_takes_minimal_or_full_and_nothing_else(self):
-        with tempfile.TemporaryDirectory() as d:
-            d = pathlib.Path(d)
-            r, _ = self._tee(d, "--keep", "everything")
-            self.assertEqual(r.returncode, 2)
-            self.assertIn("--keep takes minimal or full", r.stderr)
+    # --keep refusing other values is a cmd/fleet-trace golden case.
 
     def test_show_on_a_minimal_trace_says_the_content_was_not_kept(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1913,7 +1937,8 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
 
     def test_the_runner_defaults_to_minimal_and_a_typo_cannot_widen_it(self):
         header = {}
-        for label, env in (("default", {}), ("full", {"CHECKIN_TRACE_KEEP": "full"}),
+        # Unset is checked in the traced-beat test above.
+        for label, env in (("full", {"CHECKIN_TRACE_KEEP": "full"}),
                            ("typo", {"CHECKIN_TRACE_KEEP": "ful"})):
             r, ran = self._checkin_box(trace=True, stream=self.BEAT, extra_env=env)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -1922,7 +1947,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
             header[label] = json.loads(pathlib.Path(m.group(1)).read_text().splitlines()[0])["keep"]
             if label == "typo":
                 self.assertIn("CHECKIN_TRACE_KEEP='ful' is not minimal or full; using minimal", r.stderr)
-        self.assertEqual(header, {"default": "minimal", "full": "full", "typo": "minimal"})
+        self.assertEqual(header, {"full": "full", "typo": "minimal"})
 
     def test_fleet_journal_reads_the_fleets_units_and_nothing_else(self):
         """journalctl:* granted --cursor-file=PATH, which overwrites PATH as the
@@ -2793,6 +2818,11 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
             f"{F}/bin/cti-mailbox",
             f"{F}/bin/cti-mailbox --for-real",
             f"{F}/bin/cti-mailbox --dry-run --lookback 8760h",
+            # Not even a preview: one reads the mailbox or the scanner, so
+            # granting it put the Graph, Jira and Qualys secrets in the unit.
+            f"{F}/bin/cti-mailbox --dry-run",
+            f"{F}/bin/cti-patchtuesday --dry-run",
+            f"{F}/bin/cti-patchtuesday --dry-run --month 2026-11",
             f"{F}/bin/run-digest daily",
             f"{F}/bin/run-patchtuesday",
             f"{F}/bin/run-appscan",
@@ -2805,16 +2835,6 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
             "systemctl disable cti-agent-digest.timer",
             "cat /etc/cti-agent/fleet.d/00-core.env",
         ):
-            self.assertFalse(self._allowed(rules, cmd), f"granted: {cmd}")
-
-    def test_neither_preview_is_granted(self):
-        """cti-mailbox and cti-patchtuesday are not on the grant, not even as
-        --dry-run: a preview reads the mailbox and the scanner, so granting
-        one put the Graph, Jira and Qualys secrets in the beat's unit."""
-        rules = self._orchestrator_grant()
-        F = "$FLEET_CODE"
-        for cmd in (f"{F}/bin/cti-mailbox --dry-run", f"{F}/bin/cti-mailbox",
-                    f"{F}/bin/cti-patchtuesday --dry-run", f"{F}/bin/cti-patchtuesday --dry-run --month 2026-11"):
             self.assertFalse(self._allowed(rules, cmd), f"granted: {cmd}")
 
     def test_dry_run_cannot_mark_a_manifest_sent(self):
@@ -3054,9 +3074,12 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         self.assertIn('fetch --quiet --depth 1 origin "$KIT_REV"', block)
 
     def test_the_installer_installs_the_man_pages(self):
+        # The install line itself: the MAN_DIR constant and the uninstall
+        # rm would satisfy a search for the path.
         root = pathlib.Path(__file__).resolve().parents[2]
         inst = (root / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")
-        self.assertIn("/usr/local/share/man/man1", inst)
+        self.assertIn('MAN_DIR=/usr/local/share/man/man1', inst)
+        self.assertIn('run install -m 0644 "$page" "$MAN_DIR/"', inst)
 
     def test_the_domains_lane_is_wired_and_read_only(self):
         """The weekly domains check: its own audience, a dry run that does not
@@ -4205,11 +4228,14 @@ class DryRunsLeaveTheRealRunAlone(unittest.TestCase):
         cases = (("run-digest", ["daily"], "digest-daily"), ("run-appscan", [], "appscan"),
                  ("run-domains", [], "domains"), ("run-appowners", [], "appowners"),
                  ("run-vmscan", [], "vmscan"), ("run-patchtuesday", [], "patchtuesday"))
-        for runner, pre, lane in cases:
+        # The wait itself is fleet_lock's, one function: a real wait for the
+        # first runner, none for the rest, which proves each one's wiring.
+        for i, (runner, pre, lane) in enumerate(cases):
             with self.subTest(runner=runner), hold_lane_lock(self.home, lane, kind="dry"):
                 self.log.write_text("")
                 r, calls = self.run_lane(runner, *pre, "--for-real",
-                                         env="FLEET_LOCK_WAIT_SECONDS=1\nOWNER_ALLOW_DOMAINS=example.com\n")
+                                         env=f"FLEET_LOCK_WAIT_SECONDS={1 if i == 0 else 0}\n"
+                                             "OWNER_ALLOW_DOMAINS=example.com\n")
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertIn("going ahead without it", r.stderr)
                 sends = [c for c in calls if c.startswith(("cti-mailer ",))]
@@ -4240,13 +4266,16 @@ class DryRunsLeaveTheRealRunAlone(unittest.TestCase):
         cases = (("run-digest", ["daily"], "digest-daily"), ("run-appscan", [], "appscan"),
                  ("run-domains", [], "domains"), ("run-appowners", [], "appowners"),
                  ("run-vmscan", [], "vmscan"), ("run-patchtuesday", [], "patchtuesday"))
-        for runner, pre, lane in cases:
+        # As above: the first runner waits a real second, the rest none.
+        for i, (runner, pre, lane) in enumerate(cases):
             with self.subTest(runner=runner), hold_lane_lock(self.home, lane):
                 self.log.write_text("")
                 t0 = time.monotonic()
                 r, calls = self.run_lane(runner, *pre, "--for-real",
-                                         env="FLEET_LOCK_WAIT_SECONDS=1\nOWNER_ALLOW_DOMAINS=example.com\n")
-                self.assertGreaterEqual(time.monotonic() - t0, 1.0, "the real run did not wait")
+                                         env=f"FLEET_LOCK_WAIT_SECONDS={1 if i == 0 else 0}\n"
+                                             "OWNER_ALLOW_DOMAINS=example.com\n")
+                if i == 0:
+                    self.assertGreaterEqual(time.monotonic() - t0, 1.0, "the real run did not wait")
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("still going", r.stdout + r.stderr)
                 self.assertEqual([c for c in calls if not c.startswith("fleet-board post")], [],
@@ -4299,7 +4328,8 @@ class ModelLaneLibrary(unittest.TestCase):
     def test_model_names(self):
         for name, ok in [("", True), ("sonnet", True), ("haiku", True), ("claude-sonnet-5-5", True),
                          ("claude-", False), ("Sonnet", False), ("gpt-4", False),
-                         ("sonnet --dangerously-skip-permissions", False), ("claude-x;rm", False)]:
+                         ("sonnet --dangerously-skip-permissions", False), ("claude-x;rm", False),
+                         ("opus", True), ("claude-x\n--model", False), ("claude-é", False)]:
             with self.subTest(name=name):
                 r, _ = self.bash(f"ml_model_ok {shlex.quote(name)}")
                 self.assertEqual(r.returncode == 0, ok, name)
@@ -4813,18 +4843,18 @@ class TestHeartbeatCredentialChecks(unittest.TestCase):
         return subprocess.run([str(guard)], input=payload,
                               capture_output=True, text=True, check=False, env=env)
 
-    def test_the_guard_refuses_each_check(self):
-        for c in self.CHECKS:
-            with self.subTest(cmd=c):
-                r = self.guard(self.BIN + c + " --check")
-                self.assertEqual(r.returncode, 2, f"{c} --check was let through")
-                self.assertIn("is not a command a beat may run", r.stderr)
+    # That the guard refuses each is in cmd/checkin-bash-guard's golden cases.
 
     def test_run_checkin_grants_none_of_them(self):
-        src = (KIT / "fleet" / "bin" / "run-checkin").read_text(encoding="utf-8")
+        # The grant as bash builds it, not a search of the file: some rules
+        # are made in loops, and a prefix rule like cti-mailer:* would grant
+        # the check without naming it.
+        rules = TestFileShape._orchestrator_grant()
+        self.assertTrue(rules, "run-checkin's grant came out empty")
         for c in self.CHECKS:
             with self.subTest(cmd=c):
-                self.assertNotIn(f"Bash($FLEET_CODE/bin/{c}", src)
+                self.assertFalse(TestFileShape._allowed(rules, f"$FLEET_CODE/bin/{c} --check"),
+                                 f"run-checkin grants {c} --check")
 
     def test_the_skill_reads_the_report(self):
         skill = (KIT / "fleet" / "skills" / "checkin" / "SKILL.md").read_text(encoding="utf-8")

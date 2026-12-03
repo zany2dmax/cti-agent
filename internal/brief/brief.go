@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zany2dmax/cti-agent/internal/attribution"
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
 	"github.com/zany2dmax/cti-agent/internal/pyfmt"
 )
@@ -96,18 +97,6 @@ func bandNeedsCaveat(group []any) bool {
 	return false
 }
 
-var linkRE = regexp.MustCompile(`(?i)^(https?)://([^\s/?#]+)`)
-
-// safeLinkURL is raw only when it is safe in an href (http or https), else
-// "". The Go lanes apply the same rule (internal/safelink).
-func safeLinkURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if linkRE.MatchString(raw) {
-		return raw
-	}
-	return ""
-}
-
 // Env is what the renderer reads from the environment, and where it warns.
 type Env struct {
 	Org         string // FLEET_ORG, "Security" when unset
@@ -126,24 +115,16 @@ func EnvFromOS() Env {
 		Warn: func(s string) { fmt.Fprintln(os.Stderr, s) }}
 }
 
-// attribution is the credit line: configured, never hardcoded. ("", "")
-// renders nothing, so a fresh install advertises nobody. The default text is
-// used only when a URL was given.
-func (e Env) attribution() (string, string) {
-	text := strings.TrimSpace(e.Attribution)
-	raw := strings.TrimSpace(e.RepoURL)
-	url := safeLinkURL(raw)
-	if raw != "" && url == "" && e.Warn != nil {
-		e.Warn("[brief] ignoring FLEET_REPO_URL=" + pyfmt.ReprString(raw) +
+// attribution is the credit line: configured, never hardcoded, by the fleet's
+// shared rules (internal/attribution). Zero renders nothing, so a fresh install
+// advertises nobody; the brief warns about a refused URL in its own words.
+func (e Env) attribution() attribution.Attribution {
+	a, refused := attribution.New(e.Org, e.Attribution, e.RepoURL)
+	if refused && e.Warn != nil {
+		e.Warn("[brief] ignoring FLEET_REPO_URL=" + pyfmt.ReprString(strings.TrimSpace(e.RepoURL)) +
 			" - only http:// and https:// are rendered as links")
 	}
-	if text == "" && url == "" {
-		return "", ""
-	}
-	if text == "" {
-		text = "Correlated and published by the " + e.Org + " Claude Code Agent Fleet"
-	}
-	return text, url
+	return a
 }
 
 // Subject is the subject line. Sev5 leads; an overdue KEV deadline rides

@@ -62,6 +62,19 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   them across up to eight processes: about a minute instead of five. It fails
   if a file will not import or the workers ran fewer tests than it found.
   `TEST_WORKERS=1` runs them in one process.
+- **The Patch Tuesday email and the brief use the shared attribution
+  code.** Each carried its own copy of the footer credit and its link check;
+  both now use `internal/attribution`. The brief's link check is now the same
+  as every other lane's, so a malformed footer URL it used to print as given
+  is now normalised or dropped (with the warning it always gave).
+- **The test suite was audited** (539 Python tests, about 1,650 Go). None was
+  obsolete. Two weak tests were fixed: the check that the beat is granted no
+  credential check now reads the grant as bash builds it, not the file's
+  text, and a date check that compared a value with itself now checks the
+  date. Tests that repeated another test or a Go golden case were removed:
+  18 Python runs (7 of them the release-workflow tests run a second time for
+  a candidate tag, where the workflow takes no different path) and 7 Go. The
+  slowest check-in tests build fewer fake boxes for the same proof.
 
 ### Fixed
 

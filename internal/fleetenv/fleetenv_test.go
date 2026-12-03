@@ -29,20 +29,6 @@ func clear(t *testing.T, names ...string) {
 	}
 }
 
-func TestLoadFromSetsValuesAndCountsThem(t *testing.T) {
-	clear(t, "TEST_FE_A", "TEST_FE_B")
-	path := write(t, "TEST_FE_A=one\nTEST_FE_B=two\n")
-
-	if n := LoadFrom(path); n != 2 {
-		t.Errorf("LoadFrom set %d variable(s), want 2", n)
-	}
-	for k, want := range map[string]string{"TEST_FE_A": "one", "TEST_FE_B": "two"} {
-		if got := os.Getenv(k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
-	}
-}
-
 // The bug that made this a package: `sudo cti-agent cti-mailbox` reported
 // seven variables missing that were all sitting in the settings file. The
 // wrapper never sources the files itself, so this package is the only reader. If this
@@ -210,18 +196,5 @@ func TestNoFleetEnvFilesLoadsNothingAndSaysSo(t *testing.T) {
 	}
 	if s := Sources(); !strings.Contains(s, "FLEET_ENV_FILES is unset") {
 		t.Errorf("Sources() = %q, want it to say FLEET_ENV_FILES is unset", s)
-	}
-}
-
-func TestLoadReadsTheFilesFilesReports(t *testing.T) {
-	clear(t, "TEST_FE_VIA_LOAD")
-	path := write(t, "TEST_FE_VIA_LOAD=found\n")
-	t.Setenv("FLEET_ENV_FILES", path)
-
-	if n := Load(); n != 1 {
-		t.Fatalf("Load() set %d variable(s), want 1", n)
-	}
-	if got := os.Getenv("TEST_FE_VIA_LOAD"); got != "found" {
-		t.Errorf("TEST_FE_VIA_LOAD = %q, want %q; Load() did not read %s", got, "found", path)
 	}
 }

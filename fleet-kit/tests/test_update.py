@@ -112,8 +112,9 @@ class UpdateFedora(unittest.TestCase):
         r = self.run_update("--for-real")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("v1.0 -> v1.1", r.stdout)
-        # The point of the script: the installer that ran is the new one.
-        self.assertIn("INSTALLER two", r.stdout)
+        # The point of the script: the installer that ran is the new one,
+        # handed --for-real and nothing else.
+        self.assertIn("INSTALLER two args=--for-real\n", r.stdout)
         self.assertNotIn("INSTALLER one", r.stdout)
 
     def test_an_unknown_argument_stops_it_before_the_pull(self):
@@ -128,10 +129,6 @@ class UpdateFedora(unittest.TestCase):
                 self.assertNotIn("INSTALLER", r.stdout)
                 self.assertEqual(git(self.kit, "describe", "--tags", "--always").strip(), "v1.0")
 
-    def test_the_installer_is_run_with_for_real_and_nothing_else(self):
-        self.publish("two", tag="v1.1")
-        r = self.run_update("--for-real")
-        self.assertIn("INSTALLER two args=--for-real\n", r.stdout)
 
     def test_help_says_how_and_changes_nothing(self):
         self.publish("two", tag="v1.1")
@@ -431,9 +428,6 @@ class UpdateDocsAndCompletion(unittest.TestCase):
             self.assertGreaterEqual(inst.count(dest), 3, f"{dest}: installed, relabelled and removed")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class InstallerSaysHow(unittest.TestCase):
     """install-fedora.sh has no default: with no mode it prints usage, exits 2
@@ -483,3 +477,7 @@ class InstallerSaysHow(unittest.TestCase):
                 if m and "--help" not in line:
                     with self.subTest(file=f.name, line=n):
                         self.assertRegex(m.group("rest"), r"--(for-real|dry-run)", line)
+
+
+if __name__ == "__main__":
+    unittest.main()

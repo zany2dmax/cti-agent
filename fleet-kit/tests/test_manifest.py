@@ -146,9 +146,32 @@ class TestEveryEffectCommandMustBeToldHowToRun(unittest.TestCase):
     --dry-run or --for-real (or --to-dev where it has one), and with none it
     prints usage and exits 2 without touching anything."""
 
+    BUILT = ("cti-alert", "cti-mailbox", "cti-mailer", "cti-jira")
+
     @classmethod
     def setUpClass(cls):
         cls.cmds = parse()
+        cls._bin = None
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._bin:
+            shutil.rmtree(cls._bin, True)
+
+    def built(self, name):
+        """The command built from this checkout. All of them in one go build,
+        once for the class: each test used to build its own."""
+        cls = type(self)
+        if cls._bin is None:
+            import tempfile
+            d = tempfile.mkdtemp()
+            b = subprocess.run(["go", "build", "-o", d + "/", *(f"./cmd/{n}" for n in self.BUILT)],
+                               cwd=ROOT, check=False, capture_output=True, text=True)
+            if b.returncode != 0:
+                shutil.rmtree(d, True)
+                self.fail(b.stderr)
+            cls._bin = d
+        return pathlib.Path(cls._bin) / name
 
     def test_the_manifest_names_the_modes_of_every_effect_command(self):
         for name, c in self.cmds.items():
@@ -204,10 +227,7 @@ class TestEveryEffectCommandMustBeToldHowToRun(unittest.TestCase):
                       ("cti-mailbox", []), ("cti-mailer", []),
                       ("cti-jira", ["--test-ticket"])]
             for name, args in checks:
-                exe = pathlib.Path(tmp) / name
-                b = subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{name}"], cwd=ROOT,
-                                   check=False, capture_output=True, text=True)
-                self.assertEqual(b.returncode, 0, b.stderr)
+                exe = self.built(name)
                 with self.subTest(command=name):
                     r = subprocess.run([str(exe), *args], check=False, capture_output=True,
                                        text=True, env={"PATH": "/usr/bin:/bin", "HOME": tmp})
@@ -224,10 +244,7 @@ class TestEveryEffectCommandMustBeToldHowToRun(unittest.TestCase):
         did, the owner lane could not start at all except with --to-dev."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            exe = pathlib.Path(tmp) / "cti-mailer"
-            b = subprocess.run(["go", "build", "-o", str(exe), "./cmd/cti-mailer"], cwd=ROOT,
-                               check=False, capture_output=True, text=True)
-            self.assertEqual(b.returncode, 0, b.stderr)
+            exe = self.built("cti-mailer")
             r = subprocess.run([str(exe), "--lane", "owner", "--armed"], check=False,
                                capture_output=True, text=True,
                                env={"PATH": "/usr/bin:/bin", "HOME": tmp, "FLEET_HOME": tmp,
@@ -348,9 +365,15 @@ class TestCompletionDisplay(unittest.TestCase):
                 os.environ.update(PS1="$ ", TERM="xterm", HOME=tmp)
                 os.execvp(bash, [bash, "--norc", "--noprofile", "-i"])
 
-            def read(t=0.8):
-                out = b""
-                while select.select([fd], [], [], t)[0]:
+            import time
+
+            def read(until, ceiling=10.0):
+                """Read until `until` has appeared, or the ceiling. Waiting
+                out an idle timeout at every step cost seconds per run."""
+                out, end = b"", time.monotonic() + ceiling
+                while until.encode() not in out and time.monotonic() < end:
+                    if not select.select([fd], [], [], 0.05)[0]:
+                        continue
                     try:
                         d = os.read(fd, 4096)
                     except OSError:
@@ -360,15 +383,11 @@ class TestCompletionDisplay(unittest.TestCase):
                     out += d
                 return out.decode("utf8", "replace")
 
-            read(1.0)
-            os.write(fd, f". {rc}\n".encode())
-            read(0.5)
-            os.write(fd, b"cti-agent cti-mailbox --")
-            read(0.5)
-            os.write(fd, b"\t")
-            read(0.5)
-            os.write(fd, b"\t")
-            shown = read(1.0)
+            read("$ ")
+            os.write(fd, f". {rc}; echo sourced-ok\n".encode())
+            read("sourced-ok\r\n$ ")
+            os.write(fd, b"cti-agent cti-mailbox --\t\t")
+            shown = read("--lookback DURATION")
             os.write(fd, b"\x03exit\n")
             os.close(fd)
             os.waitpid(pid, 0)

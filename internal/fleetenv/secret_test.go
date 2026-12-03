@@ -148,7 +148,9 @@ func TestLoadReadsTheLaneFilesAndTheLaterOneWins(t *testing.T) {
 		t.Setenv(k, "")
 		_ = os.Unsetenv(k)
 	}
-	Load()
+	if n := Load(); n != 2 {
+		t.Errorf("Load() set %d variable(s), want 2 (the lane file overrides one of core's two)", n)
+	}
 	if os.Getenv("GRAPH_FOLDER") != "Inbox" || os.Getenv("VMSCAN_TO") != "lane@example.test" {
 		t.Fatalf("GRAPH_FOLDER=%q VMSCAN_TO=%q", os.Getenv("GRAPH_FOLDER"), os.Getenv("VMSCAN_TO"))
 	}
