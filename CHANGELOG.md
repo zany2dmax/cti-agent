@@ -45,6 +45,11 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   tickets and the emails read. Each jumps to its section (anchors by both
   `name` and `id`, for older Outlook and for web mail). A brief with a single
   section has none.
+- **The emails-read table marks mail advisory triage evaluated.** Beside the
+  CVE mark, an ADV mark, linking to FLEET ADVISORIES, on each message triage
+  judged; the heading counts them. Mail triage set aside as not threat intel,
+  or did not reach, keeps the plain dash. Matched by subject and the minute
+  it arrived, since neither list records the other's message id.
 
 ### Changed
 

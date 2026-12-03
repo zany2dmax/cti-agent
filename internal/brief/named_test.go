@@ -1172,3 +1172,32 @@ func TestTheDigestPageIsDrawnFromTheTokens(t *testing.T) {
 		}
 	}
 }
+
+// Mail advisory triage evaluated is marked ADV in the emails-read table,
+// beside CVE, linking to FLEET ADVISORIES. A message triage set aside as not
+// threat intel, or never triaged, is not (2026-12-02).
+func TestMailTriageEvaluatedIsMarked(t *testing.T) {
+	d := decodeObj(t, `{"generated": "2026-09-02T00:00:00+00:00", "source_meta": {},
+		"counts": {"Sev5": 0, "Sev4": 0, "Sev3": 0, "Sev2": 0, "Sev1": 0}, "total": 0, "findings": [],
+		"email_subjects": [
+			{"has_cve": true,  "received": "2026-11-22 05:10", "subject": "Vendor advisory: patch now"},
+			{"has_cve": false, "received": "2026-11-22 05:20", "subject": "Threat  report\nweekly"},
+			{"has_cve": false, "received": "2026-11-22 05:30", "subject": "Newsletter"},
+			{"has_cve": false, "received": "2026-11-22 05:40", "subject": "Lunch"}]}`)
+	d["_kind"] = "daily"
+	d["_advisories"] = obj{"results": []any{
+		obj{"subject": "Vendor advisory: patch now", "received": "2026-11-22T05:10:41Z", "verdicts": obj{"verdicts": []any{}}},
+		obj{"subject": "Threat reportweekly", "received": "2026-11-22T05:20:00Z", "verdicts": obj{"verdicts": []any{}}},
+		obj{"subject": "Newsletter", "received": "2026-11-22T05:30:00Z", "not_threat_intel": true},
+		obj{"subject": "Lunch", "received": "2026-11-22T05:40:00Z", "not_triaged": "over the cap"},
+	}}
+	html := subjectsSection(d)
+	if n := strings.Count(html, ">ADV</a>"); n != 2 {
+		t.Errorf("%d ADV marks, want 2 (the advisory and the report whose subject lost its line break):\n%s", n, html)
+	}
+	mustContain(t, html, "CVE</span> <a href='#sec-advisories'")
+	mustContain(t, html, "2 evaluated by advisory triage")
+	if strings.Count(html, "&mdash;</span>") != 2 {
+		t.Errorf("the not-intel and untriaged rows should keep the plain dash:\n%s", html)
+	}
+}

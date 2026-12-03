@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
 )
@@ -12,21 +13,32 @@ import (
 var rule68 = strings.Repeat("-", 68)
 
 // subjectsSection lists the email subjects the ingest read: "what did it
-// actually look at?", with the ones that held a CVE marked.
+// actually look at?", with the ones that held a CVE marked, and the ones
+// advisory triage evaluated marked ADV, linking to FLEET ADVISORIES.
 func subjectsSection(data obj) string {
 	subs := asList(or(data["email_subjects"], []any{}))
 	if len(subs) == 0 {
 		return ""
 	}
+	evaluated := triagedMail(data)
+	nADV := 0
 	var rows strings.Builder
 	for _, e := range firstN(subs, 60) {
 		subj := strings.TrimSpace(str(or(get(e, "subject"), "(no subject)")))
 		if subj == "" {
 			subj = "(no subject)"
 		}
-		mark := "<span style='color:#a0aec0'>&mdash;</span>"
+		var marks []string
 		if truthy(get(e, "has_cve")) {
-			mark = "<span style='color:#b3001b;font-weight:700'>CVE</span>"
+			marks = append(marks, "<span style='color:#b3001b;font-weight:700'>CVE</span>")
+		}
+		if evaluated[mailKey(sget(e, "subject"), sget(e, "received"))] {
+			marks = append(marks, "<a href='#sec-advisories' style='color:#6b46c1;font-weight:700;"+
+				"text-decoration:none' title='advisory triage evaluated it: see FLEET ADVISORIES'>ADV</a>")
+		}
+		mark := "<span style='color:#a0aec0'>&mdash;</span>"
+		if len(marks) > 0 {
+			mark = strings.Join(marks, " ")
 		}
 		when := htmlEscape(strings.ReplaceAll(cut(sget(e, "received"), 16), "T", " "))
 		rows.WriteString("<tr><td style=\"padding:3px 8px 3px 0;white-space:nowrap;" +
@@ -45,17 +57,63 @@ func subjectsSection(data obj) string {
 		if truthy(get(e, "has_cve")) {
 			nCVE++
 		}
+		if evaluated[mailKey(sget(e, "subject"), sget(e, "received"))] {
+			nADV++
+		}
+	}
+	advCount := ""
+	if nADV > 0 {
+		advCount = fmt.Sprintf(", %d evaluated by advisory triage", nADV)
 	}
 	return fmt.Sprintf(`
   <tr><td style="padding:4px 20px 18px 20px;border-top:1px solid #e2e8f0">
     <div style="font:700 12px -apple-system,Segoe UI,Arial,sans-serif;
                 color:#4a5568;margin:12px 0 8px 0;letter-spacing:.5px">
-      EMAILS READ THIS RUN &mdash; %d total, %d mentioning a CVE</div>
+      EMAILS READ THIS RUN &mdash; %d total, %d mentioning a CVE%s</div>
     <table cellpadding="0" cellspacing="0" role="presentation"
            style="font:400 12px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif">
       %s
     </table>%s
-  </td></tr>`, len(subs), nCVE, rows.String(), more)
+  </td></tr>`, len(subs), nCVE, htmlEscape(advCount), rows.String(), more)
+}
+
+// mailKey matches a line of the emails-read list with advisory triage's
+// result for the same message: the subject's first 200 characters with every
+// space and control character removed (the report turns a line break into a
+// space, triage drops it), and the minute it arrived (UTC on both sides).
+// Neither side records the other's message id.
+func mailKey(subject, received string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range subject {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			continue
+		}
+		if n == 200 {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return b.String() + "|" + cut(strings.ReplaceAll(received, "T", " "), 16)
+}
+
+// triagedMail is the mail advisory triage evaluated this run: a result with
+// verdicts, not set aside as not threat intel and not left untriaged.
+func triagedMail(data obj) map[string]bool {
+	out := map[string]bool{}
+	rep, ok := data["_advisories"].(obj)
+	if !ok {
+		return out
+	}
+	for _, x := range asList(or(rep["results"], []any{})) {
+		r, ok := x.(obj)
+		if !ok || truthy(r["not_threat_intel"]) || truthy(r["not_triaged"]) || r["verdicts"] == nil {
+			continue
+		}
+		out[mailKey(str(or(r["subject"], "")), str(or(r["received"], "")))] = true
+	}
+	return out
 }
 
 // fleetTickets splits the ticket map into open and recently closed, each
