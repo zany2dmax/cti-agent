@@ -37,6 +37,19 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ## Unreleased
 
+### Added
+
+- **The 2.0 brochure and the What's new in 2.0 announcement**
+  ([docs/fleet-brochure-2.0.md](docs/fleet-brochure-2.0.md),
+  [docs/release-2.0-announcement.md](docs/release-2.0-announcement.md)). The
+  brochure adds what rc7 to rc10 brought to the rc6 one: the analyst's guard
+  failing closed, the supplier and flood limits, the offline build of the
+  exact commit, the brief's contents line and ADV mark, and the lanes that say
+  what they missed. The announcement covers everything since 1.7.2 and ends
+  with the upgrade from 1.x. They replace the 2.0-rc1 and 2.0-rc6 brochures and
+  the 2.0-rc1 announcement, which are removed; the manual's Part I now
+  includes the 2.0 brochure.
+
 ### Changed
 
 - **CHANGELOG.md starts at 2.0.** The 1.x releases (1.0 to 1.7.2) moved to
@@ -294,8 +307,8 @@ Fixed issues found by the pre-release review of 2.0-rc7:
 
 ### Added
 
-- **The 2.0-rc6 brochure**
-  ([docs/fleet-brochure-2.0-rc6.md](docs/fleet-brochure-2.0-rc6.md)), as
+- **The 2.0-rc6 brochure** (`docs/fleet-brochure-2.0-rc6.md`, since
+  replaced by [docs/fleet-brochure-2.0.md](docs/fleet-brochure-2.0.md)), as
   Agent Fleet. It presents the fleet as scheduled lanes for any team's chores,
   with the security lanes as the worked example. It also adds what rc5 and
   rc6 brought: lane health, the fork-friendly pieces (the org pack, lane

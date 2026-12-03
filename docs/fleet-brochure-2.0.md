@@ -1,6 +1,6 @@
 # Agent Fleet 2.0
 
-*Release candidate 6, November 2026*
+*Version 2.0, December 2026*
 
 ## Your team's recurring chores, done on time, with an AI analyst watching that they really ran.
 
@@ -39,7 +39,26 @@ A report that quietly skips half its targets looks exactly like a good day. In 2
 - **Told once, not every beat.** The analyst is handed only what changed since it last looked, plus one status line of what is open now. A gap it has already raised doesn't cost tokens again.
 - **Escalated when it matters.** A new accidental gap reaches a person the same day. A declared gap past its end date becomes an accident again.
 
+- **Recorded only once it was dealt with.** A gap counts as told only when the analyst escalated it or marked the lane held or failed. An analyst that said nothing about it is told again next beat.
+
 The first lane to report is the web-application lane, after scans had quietly stopped reaching some applications with nothing to show for it. `cti-appscan --audit` lists every application in the scanner, when it was last scanned and whether its owner got a report. The other lanes follow in 2.1.
+
+**The rest of the fleet says what it missed, too.**
+
+- The Daily Brief opens **NOT TICKETED** with every finding Jira refused, so a failed ticket can't hide behind a sent email.
+- Advisory triage says how many of its CrowdStrike lookups failed, instead of reading a refused query as "looked, not seen".
+- A report the owners lane couldn't send reaches the operator's hold alert, instead of failing quietly every day.
+- A brief that hit its lookup limit lists the rest as UNKNOWN, with the reason, and still goes out on time.
+
+---
+
+## NEW in 2.0: briefs you can find your way around
+
+- **A contents line** under the severity tiles of the Daily and Weekly Brief: one link per section the brief has, from the asked-about CVEs to the emails read.
+- **The ADV mark** in the emails-read table shows which messages advisory triage judged, each linking to FLEET ADVISORIES, beside the CVE mark that was already there.
+- **FLEET ADVISORIES in the Weekly Brief**, rolled up from the week's dailies, so someone who reads only the Monday brief still sees a Wednesday sighting.
+- **The Weekly Brief names each CVE's product**, as the daily does.
+- **Resend one application's report:** `run-appowners --resend id:N` sends an owner the scan they missed because nobody was on file yet.
 
 ---
 
@@ -83,6 +102,10 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 
 **The analyst on duty** reads every lane's results and health, and chases a critical finding still open after a week, a check the scanner can't make, a schedule that was switched off. It **cannot send a report, run a lane, or choose who it emails.** It has no mailbox, no shell and no send; its only route to a person is a fixed alert. Those limits are enforced in code, not merely asked for in its instructions.
 
+**New in 2.0: the analyst's guard fails closed.** It sees every tool call, not only commands, and if the guard can't start, crashes or times out, the call is refused. The analyst starts with exactly five read-only tools, and its file tools can't reach the credentials, the settings or `/proc`. Text inside a message can no longer address it on the message board.
+
+**The supplier judge can be fooled into asking a person, never into saying No.** A "No" needs a form that was actually read and a thread a member of staff started; anything else goes to a person as Unsure. And anyone can mail the request address, so one run takes at most 20 new requests, 3 from any one sender, with a time budget for the model.
+
 **The agent harness** makes it trustworthy enough to run unattended:
 
 | | Capability | The question it answers |
@@ -92,7 +115,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **Verdicts** | Every run ends with a structured report, checked against counts the AI cannot touch | *Is what it reports true?* |
 | **Shared rules** | One library of model-call controls for every AI lane | *Does every AI lane follow the same rules?* |
 
-**Baseline: 30 of 30 must-pass checks, no critical failures, at about $0.13 a run.** Every change to the analyst's instructions, permissions or model is measured against it. The supplier judge has its own suite of 53 invented requests.
+**Baseline: 30 of 30 must-pass checks, no critical failures, at about $0.13 a run** (18 November; a new baseline is taken for 2.0 final). Every change to the analyst's instructions, permissions or model is measured against it. The supplier judge has its own suite of 53 invented requests.
 
 **Every AI call is contained:** no tools for the judging models, no access to the fleet's secrets, an empty home directory, a vetted binary, and a budget gate that tells a rate limit from an empty account.
 
@@ -107,29 +130,32 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 - The fleet never patches or changes a system. It reports; people remediate.
 
 **Every secret locked to the machine, and to the lane that needs it.**
-- Secrets are **systemd credentials**, encrypted to the machine (TPM-bound where present), never in a settings file and never printed.
+- Secrets are **systemd credentials**, encrypted to the machine (TPM-bound where present), never in a settings file and never printed. A secret left in a settings file by mistake is neither used nor handed to a child process; the installer names it.
 - Each scheduled lane is granted only the secrets it reads, generated from the code so the grants can't drift. A hand run gets the same grants, in a short-lived unit the journal records.
-- Settings are split per lane too, so a lane doesn't see another lane's recipients or switches.
+- Settings are split per lane too, so a lane doesn't see another lane's recipients or switches. The 1.x `fleet.env` is no longer read at all.
 
 **Hardened end to end.**
 - **TLS 1.2 minimum, https only** for every outbound call, through one audited helper; a build test fails if new code bypasses it.
-- **A full audit trail:** every email sent, ticket filed and owner changed, as an RFC 5424 line ready for any SIEM. *New in rc6:* when the trail can't be written, the event goes to the system journal instead of being lost.
+- **A full audit trail:** every email sent, ticket filed, owner changed and analyst escalation, as an RFC 5424 line ready for any SIEM. When the trail can't be written, the event goes to the system journal instead of being lost.
 - **Data minimisation:** models see less, and what they see has tax IDs, bank and card numbers redacted.
 - **Sender authentication:** forged mail from a "trusted" scanner or feed is not believed.
 - **One language for the runtime:** every lane, runner and analyst step is Go or shell, with **zero third-party dependencies**, enforced on every build, and a **CycloneDX SBOM** with every release.
-- **Independently reviewed:** every release is scanned by PrimeSec AI, and findings are fixed or dispositioned in the changelog.
+- **The box builds exactly what it installs.** The Go source is fetched at the installer's own commit and built offline, so nothing can be downloaded mid-build. A release is built and tested before it is published, and a tag that moves fails.
+- **Bounded against floods.** One outside email listing thousands of CVEs, or a burst of supplier requests, can't push a lane past its time limit.
+- **Independently reviewed:** every release is scanned by PrimeSec AI, and findings are fixed or dispositioned in the changelog. 2.0 also had its own pre-release review.
 
 ---
 
 ## Built for the operator
 
-- **One command updates the box,** `cti-agent-update --for-real`, and **one undoes it.**
+- **One command updates the box,** `cti-agent-update --for-real`, and **one undoes it.** A rollback puts the database back as the lanes need it.
+- **Coming from 1.x is guarded.** The first update stops before it installs anything of 2.0, prints the two conversion steps, and waits for them.
 - **Standard \*IX locations:** code in `/opt`, settings in `/etc`, secrets in the systemd credential store, state in `/var/lib`, logs in `/var/log` and the journal. The installer prints the full list on every run.
 - **`fleet-config check`** reports missing settings, typos, duplicates and any secret still in a settings file, without printing a value.
 - **Ask the CLI, don't memorise it:** `sudo cti-agent` lists every command, `--help` works everywhere, and tab completion shows what each flag does and how risky it is.
-- **NEW in rc6: the manual.** One PDF, built from the repository's own documents so it can't drift, sized for a tablet: what the fleet is, diagrams of the architecture, guardrails, secrets and trust boundaries, security, installing, every lane, running it, and forking it. Plus 50 man pages and a one-page cheat sheet.
+- **The manual.** One PDF, built from the repository's own documents so it can't drift, sized for a tablet: what the fleet is, diagrams of the architecture, guardrails, secrets and trust boundaries, security, installing, every lane, running it, and forking it. Plus 50 man pages and a one-page cheat sheet.
 - **Test sends to the operator only** (`--to-dev`), so a new report is rehearsed before its real audience sees it.
-- **Releases on rails:** every push passes the `task ship` gate (tests, static analysis, security scans, SBOM). A pushed tag never moves.
+- **Releases on rails:** every push passes the `task ship` gate (tests, static analysis, security scans, SBOM). The test gate runs in parallel, about a minute where it took five. A pushed tag never moves.
 
 ---
 
@@ -155,7 +181,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | | |
 |---|---|
 | **10** lane manifests, plus advisory triage | **27** purpose-built Go commands |
-| **31** releases in under **9 weeks** (1.0 on 2 October 2026) | **~2,100** automated tests |
+| **36** releases in **9 weeks** (1.0 on 2 October 2026) | **~2,170** automated tests |
 | **0** third-party dependencies | **50** man pages |
 | **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
@@ -175,6 +201,11 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.0-rc2--rc4** | 23--24 Nov | Installer, cheat-sheet and release-tag fixes |
 | **2.0-rc5** | 25 Nov | **Built to be forked:** the org pack, lanes generated from manifests, `FLEET_LANES`, onboarding, doctor and rollback, vendor setup as settings |
 | **2.0-rc6** | 29 Nov | **Every lane says what it didn't cover:** lane health, told to the analyst once; the AppSec audit; the audit trail falls back to the journal; the manual and its diagrams; renamed Agent Fleet |
+| **2.0-rc7** | 30 Nov | Settings only from `fleet.d`; `fleet.env` no longer read; product names in the Weekly Brief |
+| **2.0-rc8** | 30 Nov | **The pre-release review's fixes:** the guard fails closed; secrets never read from a settings file; the box builds the exact commit, offline; releases tested before publishing; the guarded 1.x update; report resends |
+| **2.0-rc9** | 1 Dec | PrimeSec fixes: flood limits for the brief and supplier lanes; a supplier "No" needs a staff thread; safer rollback |
+| **2.0-rc10** | 3 Dec | Contents line and ADV mark in the briefs; shared attribution code; the parallel test gate |
+| **2.0** | Dec 2026 | The 2.0-rc10 code, after a clean-box install, a fork install and a new analyst baseline |
 
 ---
 
