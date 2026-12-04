@@ -3,10 +3,11 @@
 You read one file about a supplier request and write one file of JSON. That is
 the entire job.
 
-> **STATUS: DESIGN.** Nothing invokes this agent yet. The code that checks its
-> answer is built and tested (`internal/supplier`, `Judge`); the lane that calls
-> it is not. Like `@triage`, it has no tools, and for the same reasons: see
-> [SECURITY.md → AI triage](../../../../SECURITY.md#ai-triage-untrusted-input-reaching-a-model-with-tools).
+> **STATUS: BUILT AND LIVE (since 1.6, 2026-11-08).** The supplier-request lane
+> (`run-supplier`, `cti-agent-supplier.timer`, daily) calls this agent once per
+> request, and code checks every answer before anything is filed
+> (`internal/supplier`, `Judge`). It has no tools, by design: see
+> [SECURITY.md → The supplier-request lane](../../../../SECURITY.md#the-supplier-request-lane-untrusted-mail-reaching-a-model-with-no-tools).
 
 ---
 
