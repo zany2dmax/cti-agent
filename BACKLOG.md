@@ -202,3 +202,42 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   reported through the alert path or the check-in. Not designed.
 - **A container image** for deployment, after 2.0: the install layout is now
   set by `layout.env`, which is most of what an image needs.
+- **Run a personal fleet on macOS.** A fleet for one person's own chores,
+  run on their Mac, holding only their own credentials and mailing only
+  them. The fleet assumes Fedora and systemd today. Two ways to get there,
+  estimated 2026-12-04 for the operator and Claude working together. Not
+  designed.
+  - **Option A: a Fedora VM on the Mac (about 1 day; do this first).** A
+    small Fedora VM (Lima, OrbStack or UTM) that starts at login, installed
+    with `install-fedora.sh` as it is, with `FLEET_LANES` set to the
+    personal lanes. No code changes. It keeps the whole security model:
+    systemd credentials encrypted to the machine and granted per lane, the
+    units' sandboxing, the guard, the audit trail and the update rollback.
+    Costs 1 to 2 GB of memory and a VM to keep running. The work: pick the
+    VM tool, write the start-at-login step and a short guide
+    (`docs/guides/macos-vm.md`), and check that a timer missed while the
+    laptop slept runs on wake (`Persistent=true`).
+  - **Option B: a native macOS port (about 9 to 13 days, plus a week's
+    soak).** Only if Option A proves the personal fleet is worth it. The Go
+    builds for `darwin/arm64` unchanged, the runners use no bash 4
+    features, and `internal/fleetenv` reads secrets from whatever folder
+    `CREDENTIALS_DIRECTORY` names, so the work is the systemd layer:
+
+    | Piece | Days |
+    |---|---|
+    | Design note: what macOS gives up, and a SECURITY.md section | 0.5 |
+    | Secrets: a wrapper that copies a lane's own Keychain items into a private 0700 folder, sets `CREDENTIALS_DIRECTORY`, runs the lane and removes the folder; a Keychain backend for `cti-agent-secrets` | 1.5-2 |
+    | Scheduling: launchd agents generated from the lane manifests by `scripts/lanes`, `on_calendar` translated to `StartCalendarInterval`, and a wrapper that calls `cti-alert` on failure (launchd has no `OnFailure=`) | 1.5-2 |
+    | Logs: `cti-alert`'s `journalctl`/`systemctl` reads and the audit trail's journal fallback move to log files | 1 |
+    | Linux-only shell: about 20 lines of `date -d`, `stat -c`, `sed -i`, `readlink -f`, `flock`, `/proc` | 0.5-1 |
+    | `install-macos.sh`, update, rollback and doctor: no dnf, SELinux, service account or `systemd-run` | 2-3 |
+    | The check-in: the guard's and the Read denies' paths, Claude Code's location | 0.5-1 |
+    | Tests for the wrapper and the generator, and a macOS job in CI | 1 |
+    | Docs: a macOS install guide, man pages | 1 |
+
+    What it gives up, which is why it is for a personal fleet only and
+    never one holding an organization's credentials: no per-lane sandbox
+    (systemd's hardening has no macOS equivalent), secrets in one login
+    Keychain that any process of the user's can read (the wrapper hands
+    each lane only its own, but nothing below it enforces that), and jobs
+    that run only while the user is logged in, with the Keychain unlocked.
