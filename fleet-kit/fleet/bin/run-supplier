@@ -324,7 +324,15 @@ fi
 if [ -s "$WORK/deferred.txt" ]; then
   ndef="$(wc -l < "$WORK/deferred.txt" | tr -d ' ')"
   while IFS= read -r line || [ -n "$line" ]; do log "deferred: $line"; done < "$WORK/deferred.txt"
-  reason="$ndef supplier request(s) were not taken on this run and are carried to the next one (SUPPLIER_MAX_NEW_PER_RUN, SUPPLIER_MAX_PER_SENDER, SUPPLIER_JUDGE_BUDGET_SECONDS). The oldest: $(head -n 5 "$WORK/deferred.txt" | awk '{printf "%s%s", sep, $0; sep="; "}'). Many from one sender is a flood: block the sender at the mail gateway. A request older than SUPPLIER_WINDOW_DAYS is not seen again: forward it to the request address to have it judged."
+  # Lines cti-supplier tags LAST-CHANCE leave the window before the next run:
+  # named first, so the alert shows them while they can still be forwarded.
+  nlast="$(grep -c '^LAST-CHANCE ' "$WORK/deferred.txt" || true)"
+  first="$( { grep '^LAST-CHANCE ' "$WORK/deferred.txt" || true; grep -v '^LAST-CHANCE ' "$WORK/deferred.txt" || true; } | head -n 5 | awk '{printf "%s%s", sep, $0; sep="; "}')"
+  lastnote=""
+  if [ "${nlast:-0}" -gt 0 ]; then
+    lastnote=" $nlast of them (marked LAST-CHANCE) leave the ${SUPPLIER_WINDOW_DAYS:-3}-day window before the next run and will not be read again: forward each to the request address today."
+  fi
+  reason="$ndef supplier request(s) were not taken on this run and are carried to the next one (SUPPLIER_MAX_NEW_PER_RUN, SUPPLIER_MAX_PER_SENDER, SUPPLIER_JUDGE_BUDGET_SECONDS).$lastnote First: $first. Many from one sender, or many first-time senders at once, is a flood: block it at the mail gateway. Replies on known requests and mail from staff are taken before first-time senders. A request older than SUPPLIER_WINDOW_DAYS is not seen again: forward it to the request address to have it judged."
   if [ -n "$DRY" ] || [ -n "$TODEV" ]; then
     log "dry run - would alert the operator: $reason"
   elif [ -x "$FLEET_CODE/bin/cti-alert" ]; then

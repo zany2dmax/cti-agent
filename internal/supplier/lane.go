@@ -42,6 +42,10 @@ type Item struct {
 	// Messages are the thread's messages the lane read, for the record the
 	// mailbox cleanup uses (see OwnedRefs).
 	Messages []MsgRef `json:"messages,omitempty"`
+	// LastChance is true when this is the last daily run whose window holds the
+	// thread's newest message, so a request the runner defers at its deadline
+	// can be named as about to be lost (see lastChance).
+	LastChance bool `json:"last_chance,omitempty"`
 }
 
 // MsgRef names one message, enough for the cleanup lane's record of mail the
@@ -147,6 +151,10 @@ type MailRow struct {
 	Subject  string    `json:"subject"`
 	Handling string    `json:"handling"`
 	Result   string    `json:"result,omitempty"`
+	// LastChance marks a deferred request whose newest message leaves the
+	// window before the next run: unless someone forwards it, it is not read
+	// again (see lastChance).
+	LastChance bool `json:"last_chance,omitempty"`
 }
 
 // Collected is what one collect pass found.
@@ -172,10 +180,90 @@ type Collected struct {
 // item, until the run was killed before filing anything (Prime threat
 // 11583479, 2026-12-01). Oldest first, so a flood does not push back the
 // requests that came before it.
+//
+// Which requests a run takes on when there are more than the caps allow:
+// replies on a request already reported, and requests from the company's own
+// staff (Config.InternalDomains), go before first-time outside senders, and
+// within each group the oldest go first. The per-sender cap is keyed on the
+// From address, which an outside sender chooses, so a sender rotating
+// addresses is bounded only by MaxNew; this ordering means such a flood can
+// delay other first-time senders but not a known request or a colleague
+// (Prime threat 14508215, 2026-12-03). A deferred request that would leave
+// the window before the next run is marked LastChance, so the operator's
+// alert names it while it can still be forwarded.
 const (
 	DefaultMaxNew       = 20
 	DefaultMaxPerSender = 3
 )
+
+// runGap is how far the window moves between two runs: the lane runs daily.
+const runGap = 24 * time.Hour
+
+// lastChance is true when a thread whose newest message arrived at newest is
+// inside this run's window (since) but will be outside the next run's.
+func lastChance(newest, since time.Time) bool {
+	return !newest.Before(since) && newest.Before(since.Add(runGap))
+}
+
+// ownMessages splits a thread into the messages that could be a request and
+// the fleet's own automatic ones; the mailbox's own mail is in neither.
+func ownMessages(t thread, mailbox string, isAutomatic func(from, subject string) bool) (mine, automatic thread) {
+	for _, m := range t {
+		switch {
+		case strings.EqualFold(strings.TrimSpace(m.From), strings.TrimSpace(mailbox)):
+		case isAutomatic != nil && isAutomatic(m.From, m.Subject):
+			automatic = append(automatic, m)
+		default:
+			mine = append(mine, m)
+		}
+	}
+	return mine, automatic
+}
+
+// alreadyReported is true when the thread was reported and nothing newer has
+// arrived since it was judged: it costs nothing and is not a candidate.
+func alreadyReported(mine thread, seen Seen) (SeenEntry, bool, bool) {
+	pre := Request{ConversationID: mine[0].ConversationID, MessageID: mine[0].ID}
+	prior, wasSeen := seen[pre.Label()]
+	return prior, wasSeen, wasSeen && (prior.LastReceived.IsZero() || !mine[len(mine)-1].Received.After(prior.LastReceived))
+}
+
+// takeOrder decides which candidate threads this run takes on, by label:
+// known requests and internal senders first, then the rest, oldest first in
+// each group, within MaxNew in all and MaxPerSender from one From address.
+func takeOrder(groups []thread, mailbox string, isAutomatic func(from, subject string) bool, seen Seen, cfg Config, since time.Time, maxNew, maxSender int) map[string]bool {
+	type cand struct {
+		label, sender string
+		known         bool
+	}
+	var cands []cand
+	for _, t := range groups {
+		mine, _ := ownMessages(t, mailbox, isAutomatic)
+		if len(mine) == 0 || mine[len(mine)-1].Received.Before(since) {
+			continue
+		}
+		_, wasSeen, reported := alreadyReported(mine, seen)
+		if reported {
+			continue
+		}
+		sender := strings.ToLower(strings.TrimSpace(mine[0].From))
+		pre := Request{ConversationID: mine[0].ConversationID, MessageID: mine[0].ID}
+		cands = append(cands, cand{label: pre.Label(), sender: sender, known: wasSeen || cfg.internalSender(sender)})
+	}
+	// groups are oldest first, so a stable sort on known keeps that order inside each group.
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].known && !cands[j].known })
+	take := map[string]bool{}
+	taken, bySender := 0, map[string]int{}
+	for _, c := range cands {
+		if taken >= maxNew || bySender[c.sender] >= maxSender {
+			continue
+		}
+		taken++
+		bySender[c.sender]++
+		take[c.label] = true
+	}
+	return take
+}
 
 // Collect finds the new supplier requests: see CollectRead. It returns the items
 // and the count of automatic messages left out.
@@ -214,20 +302,15 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 	if maxSender <= 0 {
 		maxSender = DefaultMaxPerSender
 	}
-	taken, bySender := 0, map[string]int{}
-	for _, t := range group(msgs) {
+	groups := group(msgs)
+	take := takeOrder(groups, mailbox, isAutomatic, seen, cfg, since, maxNew, maxSender)
+	for _, t := range groups {
 		// The fleet's own mail is not a request, and neither is its quarantine digest.
-		var mine thread
-		for _, m := range t {
-			switch {
-			case strings.EqualFold(strings.TrimSpace(m.From), strings.TrimSpace(mailbox)):
-			case isAutomatic != nil && isAutomatic(m.From, m.Subject):
-				if !m.Received.Before(since) {
-					out.Automatic++
-					out.Read = append(out.Read, row(m, "", HandledAutomatic))
-				}
-			default:
-				mine = append(mine, m)
+		mine, auto := ownMessages(t, mailbox, isAutomatic)
+		for _, m := range auto {
+			if !m.Received.Before(since) {
+				out.Automatic++
+				out.Read = append(out.Read, row(m, "", HandledAutomatic))
 			}
 		}
 		if len(mine) == 0 {
@@ -255,11 +338,11 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 		// The caps, before any attachment is opened. A thread reported before
 		// with nothing newer costs nothing and is not counted.
 		pre := Request{ConversationID: mine[0].ConversationID, MessageID: mine[0].ID}
-		prior, wasSeen := seen[pre.Label()]
+		prior, _, reported := alreadyReported(mine, seen)
 		// Reported before, with nothing newer: settled here, before buildItem,
 		// so its attachments are not downloaded and parsed again on every run
 		// (Prime safeguard 14145477, 2026-12-01).
-		if wasSeen && (prior.LastReceived.IsZero() || !mine[len(mine)-1].Received.After(prior.LastReceived)) {
+		if reported {
 			if SettledEntry(prior) {
 				out.Settled = append(out.Settled, refs(mine)...)
 			}
@@ -270,22 +353,23 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 			}
 			continue
 		}
-		sender := strings.ToLower(strings.TrimSpace(mine[0].From))
-		if taken >= maxNew || bySender[sender] >= maxSender {
+		last := lastChance(mine[len(mine)-1].Received, since)
+		if !take[pre.Label()] {
 			for _, m := range mine {
 				if !m.Received.Before(since) {
 					out.Read = append(out.Read, row(m, pre.Label(), HandledDeferred))
 				}
 			}
-			out.Deferred = append(out.Deferred, row(mine[0], pre.Label(), HandledDeferred))
+			d := row(mine[0], pre.Label(), HandledDeferred)
+			d.LastChance = last
+			out.Deferred = append(out.Deferred, d)
 			continue
 		}
-		taken++
-		bySender[sender]++
 		it, err := buildItem(ctx, mine, src, p, cfg)
 		if err != nil {
 			return Collected{}, err
 		}
+		it.LastChance = last
 		label := it.Request.Label()
 		handling := HandledNew
 		// A request reported before is skipped unless a message newer than the one

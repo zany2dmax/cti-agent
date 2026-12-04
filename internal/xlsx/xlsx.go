@@ -38,6 +38,9 @@ const (
 type xmlSheet struct {
 	Name string `xml:"name,attr"`
 	RID  string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
+	// State is "hidden" or "veryHidden" for a sheet Excel does not show; empty
+	// or "visible" otherwise.
+	State string `xml:"state,attr"`
 }
 
 type xmlWorkbook struct {
@@ -109,27 +112,83 @@ func (p *parts) read(name string) ([]byte, error) {
 	return nil, fmt.Errorf("no %s in the workbook", name)
 }
 
-// SheetNames lists the worksheet names in workbook order, so a caller that does
-// not know what a form's sheet is called can ask instead of guessing.
-func SheetNames(data []byte) ([]string, error) {
+// Sheet is one worksheet as the workbook lists it.
+type Sheet struct {
+	Name string
+	// Hidden is true for a sheet Excel does not show in its tabs ("hidden",
+	// or "veryHidden", which only a macro can bring back). A reviewer opening
+	// the file does not see it.
+	Hidden bool
+}
+
+// Sheets lists the worksheets in workbook order, each with whether it is
+// hidden, so a caller can refuse to read what a person cannot see.
+func Sheets(data []byte) ([]Sheet, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, fmt.Errorf("not an .xlsx workbook: %w", err)
 	}
-	pr := newParts(zr)
-	wbB, err := pr.read("xl/workbook.xml")
+	wb, err := readWorkbook(newParts(zr))
 	if err != nil {
 		return nil, err
 	}
-	var wb xmlWorkbook
-	if err := xml.Unmarshal(wbB, &wb); err != nil {
-		return nil, fmt.Errorf("workbook.xml: %w", err)
-	}
-	names := make([]string, len(wb.Sheets))
+	out := make([]Sheet, len(wb.Sheets))
 	for i, sh := range wb.Sheets {
+		st := strings.TrimSpace(sh.State)
+		out[i] = Sheet{Name: sh.Name, Hidden: st != "" && !strings.EqualFold(st, "visible")}
+	}
+	return out, nil
+}
+
+// SheetNames lists the worksheet names in workbook order, so a caller that does
+// not know what a form's sheet is called can ask instead of guessing.
+func SheetNames(data []byte) ([]string, error) {
+	sheets, err := Sheets(data)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(sheets))
+	for i, sh := range sheets {
 		names[i] = sh.Name
 	}
 	return names, nil
+}
+
+// sheetKey is how sheet names are compared: Excel's own rule, case-insensitive,
+// plus the trimming every lookup here does.
+func sheetKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// readWorkbook reads and checks xl/workbook.xml. Two sheets whose names match
+// once trimmed and case-folded, or two that point at the same relationship,
+// make the workbook an error: Excel will not save either, so the file was
+// built by hand, and the lookup by name could otherwise pick one sheet while
+// the listing (and the person opening the file) shows another (Prime threat
+// 11583475, 2026-11-10).
+func readWorkbook(pr *parts) (xmlWorkbook, error) {
+	wbB, err := pr.read("xl/workbook.xml")
+	if err != nil {
+		return xmlWorkbook{}, err
+	}
+	var wb xmlWorkbook
+	if err := xml.Unmarshal(wbB, &wb); err != nil {
+		return xmlWorkbook{}, fmt.Errorf("workbook.xml: %w", err)
+	}
+	names := map[string]string{}
+	rids := map[string]string{}
+	for _, sh := range wb.Sheets {
+		k := sheetKey(sh.Name)
+		if prev, ok := names[k]; ok {
+			return xmlWorkbook{}, fmt.Errorf("two worksheets named %q and %q: Excel will not save a workbook like this", prev, sh.Name)
+		}
+		names[k] = sh.Name
+		if sh.RID != "" {
+			if prev, ok := rids[sh.RID]; ok {
+				return xmlWorkbook{}, fmt.Errorf("worksheets %q and %q share one file: Excel will not save a workbook like this", prev, sh.Name)
+			}
+			rids[sh.RID] = sh.Name
+		}
+	}
+	return wb, nil
 }
 
 // ReadSheet returns one worksheet's rows that have any cell, in order, each
@@ -162,19 +221,15 @@ func ReadSheetRows(data []byte, sheetName string) ([]Row, error) {
 		return nil, fmt.Errorf("not an .xlsx workbook: %w", err)
 	}
 	pr := newParts(zr)
-	wbB, err := pr.read("xl/workbook.xml")
+	wb, err := readWorkbook(pr)
 	if err != nil {
 		return nil, err
-	}
-	var wb xmlWorkbook
-	if err := xml.Unmarshal(wbB, &wb); err != nil {
-		return nil, fmt.Errorf("workbook.xml: %w", err)
 	}
 	var rid string
 	var names []string
 	for _, s := range wb.Sheets {
 		names = append(names, s.Name)
-		if strings.EqualFold(strings.TrimSpace(s.Name), strings.TrimSpace(sheetName)) {
+		if rid == "" && sheetKey(s.Name) == sheetKey(sheetName) {
 			rid = s.RID
 		}
 	}
@@ -189,11 +244,17 @@ func ReadSheetRows(data []byte, sheetName string) ([]Row, error) {
 	if err := xml.Unmarshal(relB, &rels); err != nil {
 		return nil, fmt.Errorf("workbook.xml.rels: %w", err)
 	}
-	target := ""
+	// One relationship per id: two with the id this sheet names would let the
+	// file say one thing to one reader and another to the next.
+	target, found := "", 0
 	for _, r := range rels.Rels {
 		if r.ID == rid {
 			target = r.Target
+			found++
 		}
+	}
+	if found > 1 {
+		return nil, fmt.Errorf("worksheet %q names %d files in the workbook: Excel will not save a workbook like this", sheetName, found)
 	}
 	if target == "" {
 		return nil, fmt.Errorf("worksheet %q has no file in the workbook", sheetName)

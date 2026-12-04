@@ -126,20 +126,37 @@ func lookup(label string) *field {
 
 // sheetFor picks the worksheet that holds the form: the one named like the
 // form, else the first that is not the instructions or the dropdown lists.
+//
+// A hidden sheet that would be picked is an error, not a pick: a reviewer
+// opening the attachment does not see it, so the judge and the Jira item
+// would describe a form nobody can check against the file (Prime threat
+// 11583475, 2026-11-10). It is refused rather than skipped, so a visible
+// decoy sheet behind it is not read either; the lane reports the form as
+// unreadable and the requester is asked for a clean copy.
 func sheetFor(data []byte) (string, error) {
-	names, err := xlsx.SheetNames(data)
+	sheets, err := xlsx.Sheets(data)
 	if err != nil {
 		return "", err
 	}
-	for _, n := range names {
-		if strings.EqualFold(strings.TrimSpace(n), "supplier request form") {
-			return n, nil
+	names := make([]string, len(sheets))
+	for i, sh := range sheets {
+		names[i] = sh.Name
+	}
+	pick := func(sh xlsx.Sheet) (string, error) {
+		if sh.Hidden {
+			return "", fmt.Errorf("the supplier request form sheet %q is hidden in the workbook: send a copy with the form sheet visible", sh.Name)
+		}
+		return sh.Name, nil
+	}
+	for _, sh := range sheets {
+		if strings.EqualFold(strings.TrimSpace(sh.Name), "supplier request form") {
+			return pick(sh)
 		}
 	}
-	for _, n := range names {
-		l := strings.ToLower(n)
+	for _, sh := range sheets {
+		l := strings.ToLower(sh.Name)
 		if strings.Contains(l, "supplier") && !strings.Contains(l, "instruction") && !strings.Contains(l, "list") {
-			return n, nil
+			return pick(sh)
 		}
 	}
 	return "", fmt.Errorf("no supplier request form sheet in the workbook (it has: %s)", strings.Join(names, ", "))

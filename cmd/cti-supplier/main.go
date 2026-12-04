@@ -178,10 +178,22 @@ func capSetting(name string) int {
 // tells the operator when it is not empty.
 func deferredPath(dir string) string { return filepath.Join(dir, "deferred.txt") }
 
+// deferredLine is one line of deferred.txt. A request on its last run inside
+// the window starts with lastChanceTag, which the runner counts and puts first
+// in the operator's alert: tomorrow it is out of the window and is not read
+// again unless someone forwards it.
 func deferredLine(r supplier.MailRow, why string) string {
-	return fmt.Sprintf("%s  %s  %q (%s)", r.Received.UTC().Format("2006-01-02 15:04"),
+	tag := ""
+	if r.LastChance {
+		tag = lastChanceTag + " "
+	}
+	return fmt.Sprintf("%s%s  %s  %q (%s)", tag, r.Received.UTC().Format("2006-01-02 15:04"),
 		safelog.Line(r.From), safelog.Line(r.Subject), why)
 }
+
+// lastChanceTag starts a deferred line for a request the next run will not see.
+// run-supplier matches it literally.
+const lastChanceTag = "LAST-CHANCE"
 
 func policy() supplier.Policy {
 	var p supplier.Policy
@@ -319,8 +331,13 @@ func writeItems(dir string, c supplier.Collected) error {
 		return err
 	}
 	var dl strings.Builder
-	for _, r := range c.Deferred {
-		dl.WriteString(deferredLine(r, "over this run's caps") + "\n")
+	// Last-chance requests first, so the alert's "oldest five" shows them.
+	for _, last := range []bool{true, false} {
+		for _, r := range c.Deferred {
+			if r.LastChance == last {
+				dl.WriteString(deferredLine(r, "over this run's caps") + "\n")
+			}
+		}
 	}
 	if err := os.WriteFile(deferredPath(dir), []byte(dl.String()), 0o600); err != nil {
 		return err
@@ -400,7 +417,7 @@ func doFinish(dir string, fileJira bool) int {
 		// #nosec G304 -- a file the runner wrote in its own work directory.
 		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("%03d.deferred", i))); err == nil {
 			r := it.Request
-			dl.WriteString(deferredLine(supplier.MailRow{Received: r.Received, From: r.From, Subject: r.Subject}, "not reached before the run's deadline") + "\n")
+			dl.WriteString(deferredLine(supplier.MailRow{Received: r.Received, From: r.From, Subject: r.Subject, LastChance: it.LastChance}, "not reached before the run's deadline") + "\n")
 			continue
 		}
 		// #nosec G304 -- a file the runner wrote in its own work directory.

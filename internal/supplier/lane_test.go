@@ -979,3 +979,66 @@ func TestAttachmentsAreBudgetedPerThreadAndNotReopened(t *testing.T) {
 		t.Errorf("a reported thread with nothing newer: items %d, opened %d, err %v", len(col.Items), len(src.opened), err)
 	}
 }
+
+// A sender rotating From addresses gets past the per-sender cap, so it is
+// bounded only by MaxNew. Replies on a request already reported, and mail
+// from staff, are taken first, so such a flood can delay only other
+// first-time senders (Prime threat 14508215, 2026-12-03).
+func TestARotatingFloodDoesNotDelayKnownRequestsOrStaff(t *testing.T) {
+	var msgs []graph.AddressedMessage
+	for i := 0; i < 6; i++ { // six "senders", one thread each, all before the real mail
+		msgs = append(msgs, msg(fmt.Sprintf("r%d", i), fmt.Sprintf("cr%d", i), "urgent supplier", fmt.Sprintf("n%d@flood.example", i), "x", 1+i, false))
+	}
+	msgs = append(msgs,
+		msg("s0", "cs", "new vendor", "Colleague@Corp.Example", "please add", 7, false),
+		msg("u0", "cu", "gravel", "supplier@known.example", "first ask", 6, false),
+		msg("u1", "cu", "Re: gravel", "supplier@known.example", "here is the form", 8, false),
+		msg("v0", "cv", "paving", "new@vendor.example", "hello", 9, false))
+	known := Request{ConversationID: "cu"}
+	seen := Seen{known.Label(): SeenEntry{Reported: epoch, LastReceived: time.Date(2026, 11, 5, 6, 30, 0, 0, time.UTC)}}
+	col, err := CollectRead(context.Background(), fakeMail{msgs}, &perMessage{}, Policy{},
+		Config{MaxNew: 4, MaxPerSender: 2, InternalDomains: []string{"corp.example"}}, seen, mailbox, epoch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range col.Items {
+		got = append(got, it.Request.MessageID)
+	}
+	// The staff thread and the known request first, then the two oldest of the
+	// flood; listed in mailbox order.
+	if strings.Join(got, ",") != "r0,r1,u0,s0" {
+		t.Errorf("taken = %v, want r0,r1,u0,s0", got)
+	}
+	var deferred []string
+	for _, d := range col.Deferred {
+		deferred = append(deferred, d.From)
+	}
+	if len(col.Deferred) != 5 || !strings.Contains(strings.Join(deferred, ","), "new@vendor.example") {
+		t.Errorf("deferred = %v, want the other four of the flood and the first-time vendor", deferred)
+	}
+}
+
+// A deferred request whose newest message leaves the window before the next
+// daily run is marked LastChance, so the alert names it while it can still be
+// forwarded; one with a day left is not. A taken request carries the mark too,
+// for the runner's deadline.
+func TestADeferredRequestAboutToLeaveTheWindowIsMarked(t *testing.T) {
+	since := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC) // the next run's window starts 5 Nov 12:00
+	msgs := []graph.AddressedMessage{
+		msg("a", "ca", "one", "s@example.test", "x", 9, false),
+		msg("b", "cb", "two", "s@example.test", "x", 10, false),
+		msg("c", "cc", "three", "s@example.test", "x", 13, false),
+	}
+	col, err := CollectRead(context.Background(), fakeMail{msgs}, &perMessage{}, Policy{},
+		Config{MaxPerSender: 1}, Seen{}, mailbox, since, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(col.Items) != 1 || !col.Items[0].LastChance {
+		t.Fatalf("items %+v, want one, marked last chance", col.Items)
+	}
+	if len(col.Deferred) != 2 || !col.Deferred[0].LastChance || col.Deferred[1].LastChance {
+		t.Errorf("deferred %+v, want b marked and c not", col.Deferred)
+	}
+}

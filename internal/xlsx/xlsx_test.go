@@ -158,3 +158,59 @@ func TestAnOversizedSharedStringsPartIsAnErrorNotBlankCells(t *testing.T) {
 		t.Fatalf("an oversized shared-strings part read as blank cells: %+v", rows)
 	}
 }
+
+// Two sheets whose names match once trimmed and case-folded used to be read
+// inconsistently: the listing showed the first, the lookup by name read the
+// last (Prime threat 11583475). Excel will not save such a workbook, so it is
+// an error everywhere.
+func TestSheetsWhoseNamesDifferOnlyInCaseOrSpacesAreRefused(t *testing.T) {
+	x := xlsxtest.Build(t, map[string][][]string{
+		"Supplier Request Form":   {{"the one a person sees"}},
+		"supplier request form  ": {{"the one built to be read"}},
+	}, []string{"Supplier Request Form", "supplier request form  "})
+	if _, err := SheetNames(x); err == nil || !strings.Contains(err.Error(), "Excel will not save") {
+		t.Errorf("SheetNames accepted duplicate sheets: %v", err)
+	}
+	if rows, err := ReadSheet(x, "Supplier Request Form"); err == nil {
+		t.Errorf("ReadSheet read duplicate sheets: %v", rows)
+	}
+}
+
+func TestTwoSheetsOnOneFileOrOneIdOnTwoFilesAreRefused(t *testing.T) {
+	build := func(wb, rels string) []byte {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		add := func(name, body string) {
+			w, _ := zw.Create(name)
+			_, _ = w.Write([]byte(body))
+		}
+		add("xl/workbook.xml", `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>`+wb+`</sheets></workbook>`)
+		add("xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+rels+`</Relationships>`)
+		add("xl/worksheets/sheet1.xml", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>`)
+		add("xl/worksheets/sheet2.xml", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>`)
+		_ = zw.Close()
+		return buf.Bytes()
+	}
+	shared := build(`<sheet name="A" sheetId="1" r:id="rId1"/><sheet name="B" sheetId="2" r:id="rId1"/>`,
+		`<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>`)
+	if _, err := ReadSheet(shared, "B"); err == nil || !strings.Contains(err.Error(), "share one file") {
+		t.Errorf("two sheets on one relationship were read: %v", err)
+	}
+	twice := build(`<sheet name="A" sheetId="1" r:id="rId1"/>`,
+		`<Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId1" Target="worksheets/sheet2.xml"/>`)
+	if _, err := ReadSheet(twice, "A"); err == nil || !strings.Contains(err.Error(), "names 2 files") {
+		t.Errorf("one id on two files was read: %v", err)
+	}
+}
+
+func TestSheetsSaysWhichAreHidden(t *testing.T) {
+	x := xlsxtest.BuildHidden(t, map[string][][]string{"Shown": {{"a"}}, "Tucked": {{"b"}}},
+		[]string{"Shown", "Tucked"}, map[string]bool{"Tucked": true})
+	sheets, err := Sheets(x)
+	if err != nil || len(sheets) != 2 {
+		t.Fatalf("sheets %v, err %v", sheets, err)
+	}
+	if sheets[0].Hidden || !sheets[1].Hidden {
+		t.Errorf("hidden flags = %+v", sheets)
+	}
+}

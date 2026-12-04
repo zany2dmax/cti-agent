@@ -57,6 +57,30 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   file. A backfilled GitHub Release for a 1.x tag takes its notes from there;
   `docs:pdf` leaves the file out.
 
+### Security
+
+- **A supplier form with duplicate or hidden form sheets is unreadable (Prime
+  threat 11583475).** The form reader picked the first worksheet named like
+  the form, but the workbook reader read the last one whose name matched once
+  trimmed and case-folded, so a crafted workbook could feed the judge and the
+  Jira item a sheet other than the one a reviewer sees. Excel will not save
+  two sheets whose names differ only in case or spacing, or two sheets on one
+  file, so the workbook reader now refuses such a workbook everywhere (the VM
+  scan lane's workbooks included). A form sheet hidden from Excel's tabs is
+  refused too, rather than skipped, so a visible decoy behind it is not read
+  either. The lane reports these forms as unreadable, as it does any form it
+  cannot read.
+- **A rotating-sender flood no longer delays known supplier requests (Prime
+  threat 14508215).** The per-sender cap is keyed on the From address, which
+  an outside sender chooses, so a sender using a new address per thread was
+  bounded only by the per-run cap, and real requests queued behind the flood
+  until they left the window. Replies on a request already reported, and
+  requests from staff (`SUPPLIER_INTERNAL_DOMAINS`), are now taken before
+  first-time senders, oldest first in each group, so a flood can delay only
+  other first-time senders. A deferred request on its last run inside the
+  window is tagged `LAST-CHANCE` and named first in the operator's alert,
+  which says to forward it today. Nothing to configure.
+
 ---
 
 ## 2.0-rc10 — 2026-12-03

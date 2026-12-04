@@ -14,6 +14,13 @@ import (
 // text, the way Excel does, plus one inline string to cover both.
 func Build(t *testing.T, sheets map[string][][]string, order []string) []byte {
 	t.Helper()
+	return BuildHidden(t, sheets, order, nil)
+}
+
+// BuildHidden is Build with the sheets named in hidden marked state="hidden",
+// the way Excel saves a sheet hidden from its tabs.
+func BuildHidden(t *testing.T, sheets map[string][][]string, order []string, hidden map[string]bool) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	add := func(name, body string) {
@@ -37,7 +44,11 @@ func Build(t *testing.T, sheets map[string][][]string, order []string) []byte {
 	wb.WriteString(`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>`)
 	rels.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
 	for n, name := range order {
-		fmt.Fprintf(&wb, `<sheet name="%s" sheetId="%d" r:id="rId%d"/>`, name, n+1, n+1)
+		state := ""
+		if hidden[name] {
+			state = ` state="hidden"`
+		}
+		fmt.Fprintf(&wb, `<sheet name="%s" sheetId="%d"%s r:id="rId%d"/>`, name, n+1, state, n+1)
 		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Target="worksheets/sheet%d.xml"/>`, n+1, n+1)
 		var sd strings.Builder
 		sd.WriteString(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>`)

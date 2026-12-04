@@ -264,3 +264,28 @@ func TestAHeldItemHasNoInputFileButTheRunIsMarked(t *testing.T) {
 		t.Error("an empty run was marked as having items")
 	}
 }
+
+// run-supplier counts lines starting LAST-CHANCE and names them first in the
+// operator's alert, so writeItems puts them first and the tag is exact.
+func TestLastChanceDeferralsAreTaggedAndListedFirst(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
+	c := supplier.Collected{Deferred: []supplier.MailRow{
+		{Received: at, From: "a@example.test", Subject: "has a day left"},
+		{Received: at, From: "b@example.test", Subject: "leaves tomorrow", LastChance: true},
+	}}
+	if err := writeItems(dir, c); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(deferredPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], lastChanceTag+" ") || !strings.Contains(lines[0], "b@example.test") {
+		t.Errorf("deferred.txt = %q, want the last-chance line first, tagged", lines)
+	}
+	if strings.HasPrefix(lines[1], lastChanceTag) {
+		t.Errorf("a request with a day left was tagged: %q", lines[1])
+	}
+}

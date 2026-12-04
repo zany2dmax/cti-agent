@@ -183,3 +183,34 @@ func TestARequiredLabelCarriesNothingTheRequesterTyped(t *testing.T) {
 		t.Errorf("the requester's text reached what the lane writes: %q", n)
 	}
 }
+
+// A form sheet a reviewer cannot see is not read: the judge and the Jira item
+// would describe a form nobody can check against the attachment (Prime threat
+// 11583475). Refused, not skipped, so a visible decoy is not read either.
+func TestAHiddenFormSheetIsUnreadable(t *testing.T) {
+	x := xlsxtest.BuildHidden(t, map[string][][]string{
+		"Supplier Form":         {{"", "Supplier Name*", "", "", "Visible Decoy Co"}},
+		"Supplier Request Form": {{"", "Supplier Name*", "", "", "Hidden Co"}},
+	}, []string{"Supplier Form", "Supplier Request Form"}, map[string]bool{"Supplier Request Form": true})
+	if f, err := Parse(x); err == nil || !strings.Contains(err.Error(), "hidden") {
+		t.Errorf("a hidden form sheet was read: %q, %v", f.Name, err)
+	}
+	// A hidden sheet that is not the form does not matter.
+	ok := xlsxtest.BuildHidden(t, map[string][][]string{
+		"Supplier Request Form": {{"", "Supplier Name*", "", "", "Example Co"}},
+		"Lists":                 {{"x"}},
+	}, []string{"Supplier Request Form", "Lists"}, map[string]bool{"Lists": true})
+	if f, err := Parse(ok); err != nil || f.Name != "Example Co" {
+		t.Errorf("a hidden lists sheet stopped the form: %q, %v", f.Name, err)
+	}
+}
+
+func TestDuplicateFormSheetsAreUnreadable(t *testing.T) {
+	x := xlsxtest.Build(t, map[string][][]string{
+		"Supplier Request Form":  {{"", "Supplier Name*", "", "", "First Co"}},
+		"SUPPLIER REQUEST FORM ": {{"", "Supplier Name*", "", "", "Second Co"}},
+	}, []string{"Supplier Request Form", "SUPPLIER REQUEST FORM "})
+	if f, err := Parse(x); err == nil {
+		t.Errorf("duplicate form sheets were read as %q", f.Name)
+	}
+}

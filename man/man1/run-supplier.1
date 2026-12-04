@@ -185,14 +185,19 @@ The address the mail filter's quarantine digest comes from, shared with the mail
 How far back to look for requests with a new message (default 3). A conversation is read whole, back 21 days before that, so a request is judged with the earlier message that carries its form.
 .TP
 .B SUPPLIER_MAX_NEW_PER_RUN
-How many requests one run takes on, oldest first (1 to 500, default 20).
+How many requests one run takes on (1 to 500, default 20): replies on a request already reported and requests from staff
+.RB ( SUPPLIER_INTERNAL_DOMAINS )
+first, then first-time senders, oldest first in each group.
 .TP
 .B SUPPLIER_MAX_PER_SENDER
 How many of those may come from one sender (1 to 500, default 3).
 .TP
 .B SUPPLIER_JUDGE_BUDGET_SECONDS
 Seconds the model may spend judging in one run (default 1200, inside the unit's 1800-second limit).
-Requests over a cap, or not reached in time, are not judged, filed or recorded: the next run inside the window takes them, and the operator gets a HOLD alert naming the oldest.
+Requests over a cap, or not reached in time, are not judged, filed or recorded: the next run inside the window takes them, and the operator gets a HOLD alert naming them.
+One whose newest message leaves the window before the next run is marked
+.B LAST-CHANCE
+and named first: forward it to the request address that day or it is not read again.
 .TP
 .B FLEET_SUPPLIER_TIME
 When the installer pins the timer, in
