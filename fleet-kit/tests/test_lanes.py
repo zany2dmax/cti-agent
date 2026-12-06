@@ -5146,7 +5146,8 @@ class FleetConfig(unittest.TestCase):
             "key: LOOKUP_PROVIDER\nreaders: cti-agent\ncode-default: qualys\n\n"
             "key: QUALYS_PASSWORD\nreaders: cti-vmscan\nsecret: yes\nrequired: if LOOKUP_PROVIDER=qualys\n\n"
             "key: DOM_TO\nreaders: run-domains\n\n"
-            "key: TENANT_ID\nreaders: cti-mailer\ncredential: yes\n\n")
+            "key: TENANT_ID\nreaders: cti-mailer\ncredential: yes\n\n"
+            "key: FLEET_LANES\nreaders: installer\nfile: core\n\n")
 
     def run_tool(self, *args, env_text=None):
         env = {"PATH": os.environ["PATH"], "FLEET_CODE": str(self.tmp),
@@ -5170,7 +5171,7 @@ class FleetConfig(unittest.TestCase):
     def test_it_flags_typos_duplicates_missing_and_removable(self):
         r = self.run_tool("check", "--json", env_text=(
             "CLIENT_SECRET=x\nSUPLIER_MODEL=sonnet\nGRAPH_FOLDER=Inbox\nDOM_TO=\n"
-            "CLIENT_SECRET=y\nexport LOOKUP_PROVIDER=qualys\nbad line\n"))
+            "CLIENT_SECRET=y\nexport LOOKUP_PROVIDER=qualys\nbad line\nFLEET_LANES=digest\n"))
         self.assertEqual(r.returncode, 1, r.stderr)
         j = json.loads(r.stdout)
         self.assertEqual(j["unknown"], [{"key": "SUPLIER_MODEL", "did_you_mean": "SUPPLIER_MODEL"}])
@@ -5188,10 +5189,17 @@ class FleetConfig(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout)["missing"], [])
 
     def test_an_empty_required_setting_is_missing(self):
-        r = self.run_tool("check", "--json", env_text="CLIENT_SECRET=\nLOOKUP_PROVIDER=none\n")
+        r = self.run_tool("check", "--json", env_text="CLIENT_SECRET=\nLOOKUP_PROVIDER=none\nFLEET_LANES=digest\n")
         j = json.loads(r.stdout)
         self.assertEqual([m["key"] for m in j["missing"]], ["CLIENT_SECRET"])
         self.assertNotIn("CLIENT_SECRET", j["empty"])
+
+    def test_a_box_with_no_lanes_needs_no_lane_setting(self):
+        # Opt-in lanes: FLEET_LANES unset is no lanes, and a box with no
+        # lanes needs no setting, even one required always.
+        r = self.run_tool("check", "--json", env_text="CLIENT_SECRET=\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(json.loads(r.stdout)["missing"], [])
 
     def test_list_shows_readers_and_secrets(self):
         r = self.run_tool("list", "--secrets", "--json")

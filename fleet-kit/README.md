@@ -926,7 +926,7 @@ the empty settings and unstored secrets of the lanes this box runs, and
 
 | Variable | Notes |
 |---|---|
-| `FLEET_LANES` | The lanes this box runs, comma-separated, by the names in `/opt/cti-agent/share/lanes.list`: `checkin`, `digest`, `scout`, `patchtuesday`, `appscan`, `appowners`, `domains`, `vmscan`, `supplier`, `mailbox`. **Unset: every lane.** A name that is no lane stops the install |
+| `FLEET_LANES` | The lanes this box runs, comma-separated, by the names in `/opt/cti-agent/share/lanes.list`: `checkin`, `digest`, `scout`, `patchtuesday`, `appscan`, `appowners`, `domains`, `vmscan`, `supplier`, `mailbox`. **Unset or empty: no lanes** (a new box starts there; an upgrade from before opt-in lanes writes the box's lanes out). A name that is no lane stops the install |
 
 For each lane left out: the installer turns its timer off, `fleet-config check`
 no longer requires its settings, `fleet-timers` ends with an "Off on purpose"
@@ -2198,7 +2198,7 @@ sudo -u ctiagent env HOME=/var/lib/cti-agent FLEET_ENV_FILES=/etc/cti-agent/flee
 | Board not growing | Stale lock | `sudo rmdir $FLEET_HOME/.board.lock` (auto-breaks after 60s) |
 | `cti-agent-doctor` says `credentials` WARN or FAIL | No report yet, a day old, or a lane's `--check` failed | `sudo cat /var/lib/cti-agent/reports/credcheck.txt` names the lane and the check's last line. Rerun with `sudo cti-agent run-credcheck`; if there is no report at all, `sudo systemctl enable --now cti-agent-credcheck.timer` |
 | An update installed but a lane misbehaves | The new release, not the box | `sudo cti-agent-update --rollback --dry-run`, then `--for-real`. A failed install already rolled itself back |
-| Check-in calls a lane broken that this box doesn't run | `FLEET_LANES` unset, so every lane is expected | Set `FLEET_LANES` (`sudo cti-agent-onboard --for-real`), then `sudo cti-agent-update --for-real` turns the others' timers off |
+| Check-in calls a lane broken that this box doesn't run | `FLEET_LANES` names it | Take it out of `FLEET_LANES` (`sudo cti-agent-onboard --for-real`), then `sudo cti-agent-update --for-real` turns its timers off |
 | Scout finds nothing | Feeds 404'd | `journalctl -u cti-agent-scout`. It names the failed feeds — a dead feed is a blind spot that looks like good news |
 | Command not found | Used a home-directory path | There is no `/home/ctiagent`. Use `sudo cti-agent <cmd>` |
 | Works by hand, every timer fails | SELinux label, not permissions | `sudo restorecon -RFv /etc/cti-agent /opt/cti-agent /var/lib/cti-agent`. See below |

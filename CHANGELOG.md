@@ -52,6 +52,28 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Changed
 
+- **Lanes are opt-in: `FLEET_LANES` unset or empty now means no lanes.** It
+  used to mean every lane, so a new box that was not a full InfoSec
+  deployment failed `cti-agent-doctor` straight away: the Microsoft Graph
+  settings were missing and twelve timers were off. Now a fresh install
+  writes only `fleet.d/00-core.env` and runs nothing. Doctor is all OK until
+  lanes are picked: a box with no lanes needs no setting, and the timer,
+  credential and lane health checks skip lanes it does not run.
+  `cti-agent-onboard` asks for lanes with `none` as its default, always writes
+  the list out, and copies each chosen lane's settings file in from
+  `/opt/cti-agent/share/fleet.d.example`. The installer, `fleet-config`,
+  `fleet-timers`, `run-credcheck`, the check-in verdict and `fleet-health`
+  all read the new rule.
+- **Upgrading keeps every lane a box ran.** On a box set up before opt-in
+  lanes, if `FLEET_LANES` is unset or empty, the installer writes the lanes
+  of the box's old lane list into `00-core.env`, once, with a dated comment.
+  If the old list is missing, it writes the lanes whose units are installed.
+  It then records `/etc/cti-agent/lanes-opt-in`. Under the old rule the
+  written list means the same thing, so a rollback changes nothing. A lane a
+  release adds is never added to it. A lane a release removes is dropped
+  from `FLEET_LANES` with a warning, instead of stopping the install; a name
+  that was never a lane still stops it. Tested in
+  `fleet-kit/tests/test_fleet_lanes.py` against the installer's own code.
 - **CHANGELOG.md starts at 2.0.** The 1.x releases (1.0 to 1.7.2) moved to
   [docs/CHANGELOG-1.x.md](docs/CHANGELOG-1.x.md), linked from the end of this
   file. A backfilled GitHub Release for a 1.x tag takes its notes from there;

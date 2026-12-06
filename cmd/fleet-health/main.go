@@ -147,6 +147,7 @@ func loadSpecs(path string) ([]health.Spec, error) {
 	return health.ParseSpecs(f)
 }
 
+// inUse reports whether FLEET_LANES names a lane. Unset or empty is none.
 func inUse(lanes string) func(string) bool {
 	set := map[string]bool{}
 	for _, l := range strings.Split(strings.ReplaceAll(lanes, " ", ""), ",") {
@@ -154,7 +155,7 @@ func inUse(lanes string) func(string) bool {
 			set[l] = true
 		}
 	}
-	return func(l string) bool { return len(set) == 0 || set[l] }
+	return func(l string) bool { return set[l] }
 }
 
 func writeState(path string, st health.State) error {

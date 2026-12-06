@@ -122,8 +122,8 @@ has the format.
 ## Choosing lanes
 
 Run only the lanes you have tools for. On the box, `FLEET_LANES` lists them,
-comma-separated, by the names in `fleet-kit/fleet/lanes.list`. Unset means
-every lane. `cti-agent-onboard` sets it.
+comma-separated, by the names in `fleet-kit/fleet/lanes.list`. Unset or empty
+means no lanes, which is where a new box starts. `cti-agent-onboard` sets it.
 
 For each lane left out:
 
@@ -247,7 +247,7 @@ Then run every gate:
 task ship
 ```
 
-On the box: add the lane to `FLEET_LANES` if that's set, run
+On the box: add the lane to `FLEET_LANES` (a box runs only the lanes it names), run
 `sudo cti-agent-onboard --dry-run` for its settings and secrets, run the lane
 by hand with `--dry-run`, and only then enable its timer
 ([RUNBOOK 9](docs/guides/setup.md#every-timer-and-its-gate)).

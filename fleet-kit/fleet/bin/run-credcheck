@@ -72,8 +72,8 @@ mkdir -p "$FLEET_HOME/reports"
 
 lanes="${FLEET_LANES:-}"
 lanes="${lanes// /}"
+# in_use LANE - FLEET_LANES names LANE (unset or empty is none).
 in_use() {
-  [ -z "$lanes" ] && return 0
   case ",$lanes," in *",$1,"*) return 0 ;; esac
   return 1
 }

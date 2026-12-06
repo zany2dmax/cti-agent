@@ -37,15 +37,16 @@ bad() {{ echo "BAD $*"; }}
 bail() {{ echo "BAIL"; exit 1; }}
 ok() {{ echo "OK $*"; }}
 info() {{ echo "INFO $*"; }}
+warn() {{ echo "WARN $*"; }}
 """
     return subprocess.run(["bash", "-c", stubs + lanes_block() + after], capture_output=True, text=True, check=False)
 
 
 class TheInstaller(unittest.TestCase):
-    def test_unset_is_every_lane(self):
-        r = run_installer_block("", "lane_in_use appscan && echo IN")
-        self.assertIn("INFO lanes in use: all", r.stdout)
-        self.assertIn("IN", r.stdout)
+    def test_unset_is_no_lane(self):
+        r = run_installer_block("", "lane_in_use appscan && echo IN || echo OUT")
+        self.assertIn("INFO lanes in use: none yet", r.stdout)
+        self.assertIn("OUT", r.stdout)
 
     def test_a_list_turns_the_rest_off(self):
         r = run_installer_block("checkin,digest,scout", """
@@ -79,6 +80,148 @@ done
         self.assertIn('run install -m 0644 -o root -g root "$SRC/fleet/lanes.list" "$CODE_DIR/share/lanes.list"', text)
 
 
+def settings_functions():
+    """The installer's own settings_files and cfgval."""
+    text = INSTALLER.read_text(encoding="utf-8")
+    return text[text.index("settings_files() {"):text.index("# ─────", text.index("cfgval() {"))]
+
+
+class TheUpgradeToOptInLanes(unittest.TestCase):
+    """Unset FLEET_LANES used to be every lane and is now none. The installer
+    writes the old box's lanes out, once, so an upgrade changes nothing."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.conf, self.code, self.units = self.dir / "etc", self.dir / "opt", self.dir / "units"
+        for d in (self.conf / "fleet.d", self.code / "share", self.units):
+            d.mkdir(parents=True)
+        self.core = self.conf / "fleet.d" / "00-core.env"
+        self.known = [ln.split("\t", 1)[0] for ln in (FLEET / "lanes.list").read_text().splitlines()
+                      if ln.strip() and not ln.startswith("#")]
+
+    def old_list(self, lanes):
+        (self.code / "share" / "lanes.list").write_text(
+            "# the old version's\n" + "".join(f"{n}\t{n}\t-\trun-{n}\tx\n" for n in lanes))
+
+    def run_it(self, mode="install", after="lanes_mark"):
+        stubs = f"""
+SRC={FLEET.parent}
+CONF_DIR={self.conf}
+CODE_DIR={self.code}
+UNIT_DIR={self.units}
+MODE={mode}
+bad() {{ echo "BAD $*"; }}
+bail() {{ echo "BAIL"; exit 1; }}
+ok() {{ echo "OK $*"; }}
+info() {{ echo "INFO $*"; }}
+warn() {{ echo "WARN $*"; }}
+"""
+        return subprocess.run(["bash", "-c", stubs + settings_functions() + lanes_block() + after],
+                              capture_output=True, text=True, check=False)
+
+    def lanes_lines(self):
+        return [ln for ln in self.core.read_text().splitlines() if ln.startswith("FLEET_LANES=")]
+
+    def test_an_old_box_keeps_every_lane_it_ran(self):
+        self.core.write_text("FLEET_ORG=x\n#FLEET_LANES=checkin,digest\nFLEET_DEV_EMAIL=\n")
+        self.old_list(self.known)
+        r = self.run_it()
+        self.assertNotIn("BAIL", r.stdout, r.stdout + r.stderr)
+        want = "FLEET_LANES=" + ",".join(self.known)
+        self.assertEqual(self.lanes_lines(), [want])
+        text = self.core.read_text()
+        self.assertIn("# Written by the upgrade to opt-in lanes", text)
+        self.assertNotIn("#FLEET_LANES=checkin,digest", text, "the commented-out line was the one set")
+        self.assertIn("FLEET_DEV_EMAIL=", text)
+        self.assertIn("WARN FLEET_LANES was unset, which meant every lane; it now means none.", r.stdout)
+        self.assertTrue((self.conf / "lanes-opt-in").is_file())
+        # Once: the second run changes nothing.
+        before = self.core.read_text()
+        r = self.run_it()
+        self.assertEqual(self.core.read_text(), before)
+        self.assertNotIn("WARN", r.stdout)
+
+    def test_a_lane_this_release_adds_stays_off(self):
+        self.core.write_text("")
+        self.old_list(["checkin", "digest"])
+        r = self.run_it(after="lane_in_use scout && echo SCOUT-ON || echo SCOUT-OFF")
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=checkin,digest"])
+        self.assertIn("SCOUT-OFF", r.stdout)
+
+    def test_an_explicit_list_is_kept_and_an_empty_line_on_an_old_box_is_every_lane(self):
+        self.core.write_text("FLEET_LANES=digest,scout\n")
+        self.old_list(self.known)
+        self.run_it()
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=digest,scout"])
+        (self.conf / "lanes-opt-in").unlink()
+        self.core.write_text("FLEET_LANES=\n")
+        self.run_it()
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=" + ",".join(self.known)])
+
+    def test_after_the_upgrade_empty_is_none(self):
+        self.core.write_text("FLEET_LANES=\n")
+        self.old_list(self.known)
+        (self.conf / "lanes-opt-in").write_text("# marker\n")
+        r = self.run_it(after="lane_in_use digest && echo ON || echo OFF")
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES="])
+        self.assertIn("INFO lanes in use: none yet", r.stdout)
+        self.assertIn("OFF", r.stdout)
+
+    def test_a_new_box_writes_nothing_but_the_marker(self):
+        r = self.run_it()
+        self.assertIn("INFO lanes in use: none yet", r.stdout)
+        self.assertFalse(self.core.exists())
+        self.assertTrue((self.conf / "lanes-opt-in").is_file())
+
+    def test_a_dry_run_changes_nothing(self):
+        self.core.write_text("#FLEET_LANES=\n")
+        self.old_list(self.known)
+        r = self.run_it(mode="dryrun")
+        self.assertIn("INFO   would set FLEET_LANES=" + ",".join(self.known), r.stdout)
+        self.assertEqual(self.core.read_text(), "#FLEET_LANES=\n")
+        self.assertFalse((self.conf / "lanes-opt-in").exists())
+
+    def test_without_an_old_lane_list_the_installed_units_say(self):
+        self.core.write_text("")
+        (self.units / "cti-agent-weekly.service").write_text("")
+        (self.units / "cti-agent-vmscan.service").write_text("")
+        self.run_it()
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=digest,vmscan"])
+
+    def test_a_lane_this_release_removed_is_dropped_not_fatal(self):
+        self.core.write_text("FLEET_LANES=digest,gone\n")
+        self.old_list(["digest", "gone"])
+        (self.conf / "lanes-opt-in").write_text("# marker\n")
+        r = self.run_it()
+        self.assertNotIn("BAIL", r.stdout)
+        self.assertIn("WARN lane gone is not in this release; dropped from FLEET_LANES", r.stdout)
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=digest"])
+        # The upgrade's own list drops it too.
+        self.core.write_text("")
+        (self.conf / "lanes-opt-in").unlink()
+        self.run_it()
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=digest"])
+
+    def test_a_typo_still_stops_the_install(self):
+        self.core.write_text("FLEET_LANES=digest,nosuch\n")
+        self.old_list(self.known)
+        r = self.run_it()
+        self.assertIn('BAD FLEET_LANES names "nosuch", which is not a lane', r.stdout)
+        self.assertIn("BAIL", r.stdout)
+        self.assertEqual(self.lanes_lines(), ["FLEET_LANES=digest,nosuch"])
+
+    def test_a_line_in_a_lane_file_is_the_one_rewritten(self):
+        self.core.write_text("#FLEET_LANES=x\n")
+        lane_file = self.conf / "fleet.d" / "digest.env"
+        lane_file.write_text("FLEET_LANES=digest,gone\n")
+        self.old_list(["digest", "gone"])
+        (self.conf / "lanes-opt-in").write_text("# marker\n")
+        self.run_it()
+        self.assertIn("FLEET_LANES=digest\n", lane_file.read_text())
+        self.assertEqual(self.core.read_text(), "#FLEET_LANES=x\n")
+
+
 class FleetTimers(unittest.TestCase):
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -99,8 +242,14 @@ class FleetTimers(unittest.TestCase):
             env["FLEET_LANES"] = lanes
         return subprocess.run(["bash", str(self.script), "--all"], capture_output=True, text=True, env=env, check=False)
 
-    def test_unset_says_nothing_more(self):
+    def test_unset_is_every_lane_off(self):
         r = self.run_it(None)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("Off on purpose (not in FLEET_LANES): checkin digest scout", r.stdout)
+
+    def test_every_lane_named_says_nothing_more(self):
+        r = self.run_it(",".join(ln.split("\t", 1)[0] for ln in (FLEET / "lanes.list").read_text().splitlines()
+                                 if ln.strip() and not ln.startswith("#")))
         self.assertEqual((r.returncode, r.stdout), (0, "TIMERS\n"))
 
     def test_the_off_lanes_are_named(self):
@@ -150,10 +299,11 @@ class FleetConfig(unittest.TestCase):
         m = self.manifest()
         self.assertEqual(m["SUBNETS_SHEET"]["file"], "vmscan")
         missing = lambda r: {x["key"] for x in r["missing"]}  # noqa: E731
-        self.assertIn("SUBNETS_SHEET", missing(self.check("", m)))
+        # Unset is no lanes: nothing is required.
+        self.assertEqual(missing(self.check("", m)), set())
         self.assertIn("SUBNETS_SHEET", missing(self.check("FLEET_LANES=digest,vmscan\n", m)))
         self.assertNotIn("SUBNETS_SHEET", missing(self.check("FLEET_LANES=digest, scout\n", m)))
-        # Core settings stay required whatever the lanes.
+        # Core settings are required whatever the lanes, once there is one.
         self.assertIn("GRAPH_MAILBOX", missing(self.check("FLEET_LANES=scout\n", m)))
 
     def test_a_name_that_is_no_lane_is_a_problem(self):

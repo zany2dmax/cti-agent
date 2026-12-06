@@ -398,27 +398,108 @@ else
   info "org pack: none (the core prompts and skills only; docs/org-pack.md)"
 fi
 # FLEET_LANES: the lanes this box runs, comma-separated, by the names in
-# fleet/lanes.list (generated from fleet-kit/lanes/*.toml). Unset: every lane,
-# as before. A lane not in it has its timer turned off below, its settings
-# are not required, and the check-in reports it as off. A name that is no
-# lane stops the install here, before anything changes.
+# fleet/lanes.list (generated from fleet-kit/lanes/*.toml). Unset or empty:
+# no lanes - a new box runs nothing until its operator picks lanes. A lane
+# not in it has its timer turned off below, its settings are not required,
+# and the check-in reports it as off. A name that is no lane stops the
+# install here, before anything changes.
 LANE_LIST="$SRC/fleet/lanes.list"
-LANES_IN_USE="$(cfgval FLEET_LANES)"
 KNOWN_LANES="$(awk -F'\t' '!/^#/ && NF {print $1}' "$LANE_LIST")"
+# The lane list the box's current version installed, read before this run
+# replaces it, and the marker that this box already reads FLEET_LANES the
+# opt-in way.
+OLD_LANE_LIST="$CODE_DIR/share/lanes.list"
+LANES_OPTIN="$CONF_DIR/lanes-opt-in"
+LANES_IN_USE="$(cfgval FLEET_LANES)"
+LANES_IN_USE="${LANES_IN_USE// /}"
+
+# lanes_write VALUE NOTE - set FLEET_LANES=VALUE: every active line of it in
+# the fleet.d files, or else 00-core.env's commented-out line, or else a new
+# line at the end of 00-core.env. NOTE, a comment line, goes above it. Owner
+# and mode stay as they are. VALUE is lane names and commas only.
+lanes_write() {
+  local v="$1" note="$2" f tmp active=""
+  case "$v" in *[!a-z0-9,-]*) bad "FLEET_LANES value \"$v\" is not lane names"; bail 1 ;; esac
+  if [ "$MODE" = dryrun ]; then
+    info "  would set FLEET_LANES=$v"
+    return 0
+  fi
+  for f in $(settings_files); do
+    grep -q '^FLEET_LANES=' "$f" && active="$active $f"
+  done
+  for f in ${active:-$CONF_DIR/fleet.d/00-core.env}; do
+    tmp="$(mktemp)"
+    awk -v v="$v" -v note="$note" -v active="${active:+1}" '
+      function put() { print note; print "FLEET_LANES=" v; done = 1 }
+      active && /^FLEET_LANES=/ { if (!done) put(); next }
+      !active && !done && /^#[[:space:]]*FLEET_LANES=/ { put(); next }
+      { print }
+      END { if (!done) { print ""; put() } }' "$f" > "$tmp"
+    cat "$tmp" > "$f"
+    rm -f "$tmp"
+  done
+}
+
+# THE UPGRADE TO OPT-IN LANES. Before, an unset or empty FLEET_LANES meant
+# every lane. A box set up then (it has fleet.d but no marker) gets its lanes
+# written out: those of its old lane list, or if it has none, those with a
+# unit installed. An explicit list means the same under both rules, so going
+# back a version changes nothing. A lane that a release adds is never in it:
+# an upgrade turns no lane on. Once: the marker says it is done.
+if [ -f "$CONF_DIR/fleet.d/00-core.env" ] && [ ! -e "$LANES_OPTIN" ] && [ -z "$LANES_IN_USE" ]; then
+  if [ -r "$OLD_LANE_LIST" ]; then
+    _old="$(awk -F'\t' '!/^#/ && NF {print $1}' "$OLD_LANE_LIST")"
+  else
+    _old="$(awk -F'\t' '!/^#/ && NF {print $1 "\t" $2}' "$LANE_LIST" | while IFS=$'\t' read -r _l _us; do
+      for _u in ${_us//,/ }; do [ -e "$UNIT_DIR/cti-agent-$_u.service" ] && { echo "$_l"; break; }; done
+    done)"
+  fi
+  LANES_IN_USE="$(printf '%s\n' "$_old" | awk 'NF' | paste -sd, -)"
+  warn "FLEET_LANES was unset, which meant every lane; it now means none."
+  info "  so this box keeps running what it ran: FLEET_LANES=$LANES_IN_USE"
+  lanes_write "$LANES_IN_USE" "# Written by the upgrade to opt-in lanes, $(date +%F): unset used to mean every lane, and now means none."
+fi
+
+# A lane a release removed is dropped from FLEET_LANES with a warning, so an
+# upgrade does not stop on it: on a box that had it in its old lane list
+# only. Any other name that is no lane stops the install.
+_keep=""
+_dropped=""
+_old_known="$( [ -r "$OLD_LANE_LIST" ] && awk -F'\t' '!/^#/ && NF {print $1}' "$OLD_LANE_LIST" || true)"
 for l in ${LANES_IN_USE//,/ }; do
-  if ! printf '%s\n' "$KNOWN_LANES" | grep -qx -- "$l"; then
+  if printf '%s\n' "$KNOWN_LANES" | grep -qx -- "$l"; then
+    _keep="${_keep:+$_keep,}$l"
+  elif printf '%s\n' "$_old_known" | grep -qx -- "$l"; then
+    warn "lane $l is not in this release; dropped from FLEET_LANES (its settings stay, unread)"
+    _dropped=1
+  else
     bad "FLEET_LANES names \"$l\", which is not a lane. The lanes: $(printf '%s' "$KNOWN_LANES" | tr '\n' ' ')"
     bail 1
   fi
 done
+LANES_IN_USE="$_keep"
+if [ -n "$_dropped" ]; then
+  lanes_write "$LANES_IN_USE" "# A lane this release removed was dropped here, $(date +%F)."
+fi
 if [ -n "$LANES_IN_USE" ]; then
   ok "lanes in use (FLEET_LANES): ${LANES_IN_USE//,/, }"
 else
-  info "lanes in use: all (FLEET_LANES unset)"
+  info "lanes in use: none yet (FLEET_LANES unset) - pick them: sudo cti-agent-onboard --for-real"
 fi
-# lane_in_use LANE - FLEET_LANES is unset or names LANE.
+# lanes_mark - record that this box reads FLEET_LANES the opt-in way.
+lanes_mark() {
+  [ -e "$LANES_OPTIN" ] && return 0
+  if [ "$MODE" = dryrun ]; then
+    info "  would write $LANES_OPTIN"
+    return 0
+  fi
+  printf '%s\n' "# install-fedora.sh, $(date +%F): FLEET_LANES names the lanes this box runs;" \
+    "# unset or empty is none. Keep this file: without it, the next install" \
+    "# reads an empty FLEET_LANES as a box from before opt-in lanes." > "$LANES_OPTIN"
+  chmod 0644 "$LANES_OPTIN"
+}
+# lane_in_use LANE - FLEET_LANES names LANE.
 lane_in_use() {
-  [ -z "$LANES_IN_USE" ] && return 0
   case ",$LANES_IN_USE," in *",$1,"*) return 0 ;; esac
   return 1
 }
@@ -935,14 +1016,14 @@ if [ -f "$CONF_DIR/fleet.d/00-core.env" ]; then
     info "  store each (sudo cti-agent-secrets set NAME), then delete its line from $CONF_DIR/fleet.d"
   fi
 else
-  # A new box: every example file, as fleet.d holds them. Optional settings
-  # are commented out; the rest are empty until set, by hand or with
-  # cti-agent-onboard. No secret is in any of them: each is stored with
+  # A new box: only the core file. It runs no lanes (FLEET_LANES unset), so
+  # it needs no lane's settings; each lane's file is copied from
+  # $CODE_DIR/share/fleet.d.example when the lane is picked
+  # (cti-agent-onboard). Optional settings are commented out; the rest are
+  # empty until set. No secret is in any of them: each is stored with
   # cti-agent-secrets set NAME.
   run install -d -m 0750 -o root -g "$FLEET_GROUP" "$CONF_DIR/fleet.d"
-  for f in "$SRC"/fleet/fleet.d.example/*.env; do
-    run install -m 0640 -o root -g "$FLEET_GROUP" "$f" "$CONF_DIR/fleet.d/$(basename "$f")"
-  done
+  run install -m 0640 -o root -g "$FLEET_GROUP" "$SRC/fleet/fleet.d.example/00-core.env" "$CONF_DIR/fleet.d/00-core.env"
   # Rewrite the example's paths to this layout's.
   if [ "$MODE" != dryrun ]; then
     sed -i \
@@ -953,9 +1034,10 @@ else
       "$CONF_DIR/fleet.d/00-core.env"
     layout_relocate_files "$CONF_DIR"/fleet.d/*.env
   fi
-  warn "created $CONF_DIR/fleet.d from the examples - set them now: sudo cti-agent-onboard --for-real"
-  info "  (it asks each lane's settings, and stores its secrets with cti-agent-secrets)"
+  warn "created $CONF_DIR/fleet.d/00-core.env; this box runs no lanes yet - pick them: sudo cti-agent-onboard --for-real"
+  info "  (it asks which lanes, copies in their settings files, asks their settings, and stores their secrets)"
 fi
+lanes_mark
 
 # The organisation profile belonged to the first advisory-triage design (one
 # agent judging relevance against a hand-written description of the estate).
@@ -1945,7 +2027,7 @@ unit_state() {
 # the lane must not start it, and a timer left on for a lane nobody configured
 # fails every run. Turning it back on is adding the lane to FLEET_LANES and
 # enabling the timer (RUNBOOK section 9).
-if [ -n "$LANES_IN_USE" ] && command -v systemctl >/dev/null; then
+if command -v systemctl >/dev/null; then
   for t in "$SRC"/fleet/systemd-fedora/*.timer; do
     unit="$(basename "$t")"
     lane="$(timer_lane "$unit")"

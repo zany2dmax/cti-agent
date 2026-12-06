@@ -34,14 +34,10 @@ const Schema = "cti-checkin/1"
 var notInUse = map[string]bool{}
 
 // SetLanesInUse takes FLEET_LANES: the lanes this box runs, comma- or
-// space-separated, by their manifest names. Empty means every lane. A name
-// that is no lane is an error, and nothing changes.
+// space-separated, by their manifest names. Empty means no lanes: every
+// lane is off. A name that is no lane is an error, and nothing changes.
 func SetLanesInUse(list string) error {
 	names := strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
-	if len(names) == 0 {
-		notInUse = map[string]bool{}
-		return nil
-	}
 	known := map[string]bool{"checkin": true}
 	for _, l := range LaneOf {
 		known[l] = true

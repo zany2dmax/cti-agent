@@ -70,6 +70,20 @@ class Doctor(unittest.TestCase):
         self.assertIn("problem", c["settings"][1])
         self.assertEqual(rc, 1)
 
+    def test_a_new_box_with_no_lanes_is_all_ok(self):
+        # Opt-in lanes: a fresh install runs no lane (FLEET_LANES unset), so
+        # no setting is missing, no timer is due on, and no lane's report is
+        # looked for.
+        (self.dir / "etc/cti-agent/fleet.d/00-core.env").write_text("#FLEET_LANES=checkin,digest\n")
+        shutil.copy(FLEET / "health.list", self.dir / "opt/cti-agent/share/health.list")
+        rc, c = self.run_it()
+        self.assertEqual(c["settings"][0], "OK", c["settings"][1])
+        self.assertEqual(c["timers"][0], "OK")
+        self.assertIn("no lanes in use yet", c["timers"][1])
+        self.assertEqual(c["credentials"][0], "OK")
+        self.assertIn("does not run the checkin lane", c["credentials"][1])
+        self.assertEqual(c["lane health"][0], "OK")
+
     def test_the_credential_report(self):
         _, c = self.run_it()
         self.assertEqual(c["credentials"][0], "WARN")

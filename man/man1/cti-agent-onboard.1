@@ -16,7 +16,12 @@ Which lanes this box runs, by the names in
 .IR /opt/cti\-agent/share/lanes.list .
 The answer becomes
 .B FLEET_LANES
-(left unset when every lane is chosen). Enter keeps what is set.
+(unset or empty is no lanes, which is where a new box starts). Enter keeps
+what is set. A chosen lane whose
+.I fleet.d
+file is missing gets it copied from
+.IR /opt/cti\-agent/share/fleet.d.example .
+With no lane chosen, no setting is asked.
 .PP
 .B The settings.
 Each setting a chosen lane's programs read that is still empty and is one to

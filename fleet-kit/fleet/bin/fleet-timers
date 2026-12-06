@@ -55,9 +55,9 @@ args=(list-timers --no-pager)
 rc=0
 "$SYSTEMCTL" "${args[@]}" -- "${patterns[@]}" || rc=$?
 
-# The lanes this box does not run (FLEET_LANES), said after the list so the
-# check-in does not report their timers as disabled by mistake. From the installed lane list; nothing when FLEET_LANES
-# is unset (every lane runs) or the list is missing.
+# The lanes this box does not run (FLEET_LANES; unset or empty is none), said
+# after the list so the check-in does not report their timers as disabled by
+# mistake. From the installed lane list; nothing when the list is missing.
 lanes="${FLEET_LANES:-}"
 # The code path always ends in a slash here: scripts/settings-manifest reads
 # the bare code directory at the end of a word as a call to the fleet's
@@ -65,7 +65,7 @@ lanes="${FLEET_LANES:-}"
 list="${FLEET_CODE:-}"
 [ -n "$list" ] || list=/opt/cti-agent/
 list="${list%/}/share/lanes.list"
-if [ -n "$lanes" ] && [ -r "$list" ]; then
+if [ -r "$list" ]; then
   case "$lanes" in
     *[!a-z0-9,\ -]*) echo "fleet-timers: FLEET_LANES has characters a lane name does not; not read" ;;
     *)

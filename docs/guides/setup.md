@@ -249,7 +249,9 @@ through it with you. See `cti-agent-onboard(1)`.
 `fleet-config check` stops requiring the other lanes' settings, and
 `fleet-timers --all` lists them as off on purpose. So the check-in neither
 reports them nor runs their credential checks, and its verdict must call them
-`off`. Unset, every lane runs. Skip the steps below for a lane you left out.
+`off`. Unset or empty, no lane runs: that is where a new box starts.
+`cti-agent-onboard` copies each chosen lane's settings file in from the
+examples. Skip the steps below for a lane you left out.
 
 ### On a new deployment: the steps after the installer
 
