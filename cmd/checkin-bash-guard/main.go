@@ -66,6 +66,11 @@ func main() {
 	os.Exit(run(os.Stdin, os.Stderr, os.Getenv, argv0))
 }
 
+// maxHookInput is the most the guard reads from stdin. A beat's Bash call is
+// one granted command with plain arguments, a few hundred bytes; the hook
+// event around it is a few more. Anything past 1 MiB is refused.
+const maxHookInput = 1 << 20
+
 func run(stdin io.Reader, stderr io.Writer, getenv func(string) string, argv0 string) (code int) {
 	reason := ""
 	defer func() {
@@ -77,10 +82,15 @@ func run(stdin io.Reader, stderr io.Writer, getenv func(string) string, argv0 st
 		}
 	}()
 	g := guard{getenv: getenv, binDirs: map[string]bool{filepath.Dir(argv0): true, filepath.Join(layout.CodeDir, "bin"): true}}
-	raw, err := io.ReadAll(stdin)
+	// Capped: the event is one Bash call, and an unbounded read let an
+	// oversized one make the guard allocate without limit (Prime threat
+	// 14508206). One byte past the cap is read so "too large" is known.
+	raw, err := io.ReadAll(io.LimitReader(stdin, maxHookInput+1))
 	switch {
 	case err != nil:
 		reason = "could not read the hook input (OSError)"
+	case len(raw) > maxHookInput:
+		reason = fmt.Sprintf("the hook input is larger than %d bytes; refused", maxHookInput)
 	case !utf8.Valid(raw):
 		// Python read stdin with surrogate escapes, so bad bytes reached
 		// the JSON parser and failed there.

@@ -294,6 +294,21 @@ else
   fail "CTI_AGENT_DIR not set or not found"
 fi
 [ -s "$RAW" ] || fail "no report written to $RAW"
+# A mailbox read that stopped at its page limit (a flood of newer mail) read
+# only the newest messages; older mail in the window, a trusted feed's
+# advisory included, was not read (Prime threat 14508218). The brief still
+# goes out, says PARTIAL WINDOW at its top, and the messages read are
+# ledgered as usual. A person moves the flood out (the cleanup leaves mail no
+# lane owns). What must not happen is the read start moving past the unread
+# mail: see step 5.
+# shellcheck disable=SC2016 # the backticks are literal
+PARTIAL=$(sed -n 's/^- Partial window: `\([0-9][0-9]*\)`.*/\1/p' "$RAW" | head -n 1)
+# shellcheck disable=SC2016
+WIN_START=$(sed -n 's/^- Window start (epoch): `\([0-9][0-9]*\)`.*/\1/p' "$RAW" | head -n 1)
+if [ -n "$PARTIAL" ]; then
+  say "WARNING: PARTIAL WINDOW - the mailbox read stopped after $PARTIAL messages; older mail in the window was not read"
+  [ -n "$TODEV" ] || "$BOARD" post @brief @you ERROR "${DRY:+DRY RUN }$KIND digest: PARTIAL WINDOW - the mailbox read stopped after $PARTIAL messages, so older mail (trusted advisories included) is not in the brief. Move the flood out of the folder the digest reads; the next daily reads back over this window" 2>/dev/null || true
+fi
 say "ingest: $(grep -c '^| CVE-' "$RAW" || true) CVE rows"
 
 # ── 2. enrich ────────────────────────────────────────────────────────────────
@@ -444,8 +459,24 @@ if [ -z "$DRY" ]; then
     "$BOARD" post @brief @you ERROR "$KIND digest SENT but not recorded - do not rerun; run: fleet-db sent $DAY $S5 $S4 $S3 $S2 $S1 $MID $KIND" || true
     exit 3
   fi
-  if [ "$KIND" = daily ] && [ -n "${READ_START:-}" ]; then
-    { printf '%s\n' "$READ_START" > "$READ_START_FILE.tmp" && chmod 0600 "$READ_START_FILE.tmp" \
+  # A PARTIAL WINDOW run did not read the older part of its window, so the
+  # read start must not move past it: it stays where it was, or goes back to
+  # this run's window start if that is earlier or nothing was recorded. The
+  # next daily then reads back over the same window until its read is whole.
+  NEW_START="${READ_START:-}"
+  if [ -n "${PARTIAL:-}" ]; then
+    NEW_START="$WIN_START"
+    CUR_START=$(cat "$READ_START_FILE" 2>/dev/null || true)
+    case "$CUR_START" in
+      ""|*[!0-9]*) ;;
+      *) case "$NEW_START" in ""|*[!0-9]*) NEW_START="$CUR_START" ;;
+           *) [ "$CUR_START" -lt "$NEW_START" ] && NEW_START="$CUR_START" ;; esac ;;
+    esac
+    case "$NEW_START" in ""|*[!0-9]*) NEW_START="" ;; esac
+    say "partial window: the read start stays at ${NEW_START:-(none recorded)}, so the next daily reads back over this window"
+  fi
+  if [ "$KIND" = daily ] && [ -n "$NEW_START" ]; then
+    { printf '%s\n' "$NEW_START" > "$READ_START_FILE.tmp" && chmod 0600 "$READ_START_FILE.tmp" \
         && mv -f "$READ_START_FILE.tmp" "$READ_START_FILE"; } 2>/dev/null \
       || say "WARNING: could not record where this daily started reading; the next run's catch-up falls back to the send time"
   fi

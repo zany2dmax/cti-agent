@@ -23,8 +23,15 @@ type Request struct {
 	// Form is set when State is StateRead.
 	Form *Form
 	// Skipped are the attachments that were not opened, and why.
-	Skipped  []Skipped
-	Decision Decision
+	Skipped []Skipped
+	// SenderVouched is true when the receiving server vouched for the thread
+	// starter's From (see Input.SenderVouched).
+	SenderVouched bool
+	// OutsideText is true when a reply the model was shown came from a sender
+	// who is not staff, or whose staff From the receiving server did not
+	// vouch for. A No is not accepted for such a request (see judge).
+	OutsideText bool
+	Decision    Decision
 
 	// LastReceived is the newest message of the conversation when it was judged.
 	LastReceived time.Time
@@ -221,7 +228,30 @@ func TicketDescription(r Request, cfg Config, board string) string {
 	b.WriteString("Filed automatically by the supplier-request lane. It reads the request and the form only; ")
 	b.WriteString("it never replies to the requester and never opens the tax or bank attachments. ")
 	b.WriteString("Close this item when the " + cfg.tprm() + " is done, or when you decide the supplier is not critical.\n")
-	return b.String()
+	return capTicketText(b.String())
+}
+
+// maxTicketText bounds the text of one item or one comment, so the Jira
+// client's overflow comments (one per jira.MaxText characters) stay a
+// handful, whatever a request held (Prime threat 14508217). The form's
+// answers are already cut at maxFieldChars; this is the bound on the whole,
+// which also covers the model's reason, quotes and notes and the list of
+// attachments left unopened.
+const maxTicketText = 2 * jira.MaxText
+
+// ticketCut ends a text cut at maxTicketText.
+const ticketCut = "\n\n_(The rest of this text was cut: it was longer than the lane writes to one item.)_\n"
+
+// capTicketText cuts s to maxTicketText characters, marking the cut.
+func capTicketText(s string) string {
+	n := 0
+	for i := range s {
+		if n == maxTicketText {
+			return s[:i] + ticketCut
+		}
+		n++
+	}
+	return s
 }
 
 // Needs lists what is missing from a request that a person could get from the
@@ -308,5 +338,5 @@ func UpdateComment(r Request, prior SeenEntry, cfg Config) string {
 		b.WriteString("\n")
 	}
 	b.WriteString(needsSection(r))
-	return b.String()
+	return capTicketText(b.String())
 }

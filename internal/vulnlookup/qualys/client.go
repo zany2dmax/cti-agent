@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/httpx"
+	"github.com/zany2dmax/cti-agent/internal/safelog"
 	"github.com/zany2dmax/cti-agent/internal/vulnlookup"
 )
 
@@ -737,7 +738,7 @@ func (c *Client) getAllPages(ctx context.Context, endpoint string) (pages [][]by
 				// Cancelled, not a Qualys failure: stop, don't report a floor.
 				return nil, false, ctxErr
 			}
-			log.Printf("Qualys: page %d failed (%v) - results are incomplete", n+1, err)
+			log.Printf("Qualys: page %d failed (%s) - results are incomplete", n+1, safelog.Line(err.Error()))
 			return pages, false, nil
 		}
 		next, err := c.nextPage(body)
@@ -750,7 +751,7 @@ func (c *Client) getAllPages(ctx context.Context, endpoint string) (pages [][]by
 		}
 		pages = append(pages, body)
 		if err != nil && !errors.Is(err, errUnreadablePage) {
-			log.Printf("Qualys: %v - results are incomplete", err)
+			log.Printf("Qualys: %s - results are incomplete", safelog.Line(err.Error()))
 			return pages, false, nil
 		}
 		if next == "" {
@@ -805,15 +806,33 @@ func (c *Client) doQualysGET(ctx context.Context, endpoint string) ([]byte, erro
 	defer func() {
 		_ = resp.Body.Close()
 	}()
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		// A failure is read only as far as an error needs, then cut short
+		// with control characters replaced: the body is the remote end's
+		// text, and this error is printed to stderr and stored in reports
+		// (Prime threat 14508209).
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		return nil, fmt.Errorf("qualys request failed: HTTP %d: %s", resp.StatusCode,
+			safelog.LineMax(string(body), maxErrorBodyRunes))
+	}
+	body, err := httpx.ReadBody(resp.Body, maxResponseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read Qualys response: %w", err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("qualys request failed: HTTP %d: %s", resp.StatusCode, string(body))
-	}
 	return body, nil
 }
+
+// maxResponseBytes caps one Qualys API response. The largest is the
+// unpaginated KnowledgeBase list a first cache build downloads; a detection
+// page is a few MB. Generous, because the point is a bound, not a squeeze.
+const maxResponseBytes = 1 << 30
+
+// maxErrorBodyBytes and maxErrorBodyRunes bound how much of a failed
+// response is read, and how much of it an error keeps.
+const (
+	maxErrorBodyBytes = 64 << 10
+	maxErrorBodyRunes = 300
+)
 
 // parseHostDetections reads Host List Detection responses - one per page -
 // into per-QID summaries. A host is counted once per QID across all pages.

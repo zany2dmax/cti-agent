@@ -73,8 +73,8 @@ func cell(row []string, i int) string {
 	return ""
 }
 
-// parseNetwork reads a network cell: "10.4.30.0/24", "192.168.201.0 /24", a bare
-// address with a dotted mask in the next cell, or garbage ("10.29.30").
+// parseNetwork reads a network cell: "192.0.2.0/24", "198.51.100.0 /24", a bare
+// address with a dotted mask in the next cell, or garbage ("192.0.2").
 func parseNetwork(raw, maskCell string) (netip.Prefix, bool) {
 	s := strings.ReplaceAll(strings.TrimSpace(raw), " ", "")
 	if s == "" {

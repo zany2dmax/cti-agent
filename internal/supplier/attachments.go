@@ -83,10 +83,77 @@ var sensitiveWords = map[string]bool{
 	"void": true, "voided": true, "tax": true, "irs": true, "ach": true,
 }
 
+// foldName maps the look-alikes of ASCII in a file name to ASCII before the
+// name is matched against sensitiveWords. A name written with a Unicode
+// hyphen (U+2010) between "w" and "9", or with fullwidth letters for "bank",
+// passed the filter, and the tax or bank spreadsheet was downloaded and
+// parsed (Prime threat 14508214). The fold is explicit, because the module
+// takes no dependencies (so no NFKC from golang.org/x/text):
+//
+//   - every Unicode dash (category Pd) and the minus signs become "-";
+//   - every Unicode space (category Zs) becomes " ";
+//   - invisible format characters (category Cf: zero-width space, joiners,
+//     soft hyphen) are removed, so "ba<ZWSP>nk" is "bank";
+//   - fullwidth ASCII (U+FF01 to U+FF5E) becomes the ASCII it stands for;
+//   - accented Latin letters (Latin-1 Supplement and Latin Extended-A) become
+//     their base letters, and combining marks are dropped, so a name typed
+//     "Jos\u00e9" or saved by a Mac as "Jose\u0301" reads as "Jose", and an
+//     accent cannot hide "bank".
+//
+// The second result is false when a letter, digit or mark that is not ASCII
+// is left after the fold (Cyrillic, Greek, mathematical letters and the like),
+// and Readable refuses such a name: a Cyrillic a (U+0430) in "bank" cannot be
+// told from the Latin one by a fold this small. A form that is not opened
+// costs a person a look; a bank form that is opened is the leak.
+func foldName(name string) (string, bool) {
+	clean := true
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r < 0x80:
+			b.WriteRune(r)
+		case unicode.Is(unicode.Pd, r), r == '\u2212', r == '\u2796', r == '\ufe63':
+			b.WriteByte('-')
+		case unicode.Is(unicode.Zs, r):
+			b.WriteByte(' ')
+		case unicode.Is(unicode.Cf, r), unicode.Is(unicode.Mn, r):
+			// invisible, or an accent combined with the letter before it
+		case r >= 0xFF01 && r <= 0xFF5E:
+			b.WriteRune(r - 0xFEE0)
+		case r >= 0xC0 && r < 0x180 && latinFold[r-0xC0] != "":
+			b.WriteString(latinFold[r-0xC0])
+		default:
+			if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) {
+				clean = false
+			}
+			b.WriteRune(r)
+		}
+	}
+	return b.String(), clean
+}
+
+// latinFold is the base ASCII of each letter from U+00C0 to U+017F (Latin-1
+// Supplement and Latin Extended-A); "" for the two signs among them.
+var latinFold = [0x180 - 0xC0]string{
+	"A", "A", "A", "A", "A", "A", "AE", "C", "E", "E", "E", "E", "I", "I", "I", "I", // U+00C0
+	"D", "N", "O", "O", "O", "O", "O", "", "O", "U", "U", "U", "U", "Y", "TH", "ss", // U+00D0
+	"a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i", // U+00E0
+	"d", "n", "o", "o", "o", "o", "o", "", "o", "u", "u", "u", "u", "y", "th", "y", // U+00F0
+	"A", "a", "A", "a", "A", "a", "C", "c", "C", "c", "C", "c", "C", "c", "D", "d", // U+0100
+	"D", "d", "E", "e", "E", "e", "E", "e", "E", "e", "E", "e", "G", "g", "G", "g", // U+0110
+	"G", "g", "G", "g", "H", "h", "H", "h", "I", "i", "I", "i", "I", "i", "I", "i", // U+0120
+	"I", "i", "IJ", "ij", "J", "j", "K", "k", "k", "L", "l", "L", "l", "L", "l", "L", // U+0130
+	"l", "L", "l", "N", "n", "N", "n", "N", "n", "n", "N", "n", "O", "o", "O", "o", // U+0140
+	"O", "o", "OE", "oe", "R", "r", "R", "r", "R", "r", "S", "s", "S", "s", "S", "s", // U+0150
+	"S", "s", "T", "t", "T", "t", "T", "t", "U", "u", "U", "u", "U", "u", "U", "u", // U+0160
+	"U", "u", "U", "u", "W", "w", "Y", "y", "Y", "Z", "z", "Z", "z", "Z", "z", "s", // U+0170
+}
+
 // words splits a file name into lowercase words, with "w-9", "w 9" and "w_9"
-// all becoming "w9".
+// all becoming "w9". The name is folded first (see foldName).
 func words(name string) []string {
-	n := strings.ToLower(name)
+	folded, _ := foldName(name)
+	n := strings.ToLower(folded)
 	for _, sep := range []string{"w-9", "w 9", "w_9"} {
 		n = strings.ReplaceAll(n, sep, "w9")
 	}
@@ -118,6 +185,9 @@ func (p Policy) Readable(a Attachment) (bool, string) {
 		if sensitiveWords[w] {
 			return false, "named like a tax or bank form"
 		}
+	}
+	if _, clean := foldName(a.Name); !clean {
+		return false, "named with letters that cannot be checked against the tax and bank words"
 	}
 	if a.Size > p.max() {
 		return false, "too large"

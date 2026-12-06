@@ -127,3 +127,56 @@ func TestOnlyAFewSpreadsheetsAreOpenedPerMessage(t *testing.T) {
 		t.Errorf("skipped = %+v", skipped)
 	}
 }
+
+// Prime threat 14508214: a Unicode dash, a Unicode space, an invisible
+// character or fullwidth letters in a sensitive word no longer slip past the
+// filter, and a name with other non-ASCII letters is not opened at all.
+func TestUnicodeLookAlikesInANameDoNotHideATaxOrBankForm(t *testing.T) {
+	p := Policy{}
+	refused := []string{
+		"Example W\u20109.xlsx",                              // U+2010 hyphen
+		"Example W\u20139.xlsx",                              // en dash
+		"Example W\u22129.xlsx",                              // minus sign
+		"Example W\u00a09.xlsx",                              // no-break space
+		"Example W\u30009.xlsx",                              // ideographic space
+		"Example \uff37\uff19.xlsx",                          // fullwidth W9
+		"\uff22\uff41\uff4e\uff4b info.xlsx",                 // fullwidth Bank
+		"ba\u200bnk info.xlsx",                               // zero-width space inside "bank"
+		"Example W\u00ad-9.xlsx",                             // soft hyphen before the dash
+		"b\u0430nk info.xlsx",                                // Cyrillic a
+		"\U0001d41b\U0001d41a\U0001d427\U0001d424 info.xlsx", // mathematical bold "bank"
+	}
+	for _, name := range refused {
+		if ok, _ := p.Readable(file("x", name, 1000)); ok {
+			t.Errorf("%q was allowed", name)
+		}
+	}
+	// Plain names, and punctuation that is not a letter, still read.
+	for _, name := range []string{"New Supplier Form 02.01.26 (1).xlsx", "Supplier Form \u2013 final.xlsx", "Form\u00a0v2.xlsx"} {
+		if ok, why := p.Readable(file("x", name, 1000)); !ok {
+			t.Errorf("%q was refused: %s", name, why)
+		}
+	}
+}
+
+// Accented Latin names are folded, not refused: an accent cannot hide a tax or
+// bank word, and a supplier with an accented name still has its form read.
+func TestAccentedLatinNamesAreFoldedNotRefused(t *testing.T) {
+	p := Policy{}
+	for _, name := range []string{"Jos\u00e9 Supplier Form.xlsx", "A\u00f1o Supplier Form.xlsx",
+		"Soci\u00e9t\u00e9 Exemple Form.xlsx", "Jose\u0301 Supplier Form.xlsx", "\u0141\u00f3d\u017a Supplies Form.xlsx"} {
+		if ok, why := p.Readable(file("x", name, 1000)); !ok {
+			t.Errorf("%q was refused: %s", name, why)
+		}
+	}
+	for _, name := range []string{"b\u00e1nk info.xlsx", "ba\u0301nk info.xlsx", "T\u00c0X form.xlsx", "\u0174-9.xlsx"} {
+		if ok, _ := p.Readable(file("x", name, 1000)); ok {
+			t.Errorf("%q was allowed", name)
+		}
+	}
+	for _, name := range []string{"\u0392ank info.xlsx", "\u0431\u0430\u043d\u043a.xlsx"} { // Greek B, Cyrillic
+		if ok, _ := p.Readable(file("x", name, 1000)); ok {
+			t.Errorf("%q was allowed", name)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/httpx"
+	"github.com/zany2dmax/cti-agent/internal/safelog"
 )
 
 type Client struct {
@@ -221,12 +222,13 @@ func (c *Client) token(ctx context.Context) (string, error) {
 	defer func() {
 		_ = resp.Body.Close()
 	}()
-	body, err := io.ReadAll(resp.Body)
+	body, err := httpx.ReadBody(resp.Body, maxTokenBytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to read graph token response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return "", fmt.Errorf("graph token request failed: HTTP %d: %s", resp.StatusCode, string(body))
+		return "", fmt.Errorf("graph token request failed: HTTP %d: %s", resp.StatusCode,
+			safelog.LineMax(string(body), 600))
 	}
 
 	var tr tokenResponse
@@ -655,7 +657,7 @@ func (c *Client) sendMail(ctx context.Context, req SendMailRequest) (SendMailRes
 		if err != nil {
 			return SendMailResult{}, err
 		}
-		respBody, err = io.ReadAll(resp.Body)
+		respBody, err = httpx.ReadBody(resp.Body, maxSendMailResponseBytes)
 		_ = resp.Body.Close()
 		if err != nil {
 			return SendMailResult{}, fmt.Errorf("failed to read sendMail response: %w", err)
@@ -680,6 +682,13 @@ func (c *Client) sendMail(ctx context.Context, req SendMailRequest) (SendMailRes
 	}
 	return SendMailResult{RequestID: reqID, Status: resp.StatusCode}, nil
 }
+
+// maxTokenBytes caps the OAuth token response. A real one is a few KB.
+const maxTokenBytes = 64 << 10
+
+// maxSendMailResponseBytes caps the sendMail response: Graph answers 202 with
+// an empty body, or a short JSON error.
+const maxSendMailResponseBytes = 64 << 10
 
 // sendMailAttempts is how many times a throttled (429) or unavailable (503)
 // sendMail is tried in all: the same three as mailer.py.

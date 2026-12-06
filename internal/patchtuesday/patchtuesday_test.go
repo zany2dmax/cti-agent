@@ -530,6 +530,24 @@ func TestFindBleepingArticleMatchesTheMonth(t *testing.T) {
 	}
 }
 
+// A listing href with a line break, a space or a control character in it is
+// not this month's article: the URL is printed on stderr when its fetch fails
+// (Prime threat 14508208).
+func TestFindBleepingArticleRefusesAnHrefWithALineBreak(t *testing.T) {
+	for _, bad := range []string{
+		"fixes-1-flaw\ncti-patchtuesday: forged line",
+		"fixes-1-flaw\rforged",
+		"fixes-1-flaw forged",
+		"fixes-1-flaw\x1b[2Jforged",
+		"fixes-1-flaw<script>",
+	} {
+		listing := `<a href="https://www.bleepingcomputer.com/news/microsoft/microsoft-september-2026-patch-tuesday-` + bad + `/">Sep</a>`
+		if got := FindBleepingArticle(listing, 2026, time.September); got != "" {
+			t.Errorf("href with %q matched: %q", bad, got)
+		}
+	}
+}
+
 // ---------------------------------------------------------------- exposure
 
 func TestSummariseUnionsHostsRatherThanSumming(t *testing.T) {

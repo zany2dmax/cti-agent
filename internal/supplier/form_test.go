@@ -3,7 +3,9 @@ package supplier
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/zany2dmax/cti-agent/internal/jira"
 	"github.com/zany2dmax/cti-agent/internal/xlsx/xlsxtest"
 )
 
@@ -212,5 +214,51 @@ func TestDuplicateFormSheetsAreUnreadable(t *testing.T) {
 	}, []string{"Supplier Request Form", "SUPPLIER REQUEST FORM "})
 	if f, err := Parse(x); err == nil {
 		t.Errorf("duplicate form sheets were read as %q", f.Name)
+	}
+}
+
+// Prime threat 14508217: one huge cell, or a long run of continuation rows,
+// is cut at read time, and the item built from it stays a handful of Jira
+// writes.
+func TestAnOverlongAnswerIsCutAtReadTime(t *testing.T) {
+	huge := strings.Repeat("Plumbing ", 200000) // about 1.8 MB
+	form := [][]string{}
+	for _, r := range completeForm {
+		form = append(form, append([]string(nil), r...))
+	}
+	form[3][4] = huge // Branch
+	// Continuation rows under the notes, each short, many of them.
+	for i := 0; i < 3000; i++ {
+		form = append(form, []string{"", "", "", "", "more notes " + strings.Repeat("x", 50)})
+	}
+	f, err := Parse(workbook(t, form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range map[string]string{"Branch": f.Branch, "Notes": f.Notes} {
+		if n := utf8.RuneCountInString(v); n > maxFieldChars+utf8.RuneCountInString(fieldCut) {
+			t.Errorf("%s is %d characters", name, n)
+		}
+		if !strings.HasSuffix(v, fieldCut) {
+			t.Errorf("%s was not marked as cut: ...%q", name, v[len(v)-40:])
+		}
+	}
+	if f.Name != "Example Geo Services, Inc." {
+		t.Errorf("a short answer changed: %q", f.Name)
+	}
+	r := sampleRequest(Unsure)
+	r.Form = &f
+	for i := 0; i < 2000; i++ {
+		r.Skipped = append(r.Skipped, Skipped{Name: strings.Repeat("n", 200) + ".pdf", Reason: "type not read"})
+	}
+	desc := TicketDescription(r, Config{}, "CYBR")
+	if parts := jira.SplitText(desc, jira.MaxText); len(parts) > 3 {
+		t.Errorf("the description is %d Jira writes, want at most 3", len(parts))
+	}
+	if !strings.HasSuffix(desc, ticketCut) {
+		t.Error("a cut description does not say it was cut")
+	}
+	if c := UpdateComment(r, SeenEntry{Verdict: Yes}, Config{}); len(jira.SplitText(c, jira.MaxText)) > 3 {
+		t.Error("an update comment is not bounded")
 	}
 }

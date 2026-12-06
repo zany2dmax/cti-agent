@@ -68,6 +68,20 @@ func Render(data obj, kind string, now time.Time, env Env) string {
 		leadTone = emailkit.Green
 	}
 
+	// A mailbox read that stopped short says so at the very top, not only in
+	// the journal: older mail in the window, a trusted feed's advisory
+	// included, is not in this brief (Prime threat 14508218).
+	partialBanner := ""
+	if n := partialWindow(meta); n != "" {
+		partialBanner = `
+  <tr><td style="padding:16px 20px 0 20px">
+    <div style="background:#fff5f5;border:2px solid #c53030;border-radius:4px;
+                padding:10px 12px;font:400 13px/1.5 ` + emailkit.Font + `;color:#742a2a">
+      <b>PARTIAL WINDOW</b> &mdash; ` + htmlEscape(partialText(n)) + `
+    </div></td></tr>
+`
+	}
+
 	degraded := ""
 	if truthy(data["degraded"]) {
 		degraded = `
@@ -212,7 +226,10 @@ func Render(data obj, kind string, now time.Time, env Env) string {
 	case truthy(nv["undetermined"]):
 		novelty = "new vs previously reported: no history yet"
 	case nv["new"] != nil:
-		novelty = str(getOr(nv, "new", json0)) + " new, " + str(getOr(nv, "seen_before", json0)) + " previously reported"
+		// Escaped like every other footer value: the counts come from the
+		// enriched file, and a string there must not become markup
+		// (Prime threat 14508223).
+		novelty = esc(getOr(nv, "new", json0)) + " new, " + esc(getOr(nv, "seen_before", json0)) + " previously reported"
 	}
 	var prov []string
 	add := func(s string) {
@@ -237,7 +254,8 @@ func Render(data obj, kind string, now time.Time, env Env) string {
 		add("Lookup: " + esc(getOr(meta, "provider", "qualys")))
 	}
 	if truthy(meta["since"]) {
-		add("Since " + cut(esc(meta["since"]), 16))
+		// Cut, then escaped: a cut after escaping can split an entity.
+		add("Since " + esc(cut(str(meta["since"]), 16)))
 	}
 	heading := "Daily"
 	if kind == "weekly" {
@@ -278,7 +296,7 @@ func Render(data obj, kind string, now time.Time, env Env) string {
       ` + heading + ` Brief</div>
     <div style="font:400 12px ` + emailkit.Font + `;
                 color:` + emailkit.BandText + `;margin-top:3px">` + htmlEscape(stamp) + `</div></td></tr>
-
+` + partialBanner + `
   <tr><td style="padding:16px 20px 0 20px">
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
       <tr><td style="background:` + leadTone.Bg + `;border-left:4px solid ` + leadTone.Fg + `;
@@ -328,6 +346,9 @@ func RenderText(data obj, kind string, now time.Time, env Env) string {
 	tiles := make([]string, len(SevOrder))
 	for i, p := range SevOrder {
 		tiles[i] = p + " " + str(getOr(c, p, json0))
+	}
+	if n := partialWindow(asObj(getOr(data, "source_meta", obj{}))); n != "" {
+		lines = append(lines, "PARTIAL WINDOW - "+partialText(n), "")
 	}
 	lines = append(lines, strings.Join(tiles, "   ")+"   (total "+str(data["total"])+")")
 	if truthy(data["degraded"]) {
@@ -471,4 +492,23 @@ func contents(toc []tocEntry) string {
     <div style="font:400 12px/1.8 ` + emailkit.Font + `;color:` + emailkit.Muted + `">
       <b style="color:` + emailkit.Ink + `">Contents</b> &nbsp;` + strings.Join(links, " &middot; ") + `
     </div></td></tr>`
+}
+
+// partialWindow is how many messages a mailbox read that stopped short read,
+// from the report's "Partial window" header; "" for a whole read. Digits only:
+// the value comes from a file.
+func partialWindow(meta obj) string {
+	n := strings.TrimSpace(sget(meta, "partial"))
+	if n == "" || strings.Trim(n, "0123456789") != "" {
+		return ""
+	}
+	return n
+}
+
+// partialText is the PARTIAL WINDOW banner's text, in both renderings.
+func partialText(n string) string {
+	return "the mailbox read stopped at its limit after " + n + " messages. Older mail in " +
+		"this window, trusted feed advisories included, was not read and is not in this " +
+		"brief. Move the flood out of the folder the digest reads; the next daily reads " +
+		"back over this window until the read is whole."
 }

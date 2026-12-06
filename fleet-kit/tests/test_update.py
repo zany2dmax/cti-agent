@@ -369,9 +369,136 @@ exit 7
     def test_the_installer_leaves_the_update_command_on_the_box(self):
         inst = (ROOT / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")
         self.assertIn("/usr/local/sbin/cti-agent-update", inst)
-        self.assertIn('exec "$SRC/update-fedora.sh"', inst)
+        self.assertIn("""exec $(printf '%q' "$SRC/update-fedora.sh")""", inst)
         # And uninstall takes it away again.
         self.assertIn("rm -f /usr/local/sbin/cti-agent-update", inst)
+
+    def wrapper_for(self, src):
+        """The cti-agent-update wrapper the installer writes for a kit at src:
+        its own heredoc, expanded by bash with SRC set, as the install does."""
+        inst = (ROOT / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")
+        m = re.search(r"replace_file /usr/local/sbin/cti-agent-update 0755 <<UPDATER\n(.*?)\nUPDATER\n", inst, re.S)
+        self.assertIsNotNone(m, "the wrapper's heredoc moved")
+        out = self.tmp / "cti-agent-update"
+        subprocess.run(["bash", "-c", 'cat > "$OUT" <<UPDATER\n' + m.group(1) + "\nUPDATER\n"],
+                       check=True, env={"PATH": os.environ["PATH"], "SRC": str(src), "OUT": str(out)})
+        return out
+
+    def test_the_wrapper_runs_a_kit_path_as_data_not_shell(self):
+        """A kit path with $(...), backticks or quotes in it is written into
+        the root-owned wrapper quoted, so running the wrapper runs the updater
+        and nothing else (Prime threat 14508221)."""
+        for name in ('kit$(touch PWNED)', 'kit`touch PWNED`', 'k"it', "k'it", "k it"):
+            with self.subTest(name=name):
+                src = self.tmp / name / "fleet-kit"
+                src.mkdir(parents=True)
+                (src / "update-fedora.sh").write_text('#!/usr/bin/env bash\necho "UPDATER args=$*"\n', encoding="utf-8")
+                (src / "update-fedora.sh").chmod(0o755)
+                w = self.wrapper_for(src)
+                r = subprocess.run(["bash", str(w), "--dry-run"], cwd=self.tmp, check=False,
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout, "UPDATER args=--dry-run\n")
+                self.assertFalse((self.tmp / "PWNED").exists(), "the path ran as a command")
+
+    def test_the_installer_refuses_a_kit_path_with_shell_characters(self):
+        """And the installer will not start from such a path at all."""
+        for name in ('kit$(touch PWNED)', 'kit`id`', 'k"it', "k it", "k;it"):
+            with self.subTest(name=name):
+                src = self.tmp / name / "fleet-kit"
+                src.mkdir(parents=True)
+                shutil.copy(ROOT / "fleet-kit" / "install-fedora.sh", src / "install-fedora.sh")
+                r = subprocess.run(["bash", str(src / "install-fedora.sh"), "--dry-run"], cwd=self.tmp,
+                                   check=False, capture_output=True, text=True,
+                                   env={"PATH": os.environ["PATH"], "HOME": str(self.tmp)})
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("REFUSING: the kit is at a path with characters", r.stderr)
+                self.assertNotIn("PARTIALLY installed", r.stderr)
+                self.assertFalse((self.tmp / "PWNED").exists())
+
+    def test_rollback_refuses_a_restore_target_that_is_a_link(self):
+        """A symlink at the code, config or unit directory, or at a directory
+        above one of them, is refused before anything is extracted, so root's
+        tar cannot follow it elsewhere (Prime threat 14508222)."""
+        self.publish("two", tag="v1.1")
+        self.assertEqual(self.run_update("--for-real").returncode, 0)
+        b = self.root
+        for target in ("opt/cti-agent", "opt", "etc/cti-agent", "etc/systemd/system", "etc/systemd"):
+            with self.subTest(target=target):
+                victim = self.tmp / "victim"
+                shutil.rmtree(victim, True)
+                victim.mkdir()
+                (victim / "keep").write_text("keep me\n")
+                real = b / target
+                moved = self.tmp / "moved"
+                shutil.rmtree(moved, True)
+                real.rename(moved)
+                # What the link points at holds the real tree, so only the link differs.
+                shutil.copytree(moved, victim, dirs_exist_ok=True)
+                real.symlink_to(victim)
+                try:
+                    r = self.run_update("--rollback", "--for-real")
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertIn("is a symbolic link", r.stderr)
+                    self.assertEqual((victim / "keep").read_text(), "keep me\n")
+                    self.assertEqual(git(self.kit, "describe", "--tags").strip(), "v1.1", "the kit was reset anyway")
+                finally:
+                    real.unlink()
+                    moved.rename(real)
+
+    def test_a_linked_state_folder_stops_only_a_rollback_that_restores_the_database(self):
+        """A hand rollback leaves the database alone, so a state folder moved
+        behind a link does not stop it; a failed install's rollback puts the
+        database back, so there the link is refused."""
+        b = self.root
+        state = b / "var/lib/cti-agent/state"
+        moved = self.tmp / "state-elsewhere"
+        state.rename(moved)
+        state.symlink_to(moved)
+        # Hand rollback (no database): goes ahead.
+        self.publish("two", tag="v1.1")
+        self.assertEqual(self.run_update("--for-real").returncode, 0)
+        (b / "opt/cti-agent/bin/cti-scout").write_text("new binary\n")
+        r = self.run_update("--rollback", "--for-real")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((b / "opt/cti-agent/bin/cti-scout").read_text(), "old binary\n")
+        # A failed install (database restored): refused at the link.
+        p = self.tmp / "other-bad"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(p)], check=True)
+        (p / "fleet-kit" / "install-fedora.sh").write_text("#!/usr/bin/env bash\nexit 7\n", encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-q", "-m", "bad")
+        git(p, "push", "-q", "origin", "main")
+        r = self.run_update("--for-real")
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+        self.assertIn("var/lib/cti-agent/state: it, or a directory above it, is a symbolic link", r.stderr)
+        self.assertIn("the rollback did not finish", r.stderr)
+
+    def test_a_test_root_is_refused_when_running_as_root(self):
+        """CTI_UPDATE_ROOT is a test hook: a root run refuses it, checked on
+        bash's own EUID so no variable can talk it round (Prime threat 14508222)."""
+        src = (ROOT / "fleet-kit" / "update-fedora.sh").read_text(encoding="utf-8")
+        self.assertRegex(src, r'if \[ -n "\$R" \]; then\n  if \[ "\$EUID" = 0 \]; then')
+        if os.geteuid() == 0:
+            r = self.run_update("--dry-run")
+        elif shutil.which("unshare") and subprocess.run(["unshare", "-r", "true"], check=False, capture_output=True).returncode == 0:
+            r = subprocess.run(
+                ["unshare", "-r", "bash", str(self.kit / "fleet-kit" / "update-fedora.sh"), "--rollback", "--dry-run"],
+                check=False, capture_output=True, text=True,
+                env={"PATH": os.environ["PATH"], "HOME": str(self.tmp), "CTI_UPDATE_ROOT": str(self.root)})
+        else:
+            self.skipTest("needs root or an unprivileged user namespace to run as uid 0")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("CTI_UPDATE_ROOT is for the tests", r.stderr)
+
+    def test_a_test_root_that_is_not_a_directory_is_refused(self):
+        r = subprocess.run(
+            ["bash", str(self.kit / "fleet-kit" / "update-fedora.sh"), "--dry-run"],
+            check=False, capture_output=True, text=True,
+            env={"PATH": os.environ["PATH"], "HOME": str(self.tmp), "FLEET_UPDATE_UID": "0",
+                 "CTI_UPDATE_ROOT": str(self.tmp / "nowhere")})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("CTI_UPDATE_ROOT is not a directory", r.stderr)
 
 
 class UpdateDocsAndCompletion(unittest.TestCase):

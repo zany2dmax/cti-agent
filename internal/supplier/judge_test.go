@@ -17,7 +17,7 @@ var staffConfig = Config{InternalDomains: []string{"example.test"}}
 
 func request(state FormState, f *Form, body string) Input {
 	return Input{MessageID: "m1", Received: "2026-11-05T10:00:00Z", Sender: "a@example.test",
-		Subject: "New supplier request", Body: body, State: state, Form: f}
+		Subject: "New supplier request", Body: body, State: state, Form: f, SenderVouched: true}
 }
 
 func answer(t *testing.T, mutate func(*Result)) []byte {

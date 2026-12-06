@@ -59,6 +59,100 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Security
 
+Fixed issues found by PrimeSec AI:
+
+- **`cti-agent-update --rollback` no longer restores through a symbolic link,
+  and refuses a test root when run as root (Prime threat 14508222).** The
+  restore paths came from `CTI_UPDATE_ROOT`, a test hook, and the only check
+  was that the code directory was not `/`, so a symlink at the code, config or
+  unit directory let root's `tar -xzf` write a snapshot wherever the link
+  pointed. A root run now refuses `CTI_UPDATE_ROOT` outright (checked on bash's
+  own EUID), and every restore checks that the code, config and unit
+  directories (and the database's folder when the database is put back) are
+  real directories before anything is reset or extracted.
+- **The installer quotes the kit's path in `cti-agent-update` and refuses a kit
+  path with shell characters (Prime threat 14508221).** The path was written
+  unescaped inside a double-quoted `exec` line in the root-owned wrapper, so a
+  directory named with `$(...)` or a backtick would have run as root on the
+  next update. It is now written with `printf %q`, and the installer will not
+  start from a path with characters other than letters, digits and
+  `. _ - / + @`.
+- **A supplier's reply or a forged staff address can no longer get a request
+  marked Not critical (Prime threat 14508220).** A supplier replying on a
+  staff-started thread put its own words in front of the model; if the model
+  answered no, quoted that reply and did not flag it, no review item was
+  filed. Staff status was also decided by the From address alone. A Not
+  critical (or a set-aside) is now accepted only when the thread starter and
+  every reply the model saw are at an internal domain and the receiving server
+  vouches for them (Exchange took the message from a signed-in sender, or it
+  passed DMARC). Anything else is Unsure and gets a review item, never a drop.
+- **One message's attachment list can no longer stop the supplier run (Prime
+  threat 14508216).** The listing followed Graph's next-page links with no
+  limit, and any listing failure ended the whole collect, so no digest and no
+  seen state, run after run. A listing now stops at 5 pages, 200 attachments
+  and 4 MiB a page, and at most 10 messages per thread are listed; a thread
+  past that is reported with its form unreadable, as an Unsure for a person,
+  and the rest of the window is judged as usual. Throttling, server errors and
+  timeouts still fail the run, so the thread is tried again next run.
+- **Look-alike characters no longer hide a tax or bank file name (Prime threat
+  14508214).** The name filter matched ASCII words only, so a Unicode hyphen in
+  "W-9" or fullwidth letters slipped past it. Names are folded first: Unicode
+  dashes and spaces become ASCII, invisible characters and combining accents
+  are removed, and fullwidth and accented Latin letters become their base
+  letters, so an accented supplier name still reads while an accent cannot
+  hide "bank". A name with letters that cannot be folded (Cyrillic, Greek,
+  mathematical letters) is not opened.
+- **The supplier lane no longer drops mail on its From address alone (Prime
+  threat 14508219).** Mail from the mailbox's own address, or from the
+  quarantine digest sender with a digest subject, was skipped on the From
+  header alone. It is now skipped only when it carries the fleet's signed
+  header, Exchange took it from a signed-in sender, or it passed DMARC. A
+  digest from a domain in `FLEET_UNAUTHENTICATED_SENDERS` (a gateway that hides
+  the real sender) is also skipped, with an audit line as in the other lanes.
+  Anything else is judged like any other message.
+- **A huge form cell can no longer flood the Jira board (Prime threat
+  14508217).** Every form answer is now cut at 1000 characters when the form is
+  read, with a marker, and an item or comment is capped at twice Jira's text
+  limit, so it is a few writes at most.
+- **A flood that cuts the mailbox read short no longer drops trusted
+  advisories silently (Prime threat 14508218).** The digest reads newest first
+  and stops at 5,000 messages, so a flood of newer mail pushed an older trusted
+  advisory out of the read with only a WARNING in the journal, and the next
+  daily's window had already moved past it. The brief still goes out from what
+  was read, but says PARTIAL WINDOW at the top of the email with the count,
+  run-digest posts an ERROR to the board, and a partial run does not move the
+  daily's read start, so the next daily reads back over the same window until
+  its read is whole. The cleanup lane leaves mail no lane owns, so a person
+  moves a flood of ordinary mail out of the folder. Nothing to configure.
+- **Every HTTP response the shared clients read has a size cap (Prime threats
+  14508212, 14508213).** The Graph token and sendMail responses, and every
+  Qualys API response, were read whole. They now go through one helper,
+  `httpx.ReadBody`: 64 KiB for the token and sendMail answers, 1 GiB for a
+  Qualys response.
+- **A failed Qualys response can no longer forge log lines (Prime threat
+  14508209).** Only 64 KiB of a failed response is read, and the error keeps
+  300 characters with control characters replaced, before `cti-patchtuesday`
+  prints or stores it.
+- **The Patch Tuesday source report prints one line per source (Prime threat
+  14508208).** The BleepingComputer article match now accepts only URL path
+  characters, and source names, errors and URLs are cleaned before printing.
+- **An unmatched closing tag in a feed is a parse failure, not a crash (Prime
+  threat 14508210).** `cti-scout` reports PARSE FAIL for that feed and goes on
+  to the others.
+- **The brief's footer escapes the novelty counts (Prime threat 14508223).**
+  They were written into the HTML unescaped; the "Since" time is now also cut
+  before it is escaped, so an entity cannot be split.
+- **The daily's ADV mark matches by message, not by subject and minute (Prime
+  threat 14508211).** The raw report's "Emails read this run" table has a Ref
+  column (a short hash of the Graph message id), and the brief marks a row ADV
+  when its Ref matches a triage result's message id; subject and minute are
+  used only for a result with no id.
+- **The check-in guard's per-beat counter is never opened through a link
+  (Prime threat 14508207).** It is opened with O_NOFOLLOW, must be a regular
+  file with one link in a directory that is not a link, and beat ids must start
+  with a letter or digit; any refusal fails the call closed.
+- **The check-in guard caps the hook input it reads at 1 MiB (Prime threat
+  14508206)** and refuses a larger call.
 - **A supplier form with duplicate or hidden form sheets is unreadable (Prime
   threat 11583475).** The form reader picked the first worksheet named like
   the form, but the workbook reader read the last one whose name matched once

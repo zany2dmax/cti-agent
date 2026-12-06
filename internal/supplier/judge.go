@@ -166,6 +166,15 @@ type Input struct {
 	State     FormState
 	// Form is set when State is StateRead.
 	Form *Form
+	// SenderVouched is true when the receiving server stands behind the
+	// thread starter's From address (graph.AddressedMessage.Vouched). Staff
+	// status, which a No and a set-aside need, is an internal domain AND
+	// this. Code sets it; nothing in the text can.
+	SenderVouched bool
+	// OutsideText is true when the body carries a reply from a sender who is
+	// not staff, or not shown to be (see buildItem). Code sets it; nothing in
+	// the text the model reads can.
+	OutsideText bool
 }
 
 // minEvidence is the shortest quote, in characters after spacing is
@@ -343,6 +352,10 @@ func techTermIn(text string, terms []string) string {
 	return ""
 }
 
+// unvouchedStarter is the note for a staff From the receiving server did not
+// vouch for.
+const unvouchedStarter = "the thread starter's internal From address was not authenticated by the receiving server, so it is not treated as staff"
+
 // Judge turns the model's raw output into a Decision. It never returns an error:
 // output code cannot use is itself an answer, and the answer is Unsure with the
 // reason. Every rule below can only move a verdict toward Unsure.
@@ -417,6 +430,15 @@ func judge(raw []byte, in Input, source string, cfg Config) Decision {
 	if r.InjectionAttempt {
 		return gate("a No is not accepted when the request tries to steer the reader")
 	}
+	// A No (or a set-aside) must rest on what staff wrote and the form staff
+	// sent. A supplier replying on a staff-started thread put its own words
+	// in the model's input; if the model answered no, quoted them and did not
+	// flag them, every other gate passed and no review item was filed (Prime
+	// threat 14508220). Whether the model noticed is not the check: code knows
+	// who wrote each reply, so any reply not from vouched staff stops a No.
+	if in.OutsideText {
+		return gate("a reply from outside the internal domains (or not shown to be from staff) is in the text the AI read, so it cannot be the basis for this")
+	}
 	if d.Verdict == NotRequest {
 		// A supplier form, attached or linked, is a request to set one up.
 		switch {
@@ -424,6 +446,8 @@ func judge(raw []byte, in Input, source string, cfg Config) Decision {
 			return gate("a supplier form came with this thread, so it is treated as a request")
 		case !cfg.internalSender(in.Sender):
 			return gate("the thread was not started by a sender at an internal domain")
+		case !in.SenderVouched:
+			return gate(unvouchedStarter)
 		}
 	} else {
 		// A No rests on the form. Without one read, the sender wrote every
@@ -436,6 +460,13 @@ func judge(raw []byte, in Input, source string, cfg Config) Decision {
 		// (Prime threats 11583486 and 14145930, 2026-12-01).
 		if !cfg.internalSender(in.Sender) {
 			return gate("the thread was not started by a sender at an internal domain, so a No is not accepted")
+		}
+		// The From address is the sender's claim. Staff status needs the
+		// receiving server to stand behind it too, or a forged staff From
+		// with no replies could still get a No (review of Prime threat
+		// 14508220, 2026-12-06).
+		if !in.SenderVouched {
+			return gate(unvouchedStarter)
 		}
 		switch in.State {
 		case StateRead:

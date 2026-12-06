@@ -80,13 +80,13 @@ func main() {
 
 	graphClient := graph.New(cfg.TenantID, cfg.ClientID, cfg.ClientSecret)
 	messages, err := graphClient.RecentMessages(ctx, cfg.GraphMailbox, cfg.GraphFolder, since)
-	switch {
-	case errors.Is(err, graph.ErrTruncated):
-		// A flood: the brief still goes out, from what was read, and says so
-		// in the run's log rather than not going out at all.
-		log.Printf("WARNING: %s - the brief covers those only", safelog.Line(err.Error()))
-	case err != nil:
-		log.Fatalf("graph read failed: %s", safelog.Line(err.Error()))
+	truncated, why := readOutcome(err)
+	if why != "" {
+		log.Fatal(why)
+	}
+	if truncated {
+		log.Printf("WARNING: %s - the brief covers those only, says PARTIAL WINDOW at the top, "+
+			"and the next daily reads back over this window", safelog.Line(err.Error()))
 	}
 
 	// Count messages that actually carried a CVE separately from the total.
@@ -202,6 +202,7 @@ func main() {
 			}
 		}
 		subjects = append(subjects, report.ScannedEmail{
+			ID:       msg.ID,
 			Subject:  msg.Subject,
 			Received: msg.ReceivedDateTime,
 			HasCVE:   len(found) > 0,
@@ -362,6 +363,7 @@ func main() {
 		Subjects:  subjects,
 		Held:      held,
 		CatchUp:   catchUp,
+		Truncated: truncated,
 		Lookback:  cfg.GraphLookback,
 		Trusted:   trusted,
 		Asked:     asked,
@@ -526,6 +528,27 @@ func warnUnvouched(msg graph.Message, why string) {
 	log.Printf("mail from %s is not trusted: %s. If every genuine message from this sender says this, "+
 		"mail reaches Exchange Online through a gateway that hides the sender: fix the connector, or list the "+
 		"sender's domain in %s", safelog.Line(msg.From), why, graph.UnauthenticatedSendersEnv)
+}
+
+// readOutcome says what the mailbox read's error means for the run: fatal is
+// why it stops ("" to go on), and truncated is a read that stopped at its page
+// limit with more mail in the window.
+//
+// A truncated read is not fatal. Stopping the daily would let anyone with a
+// few thousand messages suppress the brief every morning. So the brief goes
+// out from what was read, ledgers what was read, and says PARTIAL WINDOW at
+// its top (report.Scan.Truncated); run-digest posts an ERROR to the board and does not move the daily's read start past the
+// unread mail, so the next daily reads back over the same window until the
+// read is whole and reaches the older mail - a trusted feed's advisory the
+// flood pushed out of it included (Prime threat 14508218).
+func readOutcome(err error) (truncated bool, fatal string) {
+	switch {
+	case err == nil:
+		return false, ""
+	case errors.Is(err, graph.ErrTruncated):
+		return true, ""
+	}
+	return false, "graph read failed: " + safelog.Line(err.Error())
 }
 
 // triageSenders is the threat-intel sender list: TRIAGE_SENDERS, or

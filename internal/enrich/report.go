@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/zany2dmax/cti-agent/internal/msgref"
 )
 
 // cveRE is a whole CVE ID. \d{4,}: the sequence number has a four-digit
@@ -132,12 +134,16 @@ type Subject struct {
 	HasCVE   bool   `json:"has_cve"`
 	Received string `json:"received"`
 	Subject  string `json:"subject"`
+	// Ref is the message's msgref.Of, from the Ref column; empty in
+	// a report written before the column existed.
+	Ref string `json:"ref,omitempty"`
 }
 
 const subjectsHeading = "## Emails read this run"
 
 // ParseSubjects reads the "Emails read this run" table the agent appends:
-// CVE? | Received | Subject. A report without it gives an empty list.
+// CVE? | Received | Ref | Subject, or CVE? | Received | Subject in a report
+// written before the Ref column. A report without it gives an empty list.
 //
 // Cells are split on unescaped pipes only, as in ParseReport: the agent
 // writes a pipe inside a subject as \|. The Python lane split on every
@@ -154,6 +160,7 @@ func ParseSubjects(path string) []Subject {
 	if i < 0 {
 		return out
 	}
+	withRef := false
 	for _, line := range strings.Split(text[i+len(subjectsHeading):], "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "|") || strings.HasPrefix(line, "|---") {
@@ -167,13 +174,28 @@ func ParseSubjects(path string) []Subject {
 		for k := range cells {
 			cells[k] = strings.TrimSpace(cells[k])
 		}
-		if len(cells) < 3 || cells[0] == "CVE?" {
+		if len(cells) >= 3 && cells[0] == "CVE?" {
+			withRef = len(cells) >= 4 && cells[2] == "Ref"
 			continue
+		}
+		if len(cells) < 3 {
+			continue
+		}
+		subj, ref := cells[2], ""
+		if withRef {
+			if len(cells) < 4 {
+				continue
+			}
+			subj, ref = cells[3], cells[2]
+			if !msgref.Valid(ref) {
+				ref = ""
+			}
 		}
 		out = append(out, Subject{
 			HasCVE:   strings.ToLower(cells[0]) == "yes",
 			Received: cells[1],
-			Subject:  strings.ReplaceAll(cells[2], "\\|", "|"),
+			Subject:  strings.ReplaceAll(subj, "\\|", "|"),
+			Ref:      ref,
 		})
 	}
 	return out
@@ -193,6 +215,9 @@ var metaFields = []struct {
 	{"cves_found", regexp.MustCompile("Distinct CVEs extracted:\\s*`([^`]+)`")},
 	{"provider", regexp.MustCompile("Lookup provider:\\s*`([^`]+)`")},
 	{"generated", regexp.MustCompile("Generated:\\s*`([^`]+)`")},
+	// Only in a report whose mailbox read stopped short: the brief says
+	// PARTIAL WINDOW at its top (Prime threat 14508218).
+	{"partial", regexp.MustCompile("Partial window:\\s*`(\\d+)`")},
 }
 
 // ParseMeta pulls the header facts from the first 4000 characters of the

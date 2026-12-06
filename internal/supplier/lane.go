@@ -2,6 +2,7 @@ package supplier
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -207,11 +208,27 @@ func lastChance(newest, since time.Time) bool {
 
 // ownMessages splits a thread into the messages that could be a request and
 // the fleet's own automatic ones; the mailbox's own mail is in neither.
+//
+// Both drops need the receiving server to vouch for the sender (see
+// graph.AddressedMessage.Vouched): a message carrying the fleet's signed
+// header, or one from the mailbox's address or the digest sender that
+// Exchange took from a signed-in sender or that passed DMARC. On the From
+// header alone, anyone who got a forged From of the mailbox or of the digest
+// sender delivered had their message left out before judgement and filing
+// (Prime threat 14508219). A message that claims one of those senders without
+// that evidence is kept, and is judged like any other.
+//
+// The digest may instead have its From domain listed in
+// FLEET_UNAUTHENTICATED_SENDERS (graph.AddressedMessage.VouchedOrListed), for
+// a tenant whose gateway hides the digest's real sender from Exchange; that
+// acceptance is written to the audit trail, as in the other lanes. The
+// mailbox's own address is never accepted on that list.
 func ownMessages(t thread, mailbox string, isAutomatic func(from, subject string) bool) (mine, automatic thread) {
 	for _, m := range t {
 		switch {
-		case strings.EqualFold(strings.TrimSpace(m.From), strings.TrimSpace(mailbox)):
-		case isAutomatic != nil && isAutomatic(m.From, m.Subject):
+		case m.SelfVerified:
+		case strings.EqualFold(strings.TrimSpace(m.From), strings.TrimSpace(mailbox)) && m.Vouched():
+		case isAutomatic != nil && isAutomatic(m.From, m.Subject) && m.VouchedOrListed():
 			automatic = append(automatic, m)
 		default:
 			mine = append(mine, m)
@@ -282,7 +299,9 @@ func Collect(ctx context.Context, mail Mail, src Source, p Policy, cfg Config, s
 // (the mail filter's quarantine digest): such a message is not a request and is
 // left out, and the Automatic count is those inside the window so the digest
 // can say how many were skipped. It decides by sender address and subject only,
-// never by what a message says, so nothing a requester writes can use it.
+// never by what a message says, so nothing a requester writes can use it; and
+// it is applied only to a message the receiving server vouches for (see
+// ownMessages), so a forged From cannot use it either.
 //
 // Read records each message inside the window (not the older ones read for
 // context) with what was done with it. The mailbox's own mail is not listed.
@@ -398,6 +417,28 @@ func CollectRead(ctx context.Context, mail Mail, src Source, p Policy, cfg Confi
 	return out, nil
 }
 
+// maxListingsPerThread is the most messages of one thread whose attachments
+// are listed in one run. Past it the thread is reported with its form
+// unreadable rather than listing on (Prime threat 14508216).
+const maxListingsPerThread = 10
+
+// messageCaused is true for a listing error the message itself causes: more
+// attachments, or a bigger listing, than the lane reads. Retrying would fail
+// the same way, so the thread is reported instead of the run failing.
+func messageCaused(err error) bool {
+	return errors.Is(err, graph.ErrTooManyAttachments) || errors.Is(err, graph.ErrResponseTooLarge)
+}
+
+// listingFailure is the reason given for a message whose attachments could not
+// be listed. Fixed words: the error itself can carry a Graph URL, and this goes
+// into the digest and the Jira item.
+func listingFailure(err error) string {
+	if errors.Is(err, graph.ErrTooManyAttachments) {
+		return "not listed: more attachments than the lane lists for one message"
+	}
+	return "not listed: the attachment list is larger than the lane reads"
+}
+
 func buildItem(ctx context.Context, t thread, src Source, p Policy, cfg Config) (Item, error) {
 	req := Request{ConversationID: t[0].ConversationID, State: StateNone}
 	primary := t[0]
@@ -405,7 +446,7 @@ func buildItem(ctx context.Context, t thread, src Source, p Policy, cfg Config) 
 	sawUnreadable := false
 	var unreadableMsg *graph.AddressedMessage
 
-	opened := 0
+	opened, listed := 0, 0
 	for i := range t {
 		m := t[i]
 		if !m.HasAttachments {
@@ -417,10 +458,38 @@ func buildItem(ctx context.Context, t thread, src Source, p Policy, cfg Config) 
 		if opened >= maxFormsPerThread {
 			break // every one opened failed to read, so sawUnreadable is set
 		}
+		// Listing costs a Graph call even when nothing is opened, so the
+		// listings of one thread are bounded too.
+		if listed >= maxListingsPerThread {
+			skipped = append(skipped, Skipped{Name: "(attachments of later messages)", Reason: "not listed: too many messages with attachments in one thread"})
+			sawUnreadable = true
+			if unreadableMsg == nil {
+				unreadableMsg = &t[i]
+			}
+			break
+		}
+		listed++
 		reads, sk, err := ReadForms(ctx, src, p, m.ID)
 		opened += len(reads)
 		if err != nil {
-			return Item{}, fmt.Errorf("reading the attachments of %q: %w", oneLine(m.Subject, 60), err)
+			// Throttling, a 5xx, a timeout, a network error or the run's
+			// deadline are not this message's doing: the run fails as before,
+			// nothing is recorded as seen, and the next run tries again.
+			if !messageCaused(err) {
+				return Item{}, fmt.Errorf("reading the attachments of %q: %w", oneLine(m.Subject, 60), err)
+			}
+			// A list the message itself makes too long or too big costs this
+			// thread only. One such message failed the whole collect, so no
+			// digest was sent and no seen state written, run after run while
+			// it stayed in the window (Prime threat 14508216). The thread is
+			// reported with its form unreadable, an Unsure for a person, like
+			// any other form the lane cannot read.
+			skipped = append(skipped, Skipped{Name: "(attachments of one message)", Reason: listingFailure(err)})
+			sawUnreadable = true
+			if unreadableMsg == nil {
+				unreadableMsg = &t[i]
+			}
+			continue
 		}
 		skipped = append(skipped, sk...)
 		for _, r := range reads {
@@ -467,6 +536,7 @@ func buildItem(ctx context.Context, t thread, src Source, p Policy, cfg Config) 
 	}
 
 	req.MessageID, req.Subject, req.From, req.Received = primary.ID, primary.Subject, primary.From, primary.Received
+	req.SenderVouched = primary.Vouched()
 	req.LastReceived = t[len(t)-1].Received
 	req.Skipped = skipped
 
@@ -479,12 +549,20 @@ func buildItem(ctx context.Context, t thread, src Source, p Policy, cfg Config) 
 		// The reply's sender as a domain, never an address: the model is told the
 		// same about the thread's starter (see senderDomain).
 		replies = append(replies, fmt.Sprintf("REPLY from %s: %s", senderDomain(m.From), oneLine(m.BodyText, 1000)))
+		// A reply whose sender is not staff, or whose staff From the receiving
+		// server does not stand behind, put words in front of the model that
+		// staff did not write: a No cannot rest on them (Prime threat
+		// 14508220; see judge).
+		if !cfg.internalSender(m.From) || !m.Vouched() {
+			req.OutsideText = true
+		}
 	}
 	if len(replies) > 0 {
 		body += "\n\n" + strings.Join(replies, "\n")
 	}
 	in := Input{MessageID: req.MessageID, Received: req.Received.UTC().Format(time.RFC3339),
-		Sender: req.From, Subject: req.Subject, Body: body, State: req.State, Form: req.Form}
+		Sender: req.From, Subject: req.Subject, Body: body, State: req.State, Form: req.Form,
+		SenderVouched: req.SenderVouched, OutsideText: req.OutsideText}
 	if phrase := cfg.HoldPhrase(in); phrase != "" {
 		return Item{Request: req, Held: phrase, Messages: refs(t)}, nil
 	}
@@ -542,7 +620,8 @@ func Finish(ctx context.Context, items []Item, results map[int][]byte, cfg Confi
 				Reason: "No judgement was available for this request, so it needs a person.",
 				Notes:  []string{"no model judgement was run"}}
 		} else {
-			in := Input{MessageID: req.MessageID, Sender: req.From, Subject: req.Subject, State: req.State, Form: req.Form}
+			in := Input{MessageID: req.MessageID, Sender: req.From, Subject: req.Subject, State: req.State, Form: req.Form,
+				SenderVouched: req.SenderVouched, OutsideText: req.OutsideText}
 			req.Decision = judgeAgainst(raw, in, it.Source, cfg)
 		}
 

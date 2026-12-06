@@ -588,7 +588,7 @@ internal/health/               the lane health contract: the report, the org's d
 internal/version/              the build stamp every command reports
 internal/safelog/              makes attacker-influenced text safe for a log record
 internal/cli/                  the --dry-run / --for-real rule every command that changes something follows
-internal/httpx/                the one way to build an HTTP client: TLS 1.2 floor, https only, no downgrade redirects
+internal/httpx/                the one way to build an HTTP client: TLS 1.2 floor, https only, no downgrade redirects; capped body reads
 internal/statefile/            validated, atomic writes of the fleet's own state files
 internal/audit/                the audit trail: RFC 5424 syslog lines, retention, optional forwarding
 internal/useragent/            the User-Agent the fleet sends, naming its contact mailbox
@@ -611,6 +611,7 @@ internal/layout/               where the fleet is installed (code, config, state
 internal/jira/                 Jira client and the one-ticket-per-CVE policy
 internal/patchtuesday/         release dates, source parsing, exposure, QQL, manifest
 internal/mailbox/              processed-message log and the cleanup decision table
+internal/msgref/               a short hash of a mailbox message id, so a report can name a message without carrying the id
 internal/brief/                the digest email: subject, HTML and text, read from the enriched JSON
 internal/emailkit/             the fleet email look (tokens.json is the palette, shared with the digest): header band, lead, tiles, cards, footer
 internal/attribution/          the FLEET_ATTRIBUTION / FLEET_REPO_URL credit line

@@ -15,7 +15,7 @@ func twoItems() []supplier.Item {
 	mk := func(id, name string) supplier.Item {
 		r := supplier.Request{MessageID: id, ConversationID: "conv-" + id, Subject: "New supplier request",
 			From: "a@example.test", Received: time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC),
-			State: supplier.StateRead, Form: &supplier.Form{Name: name, Notes: "x"}}
+			State: supplier.StateRead, Form: &supplier.Form{Name: name, Notes: "x"}, SenderVouched: true}
 		in := supplier.Input{MessageID: id, Sender: r.From, Subject: r.Subject, State: r.State, Form: r.Form, Body: "x"}
 		return supplier.Item{Request: r, Input: supplier.Render(in, supplier.Config{}), Source: in.Source()}
 	}

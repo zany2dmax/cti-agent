@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
+	"github.com/zany2dmax/cti-agent/internal/msgref"
 )
 
 // namedNow stands in for Python's datetime.now().
@@ -1152,5 +1153,35 @@ func TestMailTriageEvaluatedIsMarked(t *testing.T) {
 	mustContain(t, html, "2 evaluated by advisory triage")
 	if strings.Count(html, "&mdash;</span>") != 2 {
 		t.Errorf("the not-intel and untriaged rows should keep the plain dash:\n%s", html)
+	}
+}
+
+// A triage result with a message id marks only the row with that message's
+// ref. Another mail with the same subject in the same minute is not marked,
+// and a row with no ref cannot borrow the mark through subject and minute
+// (Prime threat 14508211). A result with no id still falls back to them.
+func TestTheADVMarkIsKeyedOnTheMessageID(t *testing.T) {
+	ref := msgref.Of("AAMkAGI2-advisory-1")
+	other := msgref.Of("AAMkAGI2-lookalike-2")
+	d := decodeObj(t, `{"generated": "2026-09-02T00:00:00+00:00", "source_meta": {},
+		"counts": {"Sev5": 0, "Sev4": 0, "Sev3": 0, "Sev2": 0, "Sev1": 0}, "total": 0, "findings": [],
+		"email_subjects": [
+			{"has_cve": false, "received": "2026-11-22 05:10", "subject": "Vendor advisory: patch now", "ref": "`+ref+`"},
+			{"has_cve": false, "received": "2026-11-22 05:10", "subject": "Vendor advisory: patch now", "ref": "`+other+`"},
+			{"has_cve": false, "received": "2026-11-22 05:10", "subject": "Vendor advisory: patch now"},
+			{"has_cve": false, "received": "2026-11-22 05:50", "subject": "Old-style result", "ref": "`+other+`"}]}`)
+	d["_kind"] = "daily"
+	d["_advisories"] = obj{"results": []any{
+		obj{"message_id": "AAMkAGI2-advisory-1", "subject": "Vendor advisory: patch now",
+			"received": "2026-11-22T05:10:41Z", "verdicts": obj{"verdicts": []any{}}},
+		obj{"subject": "Old-style result", "received": "2026-11-22T05:50:00Z", "verdicts": obj{"verdicts": []any{}}},
+	}}
+	html := subjectsSection(d)
+	if n := strings.Count(html, ">ADV</a>"); n != 2 {
+		t.Errorf("%d ADV marks, want 2 (the advisory by id, the id-less result by subject):\n%s", n, html)
+	}
+	mustContain(t, html, "2 evaluated by advisory triage")
+	if strings.Count(html, "&mdash;</span>") != 2 {
+		t.Errorf("the look-alike rows should keep the plain dash:\n%s", html)
 	}
 }

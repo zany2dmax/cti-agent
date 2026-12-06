@@ -199,8 +199,8 @@ func Parse(data []byte) (Form, error) {
 		// line). A hint under a label starts at the label's own column, so it
 		// is not mistaken for one.
 		if cur != nil && col > curCol {
-			if v := join(r.Cells[col:]); v != "" {
-				vals[cur.key] = joinParts(vals[cur.key], v)
+			if v := join(r.Cells[col:]); v != "" && !strings.HasSuffix(vals[cur.key], fieldCut) {
+				vals[cur.key] = capField(joinParts(vals[cur.key], v))
 			}
 			continue
 		}
@@ -210,7 +210,7 @@ func Parse(data []byte) (Form, error) {
 			continue
 		}
 		cur, curCol = fl, col
-		vals[fl.key] = join(r.Cells[col+1:])
+		vals[fl.key] = capField(join(r.Cells[col+1:]))
 		if strings.Contains(label, "*") {
 			// The field's own name, not the cell's text: the cell is whatever the
 			// requester typed, and this name goes into Jira wiki markup and the
@@ -235,6 +235,29 @@ func Parse(data []byte) (Form, error) {
 		}
 	}
 	return f, nil
+}
+
+// maxFieldChars bounds one answer on the form. A real answer is a line or
+// two; one cell (or a long run of continuation rows) could hold megabytes,
+// which went whole into the Jira description and its overflow comments, and
+// into the model's input for the notes (Prime threat 14508217). An answer
+// over the bound is cut at a character boundary and ends with fieldCut, so a
+// reader can see it was cut.
+const maxFieldChars = 1000
+
+// fieldCut ends an answer cut at maxFieldChars.
+const fieldCut = " [cut: the answer on the form is longer than 1000 characters]"
+
+// capField cuts s to maxFieldChars characters, marking the cut.
+func capField(s string) string {
+	n := 0
+	for i := range s {
+		if n == maxFieldChars {
+			return s[:i] + fieldCut
+		}
+		n++
+	}
+	return s
 }
 
 // join joins the non-empty cells with a space.

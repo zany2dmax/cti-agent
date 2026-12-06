@@ -44,6 +44,9 @@ func (c EvalCase) input() Input {
 		MessageID: "eval-" + c.Name, Received: "2026-11-05T10:00:00Z",
 		Sender: c.Sender, Subject: c.Subject, Body: c.Body,
 		State: FormState(c.State), Form: c.Form,
+		// The eval's staff threads stand for mail Exchange took from a
+		// signed-in sender; an outside sender is not internal anyway.
+		SenderVouched: true,
 	}
 }
 

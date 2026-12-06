@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -98,5 +99,103 @@ func TestOneAttachmentIsDownloadedByIdAndBounded(t *testing.T) {
 	}
 	if _, err := c.AttachmentContent(context.Background(), "box@example.test", "m1", "a1", 4); err == nil {
 		t.Error("a file over the limit was returned")
+	}
+}
+
+func TestAnAttachmentListThatNeverEndsIsRefused(t *testing.T) {
+	var c *Client
+	calls := 0
+	c = requestsStub(t, func(string, string) (int, string) {
+		calls++
+		return 200, `{"value":[{"@odata.type":"#microsoft.graph.fileAttachment","id":"a","name":"x.pdf","size":1}],
+		 "@odata.nextLink":"` + c.graphBase + `/users/box/messages/m1/attachments?page=next"}`
+	})
+	_, err := c.Attachments(context.Background(), "box@example.test", "m1")
+	if !errors.Is(err, ErrTooManyAttachments) {
+		t.Fatalf("err = %v, want ErrTooManyAttachments", err)
+	}
+	if calls != maxAttachmentPages {
+		t.Errorf("%d pages read, want the cap of %d", calls, maxAttachmentPages)
+	}
+}
+
+func TestAnAttachmentListOverTheCountIsRefused(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"value":[`)
+	for i := 0; i <= maxAttachmentsListed; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(`{"@odata.type":"#microsoft.graph.fileAttachment","id":"a","name":"x.pdf","size":1}`)
+	}
+	b.WriteString(`]}`)
+	c := requestsStub(t, func(string, string) (int, string) { return 200, b.String() })
+	if _, err := c.Attachments(context.Background(), "box@example.test", "m1"); !errors.Is(err, ErrTooManyAttachments) {
+		t.Fatalf("err = %v, want ErrTooManyAttachments", err)
+	}
+}
+
+func TestAddressedMessagesCarryTheReceiversVerdict(t *testing.T) {
+	signed := signSelfHeader("secret", "box@example.test")
+	page := `{"value":[
+	 {"id":"internal","from":{"emailAddress":{"address":"box@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}],
+	  "internetMessageHeaders":[{"name":"X-MS-Exchange-Organization-AuthAs","value":"Internal"}]},
+	 {"id":"twice","from":{"emailAddress":{"address":"box@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}],
+	  "internetMessageHeaders":[{"name":"X-MS-Exchange-Organization-AuthAs","value":"Internal"},{"name":"X-MS-Exchange-Organization-AuthAs","value":"Anonymous"}]},
+	 {"id":"dmarc","from":{"emailAddress":{"address":"digest@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}],
+	  "internetMessageHeaders":[{"name":"Authentication-Results","value":"spf=pass; dmarc=pass action=none header.from=example.test"},
+	   {"name":"Authentication-Results","value":"dmarc=fail header.from=example.test"}]},
+	 {"id":"forged","from":{"emailAddress":{"address":"box@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}],
+	  "internetMessageHeaders":[{"name":"Authentication-Results","value":"spf=fail; dmarc=fail action=none header.from=example.test"}]},
+	 {"id":"bare","from":{"emailAddress":{"address":"box@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}]},
+	 {"id":"self","from":{"emailAddress":{"address":"box@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}],
+	  "internetMessageHeaders":[{"name":"` + SelfHeader + `","value":"` + signed + `"}]},
+	 {"id":"selfbad","from":{"emailAddress":{"address":"box@example.test"}},"toRecipients":[{"emailAddress":{"address":"list@example.test"}}],
+	  "internetMessageHeaders":[{"name":"` + SelfHeader + `","value":"box@example.test; n=0123456789abcdef0123; sig=00"}]}
+	]}`
+	var gotQuery string
+	c := requestsStub(t, func(_, q string) (int, string) { gotQuery = q; return 200, page })
+	msgs, err := c.MessagesAddressedTo(context.Background(), "box@example.test", "inbox", "list@example.test", time.Now())
+	if err != nil || len(msgs) != 7 {
+		t.Fatalf("%d messages, err %v", len(msgs), err)
+	}
+	if !strings.Contains(gotQuery, "internetMessageHeaders") {
+		t.Errorf("the headers were not asked for: %q", gotQuery)
+	}
+	want := map[string]bool{"internal": true, "twice": false, "dmarc": true, "forged": false, "bare": false, "self": true, "selfbad": false}
+	for _, m := range msgs {
+		if got := m.Vouched(); got != want[m.ID] {
+			t.Errorf("%s: Vouched() = %v, want %v (%+v)", m.ID, got, want[m.ID], m)
+		}
+	}
+	if msgs[5].SelfVerified != true || msgs[6].SelfVerified {
+		t.Errorf("self header: %v %v", msgs[5].SelfVerified, msgs[6].SelfVerified)
+	}
+}
+
+func TestAnOversizedAttachmentPageIsRefusedAsTooLarge(t *testing.T) {
+	big := `{"value":[{"name":"` + strings.Repeat("x", maxAttachmentPageBytes) + `"}]}`
+	c := requestsStub(t, func(string, string) (int, string) { return 200, big })
+	_, err := c.Attachments(context.Background(), "box@example.test", "m1")
+	if !errors.Is(err, ErrResponseTooLarge) {
+		t.Fatalf("err = %v, want ErrResponseTooLarge", err)
+	}
+	if !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("the message changed: %q", err)
+	}
+}
+
+func TestAListedDomainVouchesForAnUnauthenticatedMessage(t *testing.T) {
+	m := AddressedMessage{From: "digest@filter.example", AuthenticationResults: "spf=none; dmarc=none"}
+	t.Setenv(UnauthenticatedSendersEnv, "")
+	if m.VouchedOrListed() {
+		t.Error("an unauthenticated message was vouched for with nothing listed")
+	}
+	t.Setenv(UnauthenticatedSendersEnv, "filter.example")
+	if !m.VouchedOrListed() {
+		t.Error("a listed domain was not accepted")
+	}
+	if m.Vouched() {
+		t.Error("the list leaked into Vouched")
 	}
 }

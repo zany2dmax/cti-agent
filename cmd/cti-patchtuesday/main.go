@@ -272,13 +272,8 @@ func main() {
 		if s.Fetched {
 			anyFetched = true
 		}
-		switch {
-		case s.Err != "" && s.Optional:
-			fmt.Fprintf(os.Stderr, "cti-patchtuesday: optional source %s not read (%s): %s\n",
-				s.Name, s.Err, s.URL)
-		case s.Err != "":
-			fmt.Fprintf(os.Stderr, "cti-patchtuesday: %s unavailable (%s): %s\n",
-				s.Name, s.Err, s.URL)
+		if line := sourceFailure(s); line != "" {
+			fmt.Fprintln(os.Stderr, line)
 		}
 	}
 	if !anyFetched {
@@ -296,7 +291,7 @@ func main() {
 			len(d.MSRC.Exploited), len(d.MSRC.Disclosed))
 	}
 	for _, c := range d.CrossCheck {
-		fmt.Fprintf(os.Stderr, "cti-patchtuesday:   cross-check: %s\n", c)
+		fmt.Fprintf(os.Stderr, "cti-patchtuesday:   cross-check: %s\n", safelog.Line(c))
 	}
 	fmt.Fprintf(os.Stderr, "cti-patchtuesday: %s - %d CVE(s) in the sources, "+
 		"%d QID(s) published in the review\n",
@@ -318,7 +313,7 @@ func main() {
 	// come from, so the discrepancy could only be investigated by reading code.
 	for _, k := range []string{"total", "critical", "important", "zero_days", "products", "categories", "qql"} {
 		if v := d.From[k]; v != "" {
-			fmt.Fprintf(os.Stderr, "cti-patchtuesday:   %-10s <- %s\n", k, v)
+			fmt.Fprintf(os.Stderr, "cti-patchtuesday:   %-10s <- %s\n", k, safelog.Line(v))
 		}
 	}
 
@@ -339,12 +334,13 @@ func main() {
 			// as "not measured" rather than left as a zero-value Exposure,
 			// which the email would otherwise have rendered as a finding about
 			// the KnowledgeBase.
-			fmt.Fprintf(os.Stderr, "cti-patchtuesday: Qualys correlation failed: %v\n", err)
-			report.Exposure = patchtuesday.Unmeasured(err.Error())
+			why := safelog.Line(err.Error())
+			fmt.Fprintf(os.Stderr, "cti-patchtuesday: Qualys correlation failed: %s\n", why)
+			report.Exposure = patchtuesday.Unmeasured(why)
 			d.Sources = append(d.Sources, patchtuesday.Source{
 				Name: "Qualys Host Detection (exposure)",
 				Role: patchtuesday.RoleExposure, URL: "-",
-				Err: err.Error(),
+				Err: why,
 			})
 		}
 	}
@@ -485,6 +481,22 @@ func writeManifest(d *patchtuesday.Digest, report *patchtuesday.Report,
 	fmt.Fprintf(os.Stderr,
 		"cti-patchtuesday: wrote %s (%d CVEs, unsent until --mark-sent)\n",
 		filepath.Base(mpath), len(d.CVEs))
+}
+
+// sourceFailure is the stderr line for a source that could not be read, ""
+// for one that was. Err and URL can carry a publisher's or a scanner's text
+// (a listing-page href, a response body), so each is one record on one line
+// (Prime threats 14508208, 14508209).
+func sourceFailure(s patchtuesday.Source) string {
+	switch {
+	case s.Err != "" && s.Optional:
+		return fmt.Sprintf("cti-patchtuesday: optional source %s not read (%s): %s",
+			safelog.Line(s.Name), safelog.Line(s.Err), safelog.Line(s.URL))
+	case s.Err != "":
+		return fmt.Sprintf("cti-patchtuesday: %s unavailable (%s): %s",
+			safelog.Line(s.Name), safelog.Line(s.Err), safelog.Line(s.URL))
+	}
+	return ""
 }
 
 // discoverBleeping finds the article URL. The slug embeds the flaw count

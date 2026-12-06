@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zany2dmax/cti-agent/internal/msgref"
 	"github.com/zany2dmax/cti-agent/internal/vulnlookup"
 )
 
@@ -89,10 +90,15 @@ func redactHosts(hosts []string, mode, salt string) string {
 // interesting part - 40 emails yielding 2 CVEs and 3 emails yielding 21 are
 // very different days.
 type Scan struct {
-	Messages  int  // every message Graph returned in the window
-	WithCVEs  int  // how many of those actually mentioned a CVE
-	CVEsFound int  // distinct CVE IDs extracted
-	Truncated bool // set if the provider capped results (should not happen; we paginate)
+	Messages  int // every message Graph returned in the window
+	WithCVEs  int // how many of those actually mentioned a CVE
+	CVEsFound int // distinct CVE IDs extracted
+	// Truncated is a mailbox read that stopped at its page limit with more
+	// mail in the window: Messages were read, older mail was not. The header
+	// says PARTIAL WINDOW, which the brief puts at its top and run-digest
+	// reads to keep the daily's read start where it was (Prime threat
+	// 14508218).
+	Truncated bool
 
 	// Subjects is what was actually read, newest first. The digest lists these
 	// so "N emails" can be checked rather than taken on trust - the single
@@ -147,6 +153,7 @@ func (s Scan) mailSource(cve string) string {
 
 // ScannedEmail is one message the pass looked at.
 type ScannedEmail struct {
+	ID       string // the Graph message id; written as its msgref.Of
 	Subject  string
 	Received time.Time
 	HasCVE   bool
@@ -166,6 +173,13 @@ func WriteMarkdownScan(path string, mailbox string, since time.Time, scan Scan, 
 	b.WriteString("# CTI / CVE Daily Report\n\n")
 	fmt.Fprintf(&b, "- Mailbox: `%s`\n", mailbox)
 	fmt.Fprintf(&b, "- Lookback since: `%s`\n", since.Format(time.RFC3339))
+	if scan.Truncated {
+		// Machine-read: cti-enrich takes the count for the brief's banner,
+		// run-digest the count and the window start.
+		fmt.Fprintf(&b, "- Partial window: `%d` messages read; older mail in the window was not read\n",
+			scan.Messages)
+		fmt.Fprintf(&b, "- Window start (epoch): `%d`\n", since.Unix())
+	}
 	if scan.CatchUp {
 		fmt.Fprintf(&b,
 			"- **CATCH-UP RUN**: window widened to `%s` with `--lookback`, not the "+
@@ -292,7 +306,7 @@ func WriteMarkdownScan(path string, mailbox string, since time.Time, scan Scan, 
 		b.WriteString("\n## Emails read this run\n\n")
 		fmt.Fprintf(&b, "%d message(s) in the window, %d mentioning a CVE.\n\n",
 			scan.Messages, scan.WithCVEs)
-		b.WriteString("| CVE? | Received | Subject |\n|---|---|---|\n")
+		b.WriteString("| CVE? | Received | Ref | Subject |\n|---|---|---|---|\n")
 		for _, e := range scan.Subjects {
 			mark := "-"
 			if e.HasCVE {
@@ -302,8 +316,12 @@ func WriteMarkdownScan(path string, mailbox string, since time.Time, scan Scan, 
 			if subj == "" {
 				subj = "(no subject)"
 			}
-			fmt.Fprintf(&b, "| %s | %s | %s |\n",
-				mark, e.Received.Format("2006-01-02 15:04"), escape(subj))
+			ref := msgref.Of(e.ID)
+			if ref == "" {
+				ref = "-"
+			}
+			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n",
+				mark, e.Received.Format("2006-01-02 15:04"), ref, escape(subj))
 		}
 		b.WriteString("\n")
 	}

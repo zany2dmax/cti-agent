@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
+	"github.com/zany2dmax/cti-agent/internal/msgref"
 )
 
 var rule68 = strings.Repeat("-", 68)
@@ -32,7 +33,7 @@ func subjectsSection(data obj) string {
 		if truthy(get(e, "has_cve")) {
 			marks = append(marks, "<span style='color:#b3001b;font-weight:700'>CVE</span>")
 		}
-		if evaluated[mailKey(sget(e, "subject"), sget(e, "received"))] {
+		if evaluated.has(e) {
 			marks = append(marks, "<a href='#sec-advisories' style='color:#6b46c1;font-weight:700;"+
 				"text-decoration:none' title='advisory triage evaluated it: see FLEET ADVISORIES'>ADV</a>")
 		}
@@ -57,7 +58,7 @@ func subjectsSection(data obj) string {
 		if truthy(get(e, "has_cve")) {
 			nCVE++
 		}
-		if evaluated[mailKey(sget(e, "subject"), sget(e, "received"))] {
+		if evaluated.has(e) {
 			nADV++
 		}
 	}
@@ -77,11 +78,13 @@ func subjectsSection(data obj) string {
   </td></tr>`, len(subs), nCVE, htmlEscape(advCount), rows.String(), more)
 }
 
-// mailKey matches a line of the emails-read list with advisory triage's
-// result for the same message: the subject's first 200 characters with every
-// space and control character removed (the report turns a line break into a
-// space, triage drops it), and the minute it arrived (UTC on both sides).
-// Neither side records the other's message id.
+// mailKey is the fallback match between a line of the emails-read list and
+// advisory triage's result for the same message, for a result that carries no
+// message id: the subject's first 200 characters with every space and control
+// character removed (the report turns a line break into a space, triage drops
+// it), and the minute it arrived (UTC on both sides). Another sender can copy
+// both, so it is used only when there is no id to match on (Prime threat
+// 14508211).
 func mailKey(subject, received string) string {
 	var b strings.Builder
 	n := 0
@@ -98,10 +101,24 @@ func mailKey(subject, received string) string {
 	return b.String() + "|" + cut(strings.ReplaceAll(received, "T", " "), 16)
 }
 
-// triagedMail is the mail advisory triage evaluated this run: a result with
-// verdicts, not set aside as not threat intel and not left untriaged.
-func triagedMail(data obj) map[string]bool {
-	out := map[string]bool{}
+// triaged is the mail advisory triage evaluated this run: a result with
+// verdicts, not set aside as not threat intel and not left untriaged. A
+// result with a message id is keyed by its msgref.Of and matches only
+// the row with that ref; only a result without one falls back to mailKey.
+type triaged struct {
+	refs map[string]bool
+	keys map[string]bool
+}
+
+func (t triaged) has(e any) bool {
+	if ref := sget(e, "ref"); ref != "" && t.refs[ref] {
+		return true
+	}
+	return t.keys[mailKey(sget(e, "subject"), sget(e, "received"))]
+}
+
+func triagedMail(data obj) triaged {
+	out := triaged{refs: map[string]bool{}, keys: map[string]bool{}}
 	rep, ok := data["_advisories"].(obj)
 	if !ok {
 		return out
@@ -111,7 +128,11 @@ func triagedMail(data obj) map[string]bool {
 		if !ok || truthy(r["not_threat_intel"]) || truthy(r["not_triaged"]) || r["verdicts"] == nil {
 			continue
 		}
-		out[mailKey(str(or(r["subject"], "")), str(or(r["received"], "")))] = true
+		if ref := msgref.Of(sget(r, "message_id")); ref != "" {
+			out.refs[ref] = true
+			continue
+		}
+		out.keys[mailKey(str(or(r["subject"], "")), str(or(r["received"], "")))] = true
 	}
 	return out
 }

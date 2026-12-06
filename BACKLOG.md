@@ -34,6 +34,16 @@ The reuse work for 2.0 is built. What is left is checking it.
   `internal/appscan/redact.go`. Also: a `TMPDIR` set in a settings file moves the
   runners' staging out of PrivateTmp, so the runners could ignore one from
   there.
+- **Supplier lane: the technology-word check on the message text is dead at
+  finish** (from the review of the Prime 14508220 fix, 2026-12-06). `judge`
+  matches the tech terms against `in.Body`, but `Finish` rebuilds the Input
+  from the stored request without the body, so in production only the
+  subject and the form's name and notes are checked. Making it live as is
+  would match `DefaultTechTerms` ("data", "systems", "computer", "app",
+  "network") against signatures, disclaimers and quoted history and turn many
+  real Nos into Unsure items. It needs a body with signatures and quoted
+  history stripped, or a narrower word list for the body, and an eval run,
+  before it is switched on.
 
 ## Interfaces
 

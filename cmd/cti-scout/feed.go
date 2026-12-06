@@ -85,6 +85,13 @@ func parseXML(raw []byte) (*node, error) {
 			}
 			stack = append(stack, n)
 		case xml.EndElement:
+			// encoding/xml's strict mode rejects an unmatched end tag
+			// itself, but the pop must not rest on that: an empty stack
+			// here would be a slice-bounds panic that ends the whole scan
+			// (Prime threat 14508210).
+			if len(stack) == 0 {
+				return nil, errors.New("closing tag with no open element")
+			}
 			stack = stack[:len(stack)-1]
 		case xml.CharData:
 			if len(stack) == 0 {

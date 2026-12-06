@@ -9,7 +9,7 @@ import (
 func sampleRequest(verdict string) Request {
 	return Request{
 		MessageID: "m1", ConversationID: "conv-1", Subject: "New supplier request", From: "a@example.test",
-		Received: time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC), State: StateRead,
+		SenderVouched: true, Received: time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC), State: StateRead,
 		Form: &Form{Request: "New Supplier", Branch: "Plumbing", Class: "Expense", Name: "Example Gravel Co",
 			MonthlySpend: "1500", RequestedBy: "A. Requester", ApprovedBy: "A. Approver", Notes: "Concrete delivery",
 			Address: "1 Example Way", ARContact: "(800) 555-0100", RemitEmail: "remit@example.test"},

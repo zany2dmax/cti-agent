@@ -141,8 +141,12 @@ func BleepingURLCandidates(year int, month time.Month) []string {
 // BleepingListing is where to look for the real URL.
 const BleepingListing = "https://www.bleepingcomputer.com/tag/patch-tuesday/"
 
+// The slug's tail is URL path characters only: no whitespace, control
+// character, quote or angle bracket. It used to be [^"]*, which let a newline
+// in a listing's href through to the URL printed on stderr (Prime threat
+// 14508208).
 var reBleepingHref = regexp.MustCompile(
-	`href="(https://www\.bleepingcomputer\.com/news/microsoft/microsoft-[a-z]+-\d{4}-patch-tuesday-[^"]*)"`)
+	`href="(https://www\.bleepingcomputer\.com/news/microsoft/microsoft-[a-z]+-\d{4}-patch-tuesday-[A-Za-z0-9._~%/-]*)"`)
 
 // FindBleepingArticle picks this month's article out of a listing page.
 //

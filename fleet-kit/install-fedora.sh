@@ -76,6 +76,17 @@ _on_exit() {
 trap _on_exit EXIT
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The kit's path is written into root-owned scripts (cti-agent-update below)
+# and into sed expressions, so it must be a plain path: a directory named with
+# $(...), a backtick or a quote would otherwise run as root the next time the
+# updater did (Prime threat 14508221). The updater line is quoted with %q as
+# well; this refuses anything else odd before a single file is touched.
+case "$SRC" in
+  *[!A-Za-z0-9._/@+-]*)
+    printf 'REFUSING: the kit is at a path with characters other than letters, digits and . _ - / + @:\n  %q\n' "$SRC" >&2
+    echo "Clone it to a plain path, for example /root/cti-agent-kit, and run it from there." >&2
+    bail 2 ;;
+esac
 # WHERE THE FLEET GOES (layout.sh, docs/layout.md): CODE_DIR, CONF_DIR,
 # STATE_DIR, LOG_DIR (the audit trail; systemd units also create it), the
 # service account FLEET_USER and FLEET_GROUP, and AGENT_REPO, the Go source
@@ -1725,7 +1736,7 @@ WRAP
 #!/usr/bin/env bash
 # cti-agent-update - pull the kit and run the installer from it. Written by
 # install-fedora.sh. Say how: --dry-run (look) or --for-real (update).
-exec "$SRC/update-fedora.sh" "\$@"
+exec $(printf '%q' "$SRC/update-fedora.sh") "\$@"
 UPDATER
   chmod 0755 /usr/local/sbin/cti-agent-update
   ok "installed - update the box with: sudo cti-agent-update --for-real"

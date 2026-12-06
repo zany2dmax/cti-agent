@@ -46,10 +46,23 @@
 # FLEET_UPDATE_UID exists for the tests: it stands in for `id -u` so the root
 # check can be exercised without being root. install-fedora.sh checks root itself.
 # CTI_UPDATE_ROOT likewise puts every path the snapshot touches under a test
-# directory; on a box it is unset and the paths are the FHS ones.
+# directory; on a box it is unset and the paths are the FHS ones. It is a test
+# hook only: a root run refuses it (checked on bash's own EUID, which nothing in
+# the environment can change), because a prefix the caller chose would let them
+# point root's restore at any directory through a symlink (Prime threat
+# 14508222). And every directory a restore writes into must be a real
+# directory, never a link: see restore_targets_are_real.
 set -euo pipefail
 
 R="${CTI_UPDATE_ROOT:-}"
+if [ -n "$R" ]; then
+  if [ "$EUID" = 0 ]; then
+    echo "update-fedora: CTI_UPDATE_ROOT is for the tests and is refused when running as root; unset it" >&2
+    exit 2
+  fi
+  case "$R" in /*) ;; *) echo "update-fedora: CTI_UPDATE_ROOT must be an absolute path" >&2; exit 2 ;; esac
+  [ -d "$R" ] || { echo "update-fedora: CTI_UPDATE_ROOT is not a directory" >&2; exit 2; }
+fi
 SNAPS="$R/var/lib/cti-agent-update"
 UNITS="$R/etc/systemd/system"
 KEEP=3
@@ -122,6 +135,42 @@ lanes_running() {
     | awk '{print $1}' | grep -v '^cti-agent-alert@' || true
 }
 
+# no_link_on_path PATH - PATH is not a symbolic link, and with a test prefix
+# neither is any directory between the prefix and PATH. Without a prefix the
+# parents are the box's own root-owned directories (/opt, /etc), which may be
+# links on some systems and which only root can change.
+no_link_on_path() {
+  local path="$1" p part parts
+  [ -L "$path" ] && return 1
+  [ -n "$R" ] || return 0
+  case "$path" in "$R"/*) ;; *) return 1 ;; esac
+  p="$R"
+  IFS=/ read -r -a parts <<< "${path#"$R"/}"
+  for part in "${parts[@]}"; do
+    [ -n "$part" ] || continue
+    p="$p/$part"
+    [ -L "$p" ] && return 1
+  done
+  return 0
+}
+
+# restore_targets_are_real WITH_DB - every directory restore extracts or
+# copies into is a real directory, not a link tar or cp would follow as root.
+# The database's folder only when the database is put back (WITH_DB=1): a
+# hand rollback does not write there, so a state folder moved to another disk
+# behind a link does not stop it.
+restore_targets_are_real() {
+  local t targets=("$CODE" "$CONF" "$UNITS")
+  if [ "$1" = 1 ]; then targets+=("$(dirname "$STATE_DB")"); fi
+  for t in "${targets[@]}"; do
+    if ! no_link_on_path "$t"; then
+      echo "update-fedora: refusing to restore into $t: it, or a directory above it, is a symbolic link" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
 # restore SNAPSHOT KIT WITH_DB - put the snapshot back.
 restore() {
   local d="$1" kit="$2" with_db="$3" running
@@ -132,6 +181,7 @@ restore() {
     return 1
   fi
   case "$CODE" in /|"") echo "update-fedora: refusing to restore into '$CODE'" >&2; return 1 ;; esac
+  restore_targets_are_real "$with_db" || return 1
   git -C "$kit" reset --quiet --hard "$(cat "$d/kit-rev")"
   if [ -f "$d/agent-rev" ] && [ -d "$CODE/agent/.git" ]; then
     git -C "$CODE/agent" reset --quiet --hard "$(cat "$d/agent-rev")"

@@ -439,7 +439,9 @@ var limitEnv = map[string]string{"bash": "CHECKIN_MAX_BASH", "alert": "CHECKIN_M
 	"board_write": "CHECKIN_MAX_BOARD_WRITES", "board_archive": "CHECKIN_MAX_BOARD_ARCHIVES",
 	"db_write": "CHECKIN_MAX_DB_WRITES"}
 
-var beatIDRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}\z`)
+// beatIDRE: the id names the counter file, so a plain file name that starts
+// with a letter or digit (run-checkin's is <timestamp>-<pid>).
+var beatIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z`)
 
 func (g guard) limit(kind string) int {
 	v := g.getenv(limitEnv[kind])
@@ -479,6 +481,8 @@ var (
 	errJSON    = errors.New("json")
 	errValue   = errors.New("value")
 	errUnicode = errors.New("unicode")
+	// errNotPlain: the counter is a link, a FIFO, a device or a directory.
+	errNotPlain = errors.New("not a plain file")
 )
 
 // count adds one to the beat's counter for kind and returns a refusal when
@@ -513,12 +517,25 @@ func bump(dir, name, kind string, limit int) (bool, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, err
 	}
+	// Never through a link: a symlink planted at the counter's name (or at
+	// the directory) would make the truncate and write below land on any
+	// file the service account can write (Prime threat 14508207). O_NOFOLLOW
+	// refuses a link at the name; the checks after it refuse a linked
+	// directory, anything that is not a plain file, and a hard link.
+	if fi, err := os.Lstat(dir); err != nil {
+		return false, err
+	} else if !fi.IsDir() {
+		return false, errNotPlain
+	}
 	// #nosec G304 -- FLEET_HOME from run-checkin plus a checked beat id.
-	f, err := os.OpenFile(filepath.Join(dir, name), os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = f.Close() }()
+	if err := plainFile(f); err != nil {
+		return false, err
+	}
 	// With a deadline: a lock that never comes back would hang the hook, and
 	// the call is refused instead (the hook fails closed either way).
 	if err := lockWithin(f, lockWait); err != nil {
@@ -597,6 +614,22 @@ func bump(dir, name, kind string, limit int) (bool, error) {
 		return false, err
 	}
 	return over, nil
+}
+
+// plainFile refuses an open counter that is not a regular file with one
+// link: a FIFO or device, or a hard link to a file elsewhere.
+func plainFile(f *os.File) error {
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return errNotPlain
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Nlink != 1 {
+		return errNotPlain
+	}
+	return nil
 }
 
 func readAll(f *os.File) ([]byte, error) {

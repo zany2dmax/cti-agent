@@ -28,3 +28,31 @@ func TestMSRCBlogPageIsNotAFeed(t *testing.T) {
 		t.Errorf("BOM feed: %+v", items)
 	}
 }
+
+// An unmatched closing tag, at the start or after the root, is a parse
+// failure and never a panic that ends the scan (Prime threat 14508210).
+func TestUnmatchedClosingTagIsAParseFailureNotAPanic(t *testing.T) {
+	for _, raw := range []string{
+		"</rss>",
+		"</item><rss><channel></channel></rss>",
+		"<rss><channel></channel></rss></rss>",
+		"<rss><channel></channel></rss></extra>",
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("parseXML(%q) panicked: %v", raw, r)
+				}
+			}()
+			if root, err := parseXML([]byte(raw)); err == nil {
+				t.Errorf("parseXML(%q) = %v, want an error", raw, root)
+			}
+			var log strings.Builder
+			items := parseFeed([]byte(raw), "https://example.invalid/feed",
+				func(f string, a ...any) { _, _ = fmt.Fprintf(&log, f, a...) })
+			if len(items) != 0 || !strings.Contains(log.String(), "PARSE FAIL") {
+				t.Errorf("parseFeed(%q): %d items, logged %q", raw, len(items), log.String())
+			}
+		}()
+	}
+}

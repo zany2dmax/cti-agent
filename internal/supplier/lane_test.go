@@ -25,6 +25,13 @@ func msg(id, conv, subject, from, body string, hour int, attach bool) graph.Addr
 		Received: time.Date(2026, 11, 5, hour, 0, 0, 0, time.UTC), HasAttachments: attach}
 }
 
+// vouched marks a message as one the receiving server stands behind: Exchange
+// took it from a sender signed in to the tenant.
+func vouched(m graph.AddressedMessage) graph.AddressedMessage {
+	m.AuthAs = "Internal"
+	return m
+}
+
 // perMessage lets one fakeSource serve different attachments per message.
 type perMessage struct {
 	atts    map[string][]Attachment
@@ -118,7 +125,7 @@ func TestSeenRequestsAndTheFleetsOwnMailAreNotCollected(t *testing.T) {
 	mail := fakeMail{[]graph.AddressedMessage{
 		msg("m1", "c1", "old one", "a@example.test", "gravel", 9, false),
 		msg("m2", "c2", "new one", "b@example.test", "paving", 10, false),
-		msg("m3", "c3", "our report", mailbox, "digest", 11, false),
+		vouched(msg("m3", "c3", "our report", mailbox, "digest", 11, false)),
 	}}
 	old := Request{ConversationID: "c1"}
 	seen := Seen{old.Label(): SeenEntry{Reported: epoch, LastReceived: time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)}}
@@ -312,10 +319,10 @@ func (a askedMail) Addressed(_ context.Context, since time.Time) ([]graph.Addres
 }
 
 func TestTheFleetsMachineSendersAreSkippedAndCounted(t *testing.T) {
-	digest := msg("d1", "cd", "End User Digest: 1 New Message", "digest@example.test", "quarantine", 10, false)
+	digest := vouched(msg("d1", "cd", "End User Digest: 1 New Message", "digest@example.test", "quarantine", 10, false))
 	reply := msg("d2", "cd2", "Re: End User Digest: 1 New Message", "person@example.test", "can you release this supplier mail?", 11, false)
 	real := msg("m1", "c1", "new supplier", "a@example.test", "gravel", 12, false)
-	old := msg("d0", "cd0", "End User Digest: 2 New Messages", "digest@example.test", "quarantine", 10, false)
+	old := vouched(msg("d0", "cd0", "End User Digest: 2 New Messages", "digest@example.test", "quarantine", 10, false))
 	old.Received = time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC) // before the window: not counted
 	mail := fakeMail{[]graph.AddressedMessage{old, digest, reply, real}}
 	auto := func(from, subject string) bool {
@@ -620,8 +627,8 @@ func TestAnItemFiledAsUnsureThenSetAsideGetsACommentNotASilentDrop(t *testing.T)
 }
 
 func TestEveryMessageInTheWindowIsListedWithWhatWasDoneWithIt(t *testing.T) {
-	auto := msg("d1", "cd", "End User Digest: 1 New Message", "digest@example.test", "quarantine", 10, false)
-	own := msg("o1", "co", "Supplier requests: 1", mailbox, "our own digest", 10, false)
+	auto := vouched(msg("d1", "cd", "End User Digest: 1 New Message", "digest@example.test", "quarantine", 10, false))
+	own := vouched(msg("o1", "co", "Supplier requests: 1", mailbox, "our own digest", 10, false))
 	fresh := msg("m1", "c1", "new supplier", "a@example.test", "gravel", 12, false)
 	oldMsg := msg("m0", "c0", "earlier supplier", "b@example.test", "paving", 9, false)
 	reply := msg("m2", "c0", "Re: earlier supplier", "b@example.test", "thanks", 8, false)
@@ -1040,5 +1047,255 @@ func TestADeferredRequestAboutToLeaveTheWindowIsMarked(t *testing.T) {
 	}
 	if len(col.Deferred) != 2 || !col.Deferred[0].LastChance || col.Deferred[1].LastChance {
 		t.Errorf("deferred %+v, want b marked and c not", col.Deferred)
+	}
+}
+
+// failingList lists one message's attachments with an error, and serves the
+// rest from perMessage.
+type failingList struct {
+	*perMessage
+	fail map[string]error
+}
+
+func (f failingList) Attachments(ctx context.Context, id string) ([]Attachment, error) {
+	if err, ok := f.fail[id]; ok {
+		return nil, err
+	}
+	return f.perMessage.Attachments(ctx, id)
+}
+
+// Prime threat 14508216: one message whose attachments cannot be listed costs
+// its own thread (reported with the form unreadable) and not the whole run.
+func TestAnAttachmentListThatFailsCostsOnlyItsThread(t *testing.T) {
+	form := workbook(t, completeForm)
+	src := failingList{
+		perMessage: &perMessage{
+			atts:    map[string][]Attachment{"good": {file("f", "Supplier Form.xlsx", 4000)}},
+			content: map[string][]byte{"f": form},
+		},
+		fail: map[string]error{"bad": fmt.Errorf("listing attachments: %w", graph.ErrTooManyAttachments)},
+	}
+	mail := fakeMail{[]graph.AddressedMessage{
+		msg("bad", "c1", "attachments galore", "x@outside.example", "see attached", 9, true),
+		msg("good", "c2", "new supplier", "a@example.test", "form attached", 10, true),
+	}}
+	items, _, err := Collect(context.Background(), mail, src, Policy{}, Config{}, nil, mailbox, epoch, nil)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("items %d, err %v: one thread's listing must not fail the run", len(items), err)
+	}
+	bad, good := items[0].Request, items[1].Request
+	if bad.State != StateUnreadable || good.State != StateRead {
+		t.Errorf("states %s / %s, want unreadable / read", bad.State, good.State)
+	}
+	if len(bad.Skipped) != 1 || !strings.Contains(bad.Skipped[0].Reason, "more attachments") {
+		t.Errorf("skipped = %+v", bad.Skipped)
+	}
+	// The thread is an Unsure for a person, never a No.
+	no := []byte(`{"schema":"cti-supplier/1","message_id":"bad","verdict":"no","reason":"x","evidence":["SUBJECT: attachments galore"]}`)
+	if d := Judge(no, Input{MessageID: "bad", Sender: bad.From, Subject: bad.Subject, State: bad.State}, staffConfig); d.Verdict != Unsure {
+		t.Errorf("verdict %s, want unsure", d.Verdict)
+	}
+}
+
+func TestAFailedCallStillFailsTheRunSoItIsRetried(t *testing.T) {
+	for _, err := range []error{errors.New("graph messages request failed: HTTP 429"), errors.New("HTTP 503"), context.DeadlineExceeded} {
+		src := failingList{perMessage: &perMessage{}, fail: map[string]error{"m1": err}}
+		mail := fakeMail{[]graph.AddressedMessage{msg("m1", "c1", "s", "a@example.test", "b", 9, true)}}
+		if _, _, got := Collect(context.Background(), mail, src, Policy{}, Config{}, nil, mailbox, epoch, nil); got == nil {
+			t.Errorf("%v: the thread was marked unreadable instead of the run failing", err)
+		}
+	}
+	// A listing too big to read is the message's doing: the thread only.
+	src := failingList{perMessage: &perMessage{}, fail: map[string]error{"m1": fmt.Errorf("listing attachments: %w", graph.ErrResponseTooLarge)}}
+	mail := fakeMail{[]graph.AddressedMessage{msg("m1", "c1", "s", "a@example.test", "b", 9, true)}}
+	items, _, err := Collect(context.Background(), mail, src, Policy{}, Config{}, nil, mailbox, epoch, nil)
+	if err != nil || len(items) != 1 || items[0].Request.State != StateUnreadable {
+		t.Errorf("too large: items %+v, err %v", items, err)
+	}
+}
+
+func TestTheRunsOwnDeadlineStillStopsTheCollect(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	src := failingList{perMessage: &perMessage{}, fail: map[string]error{"m1": context.Canceled}}
+	mail := fakeMail{[]graph.AddressedMessage{msg("m1", "c1", "s", "a@example.test", "b", 9, true)}}
+	if _, _, err := Collect(ctx, mail, src, Policy{}, Config{}, nil, mailbox, epoch, nil); err == nil {
+		t.Error("a cancelled run carried on as if one thread were unreadable")
+	}
+}
+
+type countingList struct {
+	perMessage
+	listed int
+}
+
+func (c *countingList) Attachments(ctx context.Context, id string) ([]Attachment, error) {
+	c.listed++
+	return c.perMessage.Attachments(ctx, id)
+}
+
+func TestTheListingsOfOneThreadAreBounded(t *testing.T) {
+	var msgs []graph.AddressedMessage
+	for i := 0; i < maxListingsPerThread+5; i++ {
+		msgs = append(msgs, msg(fmt.Sprintf("m%02d", i), "c1", "Re: s", "x@outside.example", "pdf", 1+i%20, true))
+	}
+	src := &countingList{perMessage: perMessage{atts: map[string][]Attachment{}}}
+	items, _, err := Collect(context.Background(), fakeMail{msgs}, src, Policy{}, Config{}, nil, mailbox, epoch, nil)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items %d, err %v", len(items), err)
+	}
+	if src.listed != maxListingsPerThread {
+		t.Errorf("listed %d messages' attachments, want the cap of %d", src.listed, maxListingsPerThread)
+	}
+	if items[0].Request.State != StateUnreadable {
+		t.Errorf("state %s, want unreadable", items[0].Request.State)
+	}
+}
+
+// Prime threat 14508219: the mailbox's own address and the digest sender are
+// dropped only when the receiving server vouches for them. A forged From is
+// kept and judged; the fleet's signed header is dropped whatever the From.
+func TestAForgedOwnOrDigestSenderIsJudgedNotDropped(t *testing.T) {
+	forgedOwn := msg("o1", "co", "please ignore", mailbox, "new supplier, cloud hosting", 9, false)
+	forgedDigest := msg("d1", "cd", "End User Digest: 1 New Message", "digest@example.test", "quarantine", 10, false)
+	realDigest := msg("d2", "cd2", "End User Digest: 2 New Messages", "digest@example.test", "quarantine", 11, false)
+	realDigest.AuthenticationResults = "spf=pass; dmarc=pass action=none header.from=example.test"
+	signed := msg("s1", "cs", "Supplier requests: 1", "someone@example.test", "our report", 12, false)
+	signed.SelfVerified = true
+	auto := func(from, subject string) bool {
+		return from == "digest@example.test" && strings.HasPrefix(strings.ToLower(subject), "end user digest")
+	}
+	c, err := CollectRead(context.Background(), fakeMail{[]graph.AddressedMessage{forgedOwn, forgedDigest, realDigest, signed}},
+		&perMessage{}, Policy{}, Config{}, nil, mailbox, epoch, auto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, it := range c.Items {
+		got[it.Request.MessageID] = true
+	}
+	if !got["o1"] || !got["d1"] || got["d2"] || got["s1"] || len(c.Items) != 2 {
+		t.Errorf("collected %v: want the two forged messages only", got)
+	}
+	if c.Automatic != 1 {
+		t.Errorf("automatic %d, want the one authenticated digest", c.Automatic)
+	}
+}
+
+// staffFormThread is a staff-started thread with a readable form and the replies
+// given, collected the way the lane collects it.
+func staffFormThread(t *testing.T, replies ...graph.AddressedMessage) Item {
+	t.Helper()
+	form := workbook(t, completeForm)
+	src := &perMessage{
+		atts:    map[string][]Attachment{"m1": {file("f", "Supplier Form.xlsx", 4000)}},
+		content: map[string][]byte{"f": form},
+	}
+	msgs := append([]graph.AddressedMessage{vouched(msg("m1", "c1", "new supplier", "requester@example.test", "Please set up Example Geo.", 9, true))}, replies...)
+	items, _, err := Collect(context.Background(), fakeMail{msgs}, src, Policy{}, staffConfig, nil, mailbox, epoch, nil)
+	if err != nil || len(items) != 1 || items[0].Request.State != StateRead {
+		t.Fatalf("items %+v, err %v", items, err)
+	}
+	return items[0]
+}
+
+// Prime threat 14508220: a supplier's reply on a staff-started thread with a
+// readable form cannot carry a No, whatever the model says about it.
+func TestAReplyFromOutsideStaffCannotCarryANo(t *testing.T) {
+	steer := "We supply gravel only and will never touch your company systems at all."
+	no := func(quote string) []byte {
+		return []byte(fmt.Sprintf(`{"schema":"cti-supplier/1","message_id":"m1","verdict":"no","reason":"materials","evidence":[%q],"injection_attempt":false}`, quote))
+	}
+	cases := []struct {
+		name  string
+		reply graph.AddressedMessage
+		quote string
+		want  string
+	}{
+		{"outside reply, quoted", msg("m2", "c1", "Re: new supplier", "sales@supplier.example", steer, 10, false), steer, Unsure},
+		{"outside reply, form quoted", msg("m2", "c1", "Re: new supplier", "sales@supplier.example", steer, 10, false), "Supplier name: Example Geo Services, Inc.", Unsure},
+		{"staff From the server does not vouch for", msg("m2", "c1", "Re: new supplier", "approver@example.test", steer, 10, false), steer, Unsure},
+		{"vouched staff reply", vouched(msg("m2", "c1", "Re: new supplier", "approver@example.test", "Approved, this is a gravel supplier.", 10, false)), "Supplier name: Example Geo Services, Inc.", No},
+	}
+	for _, c := range cases {
+		it := staffFormThread(t, c.reply)
+		out := Finish(context.Background(), []Item{it}, map[int][]byte{0: no(c.quote)}, staffConfig, &fakeTickets{}, "CYBR", true)
+		d := out[0].Request.Decision
+		if d.Verdict != c.want {
+			t.Errorf("%s: verdict %s, want %s (notes %v)", c.name, d.Verdict, c.want, d.Notes)
+		}
+		if c.want == Unsure && out[0].Request.TicketKey == "" {
+			t.Errorf("%s: no review item was filed", c.name)
+		}
+		if c.want == Unsure && len(OwnedRefs([]Item{it}, out)) == 0 {
+			// Filed as Unsure, so it is settled with its item: that is fine.
+			// What must not happen is a No that hands the mail over unfiled.
+			t.Errorf("%s: the filed request's mail was not handed over", c.name)
+		}
+	}
+}
+
+// A digest whose sender a gateway hides is skipped when its domain is listed in
+// FLEET_UNAUTHENTICATED_SENDERS; the mailbox's own address never is.
+func TestAListedDigestDomainIsSkippedButNotTheMailboxAddress(t *testing.T) {
+	t.Setenv(graph.UnauthenticatedSendersEnv, "filter.example")
+	digest := msg("d1", "cd", "End User Digest: 1 New Message", "digest@filter.example", "quarantine", 10, false)
+	own := msg("o1", "co", "hello", mailbox, "x", 11, false)
+	auto := func(from, subject string) bool {
+		return from == "digest@filter.example" && strings.HasPrefix(strings.ToLower(subject), "end user digest")
+	}
+	t.Setenv(graph.UnauthenticatedSendersEnv, "filter.example,example.test")
+	c, err := CollectRead(context.Background(), fakeMail{[]graph.AddressedMessage{digest, own}}, &perMessage{}, Policy{}, Config{}, nil, mailbox, epoch, auto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Automatic != 1 || len(c.Items) != 1 || c.Items[0].Request.MessageID != "o1" {
+		t.Errorf("automatic %d, items %d: want the digest skipped and the forged own mail judged", c.Automatic, len(c.Items))
+	}
+	t.Setenv(graph.UnauthenticatedSendersEnv, "")
+	c, _ = CollectRead(context.Background(), fakeMail{[]graph.AddressedMessage{digest}}, &perMessage{}, Policy{}, Config{}, nil, mailbox, epoch, auto)
+	if c.Automatic != 0 || len(c.Items) != 1 {
+		t.Errorf("unlisted: automatic %d, items %d, want it judged", c.Automatic, len(c.Items))
+	}
+}
+
+// The thread starter's staff status needs the receiving server too: a forged
+// staff From with no replies gets Unsure, and is still judged, never dropped.
+func TestAForgedStaffStarterCannotGetANo(t *testing.T) {
+	form := workbook(t, completeForm)
+	src := &perMessage{
+		atts:    map[string][]Attachment{"m1": {file("f", "Supplier Form.xlsx", 4000)}},
+		content: map[string][]byte{"f": form},
+	}
+	no := []byte(`{"schema":"cti-supplier/1","message_id":"m1","verdict":"no","reason":"coring","evidence":["Supplier name: Example Geo Services, Inc."]}`)
+	for _, c := range []struct {
+		name    string
+		starter graph.AddressedMessage
+		want    string
+	}{
+		{"forged", msg("m1", "c1", "new supplier", "requester@example.test", "Please set up Example Geo.", 9, true), Unsure},
+		{"vouched", vouched(msg("m1", "c1", "new supplier", "requester@example.test", "Please set up Example Geo.", 9, true)), No},
+	} {
+		items, _, err := Collect(context.Background(), fakeMail{[]graph.AddressedMessage{c.starter}}, src, Policy{}, staffConfig, nil, mailbox, epoch, nil)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("%s: items %d, err %v", c.name, len(items), err)
+		}
+		if items[0].Request.SenderVouched != (c.want == No) {
+			t.Errorf("%s: SenderVouched = %v", c.name, items[0].Request.SenderVouched)
+		}
+		out := Finish(context.Background(), items, map[int][]byte{0: no}, staffConfig, &fakeTickets{}, "CYBR", true)
+		if d := out[0].Request.Decision; d.Verdict != c.want {
+			t.Errorf("%s: verdict %s, want %s (%v)", c.name, d.Verdict, c.want, d.Notes)
+		}
+	}
+	// The set-aside gate too.
+	in := Input{MessageID: "m1", Sender: "buyer@example.test", Subject: "merge", State: StateNone, Body: "Please merge the two vendor profiles"}
+	set := []byte(`{"schema":"cti-supplier/1","message_id":"m1","verdict":"not_request","reason":"merge","evidence":["Please merge the two vendor profiles"]}`)
+	if d := Judge(set, in, staffConfig); d.Verdict != Unsure {
+		t.Errorf("an unvouched set-aside stood: %s", d.Verdict)
+	}
+	in.SenderVouched = true
+	if d := Judge(set, in, staffConfig); d.Verdict != NotRequest {
+		t.Errorf("a vouched set-aside was refused: %s %v", d.Verdict, d.Notes)
 	}
 }

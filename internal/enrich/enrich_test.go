@@ -232,9 +232,9 @@ func TestASubjectKeepsItsPipes(t *testing.T) {
 	}
 	got := ParseSubjects(path)
 	want := []Subject{
-		{true, "2026-11-21 08:00", "Advisory: Log4j | again"},
-		{false, "2026-11-21 09:00", "|lead and trail|"},
-		{true, "2026-11-21 10:00", "a | b | c"},
+		{HasCVE: true, Received: "2026-11-21 08:00", Subject: "Advisory: Log4j | again"},
+		{HasCVE: false, Received: "2026-11-21 09:00", Subject: "|lead and trail|"},
+		{HasCVE: true, Received: "2026-11-21 10:00", Subject: "a | b | c"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
@@ -243,5 +243,52 @@ func TestASubjectKeepsItsPipes(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("row %d = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// The Ref column carries the message's msgref.Of, so the brief can
+// match a row with triage's result by id (Prime threat 14508211). A cell that
+// is not a ref ("-" for a message with no id, or junk) is no ref.
+func TestTheRefColumnIsRead(t *testing.T) {
+	report := "# r\n\n## Emails read this run\n\n| CVE? | Received | Ref | Subject |\n|---|---|---|---|\n" +
+		"| yes | 2026-11-21 08:00 | 0123456789abcdef | Advisory: Log4j \\| again |\n" +
+		"| no | 2026-11-21 09:00 | - | no id |\n" +
+		"| no | 2026-11-21 10:00 | <b>junk</b> | junk ref |\n"
+	path := filepath.Join(t.TempDir(), "raw.md")
+	if err := os.WriteFile(path, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := ParseSubjects(path)
+	want := []Subject{
+		{HasCVE: true, Received: "2026-11-21 08:00", Subject: "Advisory: Log4j | again", Ref: "0123456789abcdef"},
+		{HasCVE: false, Received: "2026-11-21 09:00", Subject: "no id"},
+		{HasCVE: false, Received: "2026-11-21 10:00", Subject: "junk ref"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("row %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// The report's "Partial window" count reaches source_meta, where the brief
+// reads it for its PARTIAL WINDOW banner (Prime threat 14508218).
+func TestAPartialWindowReachesTheMeta(t *testing.T) {
+	report := "# r\n\n- Mailbox: `m@example.com`\n- Partial window: `5000` messages read; older mail in the window was not read\n"
+	path := filepath.Join(t.TempDir(), "raw.md")
+	if err := os.WriteFile(path, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, kv := range ParseMeta(path) {
+		if kv[0] == "partial" {
+			found = kv[1] == "5000"
+		}
+	}
+	if !found {
+		t.Errorf("no partial=5000 in %v", ParseMeta(path))
 	}
 }
