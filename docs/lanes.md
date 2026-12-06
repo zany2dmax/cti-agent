@@ -23,6 +23,7 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | [`vmscan`](#vmscan) | The weekly VM scan report: which scheduled scans ran, and which networks in the network sheet no scan reached. | vmscan |
 | [`supplier`](#supplier) | Supplier requests from the supplier mailbox, judged for third-party risk, with Jira Kanban items. | supplier |
 | [`mailbox`](#mailbox) | Mailbox housekeeping: file processed advisories away after the digest has read them. | mailbox |
+| [`proton`](#proton) | Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest. | proton |
 
 ## checkin
 
@@ -189,3 +190,20 @@ Mailbox housekeeping: file processed advisories away after the digest has read t
 - **A new setting goes in that file** when its name starts with `MAILBOX_`, `FLEET_MAILBOX_`.
 - **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Health report:** none yet (planned for 2.1: the mail left with no processing record).
+
+## proton
+
+Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest.
+
+- **Handles** on the board: `@proton`
+- **Sends to:** nobody: feeds the digest
+
+| Unit | Runs | Schedule | Time limit |
+|---|---|---|---|
+| `cti-agent-proton` | `cti-proton --out /var/lib/cti-agent/state/proton-latest.json` | `*-*-* 05:45:00`, catches up after downtime | 15 min |
+
+- **Settings in `fleet.d/proton.env`** (with the shared ones in `00-core.env`): `PROTON_AUTHSERV_ID`, `PROTON_BRIDGE_ADDR`, `PROTON_BRIDGE_CERT`, `PROTON_BRIDGE_SECURITY`, `PROTON_FOLDER`.
+- **A new setting goes in that file** when its name starts with `PROTON_`.
+- **Secrets its programs read:** `PROTON_BRIDGE_PASSWORD`, `PROTON_BRIDGE_USER`.
+- **Credential check,** daily by `run-credcheck`: `cti-proton --check`
+- **Health report:** none yet (planned for 2.1: Bridge unreachable, and Proton mail left out over --max).

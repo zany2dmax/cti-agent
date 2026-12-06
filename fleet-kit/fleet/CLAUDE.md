@@ -383,6 +383,7 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@vmscan` | `$FLEET_CODE/bin/run-vmscan` | Weekly, on `FLEET_VMSCAN_DAY` (Monday unless the box sets another day; `cti-agent-vmscan.timer`) | `$VMSCAN_TO`, plus one Jira ticket of spreadsheet fixes for the help desk |
 | `@supplier` | `$FLEET_CODE/bin/run-supplier` | Daily 07:45 UTC (`cti-agent-supplier.timer`) | `$SUPPLIER_TO`, plus Jira Kanban items |
 | `@mailbox` | `$FLEET_CODE/bin/run-mailbox-cleanup` | Daily 07:00 (`cti-agent-mailbox.timer`) | nobody: moves mail |
+| `@proton` | `$FLEET_CODE/bin/cti-proton` | Daily 05:45, before the digest (`cti-agent-proton.timer`) | nobody: feeds the digest |
 <!-- END lane table -->
 
 ### What to know about each

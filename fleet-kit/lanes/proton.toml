@@ -1,0 +1,33 @@
+# The proton lane. docs/lane-manifest.md has the schema; scripts/lanes --write
+# generates its systemd unit(s) from this file. Edit here, never the unit.
+lane = "proton"
+handles = ["@proton"]
+summary = "Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest."
+# No lane health report yet (internal/health, docs/lane-manifest.md).
+health_exempt = "planned for 2.1: Bridge unreachable, and Proton mail left out over --max"
+# Settings whose names start with these live in this lane's fleet.d file
+# (scripts/settings-manifest); the longest matching prefix wins.
+setting_prefixes = ["PROTON_"]
+
+# Run daily by run-credcheck (the checkin lane's credcheck unit), which
+# writes the result where the beat reads it: would this lane get past its logins?
+credential_checks = ["cti-proton"]
+
+# The orchestrator's lane table row (fleet-kit/fleet/CLAUDE.md, generated).
+[orchestrator]
+order = 10
+runs = "`$FLEET_CODE/bin/cti-proton`"
+when = "Daily 05:45, before the digest (`cti-agent-proton.timer`)"
+sends_to = "nobody: feeds the digest"
+
+[[unit]]
+name = "proton"
+description = "CTI Proton intake (read the Proton mailbox through Bridge, read-only)"
+exec = "/opt/cti-agent/bin/cti-proton --out /var/lib/cti-agent/state/proton-latest.json"
+timeout = 900
+nice = 15
+
+[unit.timer]
+description = "Proton intake daily at 05:45 local, before the 06:00 digest"
+on_calendar = "*-*-* 05:45:00"
+persistent = true

@@ -1,0 +1,203 @@
+.TH CTI-PROTON 1 "2026-12-06" "cti-agent 2.0" "CTI Fleet Manual"
+.SH NAME
+cti-proton \- the proton lane: read a Proton Mail mailbox through Proton Mail Bridge, read-only, for the digest
+.SH SYNOPSIS
+.B cti\-proton
+.BI \-\-out " FILE"
+.RB [ \-\-lookback
+.IR DURATION ]
+.RB [ \-\-max
+.IR N ]
+.PP
+.B cti\-proton \-\-check
+.PP
+.B sudo cti\-agent cti\-proton
+.I options
+.SH DESCRIPTION
+.B cti\-proton
+connects to Proton Mail Bridge, which runs on the same box as its own
+service, logs in with Bridge's mailbox password, and reads the mail Bridge
+received in the window from one folder. It writes each message as text
+(subject, sender, body, and the headers the digest's checks read) to
+.IR FILE ,
+and the daily digest reads that file beside the Graph mailbox
+.RB ( "cti\-agent \-\-proton\-in" ).
+It is run by
+.B cti\-agent\-proton.timer
+daily at 05:45, before the 06:00 digest, with its output in
+.IR /var/lib/cti\-agent/state/proton\-latest.json .
+It sends no mail and files nothing.
+.PP
+.B Read-only.
+The folder is opened with IMAP EXAMINE, which the server opens read-only,
+and each message is fetched with BODY.PEEK, which does not mark it read.
+The client has no command that stores flags, copies, moves, deletes or
+appends; a test fails if one appears.
+.PP
+.B Loopback and a pinned certificate.
+The address must be a loopback IP literal
+.RB ( 127.0.0.1 " or " ::1 );
+anything else is refused before a connection is made. Bridge's certificate
+is self-signed, so no CA can vouch for it: the connection is accepted only
+when Bridge presents exactly the certificate in
+.BR PROTON_BRIDGE_CERT ,
+and otherwise ends before the login is sent. TLS 1.2 is the floor. With
+STARTTLS, data the server sends before the TLS handshake is refused.
+.PP
+.B Whose verdict.
+The digest believes a sender only when the receiving server authenticated
+it. For Proton mail that is Proton: it adds its own
+.B Authentication\-Results
+headers, with the authserv-id
+.BR PROTON_AUTHSERV_ID ,
+above the
+.B Received
+header it adds on delivery. Only those are read; any below it came with the
+message. A message with none has no verdict, and the digest treats its
+sender as unauthenticated. The run logs how many messages carried a verdict
+and warns when none did.
+.PP
+.B Limits.
+The newest
+.B \-\-max
+messages in the window are kept; when there are more, the oldest are left
+out and the run warns. Each message is fetched up to 2 MiB and its text
+kept up to 256 KiB (marked cut past either). Only the first text/plain
+part is read, else the first text/html part as plain text; attachments are
+never read. Progress goes to standard error, prefixed
+.BR [proton] .
+.SH OPTIONS
+Go's flag syntax: an option may also be written with a single dash, and a
+value may follow
+.B =
+or a space.
+.TP
+.BI \-\-out " FILE"
+Required unless
+.BR \-\-check .
+Where to write the result. The file is written 0600 and replaced whole,
+so the digest never reads half of it, and checked before it is written.
+.TP
+.B \-\-check
+Connect, check the certificate, log in and open the folder read-only;
+print one line,
+.B OK:
+with the folder's message count, or
+.B FAIL:
+with why, and exit. Reads no mail and writes nothing. run-credcheck runs it
+daily for the heartbeat.
+.TP
+.BI \-\-lookback " DURATION"
+Read mail Bridge received in this window, as a Go duration, from
+.B 1h
+to
+.BR 744h .
+Longer than the digest's own window, so a catch-up digest still finds its
+Proton mail. Default:\~\fB72h\fR.
+.TP
+.BI \-\-max " N"
+Keep at most this many of the newest messages, 1 to 500.
+Default:\~\fB200\fR.
+.SH ENVIRONMENT
+.B cti\-proton
+loads the settings files
+.B FLEET_ENV_FILES
+names, as the other Go lanes do. The settings are in
+.IR fleet.d/proton.env .
+.TP
+.B PROTON_BRIDGE_ADDR
+Bridge's IMAP address, a loopback IP and port.
+Default:\~\fB127.0.0.1:1143\fR.
+.TP
+.B PROTON_BRIDGE_SECURITY
+.B starttls
+(Bridge's default) or
+.BR ssl ,
+as Bridge's IMAP connection setting says.
+Default:\~\fBstarttls\fR.
+.TP
+.B PROTON_BRIDGE_CERT
+Bridge's certificate, PEM: its
+.I cert.pem
+copied out of Bridge's own settings folder, root:ctiagent 0640. Copy it
+again whenever Bridge makes a new one.
+Default:\~\fI/etc/cti\-agent/proton\-bridge.pem\fR.
+.TP
+.B PROTON_FOLDER
+The folder, as Bridge names it:
+.BR INBOX ,
+or
+.BI Folders/ name
+or
+.BI Labels/ name
+for mail a Proton filter files there. Printable ASCII only.
+Default:\~\fBINBOX\fR.
+.TP
+.B PROTON_AUTHSERV_ID
+The authserv-id of the Authentication-Results headers to believe.
+Default:\~\fBmail.protonmail.ch\fR.
+.TP
+.B PROTON_BRIDGE_USER
+Bridge's IMAP user name for the account. A credential, stored with
+.BR "cti\-agent\-secrets set" .
+.TP
+.B PROTON_BRIDGE_PASSWORD
+The mailbox password Bridge shows for the account, never the Proton
+account password. A secret, stored with
+.BR "cti\-agent\-secrets set" ;
+only this lane's unit and the credential check receive it.
+.SH FILES
+.TP
+.I /var/lib/cti\-agent/state/proton\-latest.json
+The timer's output; the digest's input.
+.TP
+.I /etc/cti\-agent/proton\-bridge.pem
+Bridge's certificate.
+.TP
+.I /opt/cti\-agent/bin/cti\-proton
+The program.
+.SH EXIT STATUS
+.TP
+.B 0
+The file was written, or
+.B \-\-check
+passed.
+.TP
+.B 1
+Bridge could not be reached, presented another certificate, refused the
+login or a command, or the file could not be written.
+.TP
+.B 2
+Bad arguments: neither or both of
+.B \-\-out
+and
+.BR \-\-check ,
+an unknown flag, or a
+.B \-\-lookback
+or
+.B \-\-max
+out of range.
+.SH EXAMPLES
+Can the lane reach Bridge?
+.PP
+.EX
+sudo cti\-agent cti\-proton \-\-check
+.EE
+.PP
+What the last run read:
+.PP
+.EX
+sudo journalctl \-u cti\-agent\-proton \-\-since today
+.EE
+.PP
+A wider read into a test file, which the digest does not read:
+.PP
+.EX
+sudo cti\-agent cti\-proton \-\-lookback 168h \e
+  \-\-out /var/lib/cti\-agent/state/proton\-test.json
+.EE
+.SH SEE ALSO
+.BR cti\-agent (1),
+.BR cti\-agent\-secrets (1)
+.PP
+docs/lanes/proton.md; SECURITY.md, "Proton Mail Bridge".

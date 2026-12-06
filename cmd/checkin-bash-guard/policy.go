@@ -22,7 +22,7 @@ import (
 	"unicode/utf8"
 )
 
-var handles = set("@all", "@operator", "@you", "@ingest", "@enrich", "@scout", "@brief",
+var handles = set("@all", "@operator", "@you", "@ingest", "@enrich", "@scout", "@proton", "@brief",
 	"@patchtuesday", "@mailbox", "@appscan", "@appowners", "@domains", "@vmscan", "@supplier")
 
 var boardKinds = set("INFO", "Q", "A", "APPROVE", "P1", "ERROR")

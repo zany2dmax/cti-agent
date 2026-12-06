@@ -284,6 +284,13 @@ rm -f "$ADV_IN" "$ADV_OUT"
 say "ingest: reading $GRAPH_MAILBOX"
 ADV_ARGS=()
 [ -n "$TRIAGE_ON" ] && ADV_ARGS=(--advisories-out "$ADV_IN")
+# The proton lane's mail (cti-proton), when that lane has written its file.
+# cti-agent reads it beside the Graph mailbox, and says so when it is stale.
+PM_INTAKE="$FLEET_HOME/state/proton-latest.json"
+if [ -f "$PM_INTAKE" ]; then
+  ADV_ARGS+=(--proton-in "$PM_INTAKE")
+  say "ingest: also reading the Proton intake ($PM_INTAKE)"
+fi
 if [ -x "${CTI_AGENT_DIR:-}/cti-agent" ]; then
   ( cd "$CTI_AGENT_DIR" && REPORT_PATH="$RAW" ./cti-agent ${LOOKBACK:+--lookback "$LOOKBACK"} ${ADV_ARGS[@]+"${ADV_ARGS[@]}"} ) \
     || fail "cti-agent exited non-zero (check Graph auth and Qualys creds)"
