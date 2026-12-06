@@ -129,7 +129,8 @@ func TestWithoutCountsOnlyTheSchemaIsChecked(t *testing.T) {
 
 // A lane this box does not run (FLEET_LANES) is still accounted for, as off.
 func TestALaneNotInUseMustBeOff(t *testing.T) {
-	t.Cleanup(func() { _ = SetLanesInUse("") })
+	// Back to the package default, every lane in use, for the other tests.
+	t.Cleanup(func() { notInUse = map[string]bool{} })
 	if err := SetLanesInUse("checkin, digest scout"); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,8 @@ func TestALaneNotInUseMustBeOff(t *testing.T) {
 	if len(notInUse) != len(Lanes)-3 {
 		t.Error("a refused FLEET_LANES changed the lanes in use")
 	}
-	if err := SetLanesInUse(""); err != nil || len(notInUse) != 0 {
-		t.Error("empty is every lane")
+	// Opt-in lanes: unset or empty is no lanes, so every lane must be off.
+	if err := SetLanesInUse(""); err != nil || len(notInUse) != len(LaneOf) {
+		t.Errorf("empty is no lanes: %d of %d units off", len(notInUse), len(LaneOf))
 	}
 }

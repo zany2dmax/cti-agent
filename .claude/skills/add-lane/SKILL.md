@@ -110,7 +110,8 @@ order, and run `task ship` at the end.
    ```
 
    Read what fails: the test names are the checklist. Then, on the box:
-   - add the lane to `FLEET_LANES` if that is set
+   - add the lane to `FLEET_LANES` (a box runs only the lanes it names):
+     `sudo cti-agent-onboard --for-real --lanes <every lane it runs>,<lane>`
    - run `sudo cti-agent-onboard --dry-run` for its settings and secrets
    - run the lane by hand with `--dry-run`
    - only then enable its timer, as RUNBOOK section 9 (`docs/guides/setup.md`) says

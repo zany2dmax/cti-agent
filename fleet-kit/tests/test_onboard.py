@@ -149,12 +149,25 @@ class Onboard(unittest.TestCase):
         self.assertEqual(self.value(d / "vmscan.env", "VMSCAN_TO"), '"vm@example.com"')
         self.assertIsNone(self.value(d / "00-core.env", "VMSCAN_TO"))
         self.assertEqual(self.value(d / "00-core.env", "FLEET_LANES"), "checkin,digest,vmscan")
+        # A picked lane's missing file is copied from its example, comments and all.
+        self.assertEqual((d / "digest.env").read_text(), (FLEET / "fleet.d.example" / "digest.env").read_text())
+        self.assertFalse((d / "supplier.env").exists(), "a lane not picked got its file")
 
-    def test_every_lane_leaves_fleet_lanes_unset(self):
+    def test_no_lanes_chosen_leaves_fleet_lanes_unset_and_asks_nothing(self):
+        # Opt-in lanes: Enter on a new box keeps it at none, and with no lane
+        # in use no setting is required, so nothing is asked.
         rc, out, _, _ = self.run_it(["--for-real"], {"Lanes this box runs": "", "Store ": "n"})
         self.assertEqual(rc, 0)
         self.assertIsNone(self.value(self.env, "FLEET_LANES"))
-        self.assertIn("(all: FLEET_LANES unset)", out)
+        self.assertIn("Lanes: none (FLEET_LANES unset)", out)
+        self.assertNotIn("setting(s) are empty", out)
+
+    def test_every_lane_is_written_out(self):
+        known = [ln.split("\t", 1)[0] for ln in (FLEET / "lanes.list").read_text().splitlines()
+                 if ln.strip() and not ln.startswith("#")]
+        rc, _, err, _ = self.run_it(["--for-real", "--lanes", ",".join(reversed(known))], {"=": "", "Store ": "n"})
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.value(self.env, "FLEET_LANES"), ",".join(known))
 
     def test_a_name_that_is_no_lane(self):
         rc, _, err, _ = self.run_it(["--dry-run", "--lanes", "digest,nosuch"])

@@ -27,13 +27,15 @@ Any of the fleet's systemd units in a failed state.
 .TP
 .B timers
 Every timer of a lane this box runs
-.RB ( FLEET_LANES )
+.RB ( FLEET_LANES ;
+unset or empty is none, and OK)
 is enabled. The Patch Tuesday timer is off on purpose and is only noted.
 .TP
 .B credentials
 Today's credential report
 .RI ( /var/lib/cti\-agent/reports/credcheck.txt ):
-every check ok, and written in the last 26 hours.
+every check ok, and written in the last 26 hours. Only on a box that runs the
+checkin lane, whose credcheck unit writes it.
 .TP
 .B lane health
 Every lane this box runs that has a health report

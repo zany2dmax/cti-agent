@@ -12,10 +12,12 @@ The checks, each OK, WARN or FAIL:
   old settings a 1.x /etc/cti-agent/fleet.env left on the box: nothing reads
                it since 2.0, so what is only in it is not set - a FAIL
   units        any of the fleet's systemd units in a failed state
-  timers       every timer of a lane this box runs (FLEET_LANES) is enabled;
-               patchtuesday's is off on purpose and is only a WARN
+  timers       every timer of a lane this box runs (FLEET_LANES; unset or
+               empty is none) is enabled; patchtuesday's is off on purpose
+               and is only a WARN
   credentials  today's credential report (reports/credcheck.txt): every check
-               ok, and written in the last 26 hours
+               ok, and written in the last 26 hours. Only when the box runs
+               the checkin lane, whose credcheck unit writes it
   lane health  every lane with a health report (share/health.list) that this box
                runs has a current one (reports/health/<lane>.json), and how many
                gaps are open that nobody declared by design
@@ -134,6 +136,7 @@ def check_units():
 def lanes_in_use(vals):
     """{lane: [timer units]} for the lanes this box runs, from lanes.list."""
     lst = CODE / "share" / "lanes.list"
+    # Unset or empty: no lanes.
     use = {n for n in vals.get("FLEET_LANES", "").replace(" ", "").split(",") if n}
     out = {}
     if not lst.is_file():
@@ -142,18 +145,21 @@ def lanes_in_use(vals):
         if not ln.strip() or ln.startswith("#"):
             continue
         f = ln.split("\t")
-        if use and f[0] not in use:
+        if f[0] not in use:
             continue
         out[f[0]] = [f"cti-agent-{u}.timer" for u in f[1].split(",")]
     return out
 
 
 def check_timers(vals):
+    use = lanes_in_use(vals)
+    if not use:
+        return "OK", "no lanes in use yet (FLEET_LANES unset): pick them with sudo cti-agent-onboard --for-real"
     sc = systemctl()
     if not sc:
         return "WARN", "no systemctl here; not checked"
     off, purpose = [], []
-    for timers in lanes_in_use(vals).values():
+    for timers in use.values():
         for t in timers:
             state = run([sc, "is-enabled", t]).stdout.strip() or "not-found"
             if state == "not-found":
@@ -166,7 +172,9 @@ def check_timers(vals):
     return "OK", "every timer of the lanes in use is enabled" + note
 
 
-def check_credentials():
+def check_credentials(vals):
+    if "checkin" not in lanes_in_use(vals):
+        return "OK", "not checked: this box does not run the checkin lane, whose credcheck unit writes the report"
     rep = HOME / "reports" / "credcheck.txt"
     if not rep.is_file():
         return "WARN", f"no {rep}: cti-agent-credcheck.timer has not run (sudo cti-agent run-credcheck)"
@@ -197,7 +205,7 @@ def check_lane_health(vals):
         if len(f) != 4:
             continue
         lane, unit, hours = f[0], f[1], f[2]
-        if use and lane not in use:
+        if lane not in use:
             continue
         lanes += 1
         rep = HOME / "reports" / "health" / f"{lane}.json"
@@ -268,7 +276,7 @@ def main(argv=None, out=sys.stdout):
     results = []
     for name, fn in (("version", check_version), ("settings", check_settings),
                      ("old settings", check_old_settings), ("units", check_units),
-                     ("timers", lambda: check_timers(vals)), ("credentials", check_credentials),
+                     ("timers", lambda: check_timers(vals)), ("credentials", lambda: check_credentials(vals)),
                      ("lane health", lambda: check_lane_health(vals)),
                      ("org pack", check_org_pack), ("beat files", check_beat_files)):
         try:

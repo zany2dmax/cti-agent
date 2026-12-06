@@ -109,7 +109,7 @@ systemctl cat cti-agent-digest.timer                 # its schedule (OnCalendar=
 sudo cti-agent fleet-timers                          # the same, ending "Off on purpose (not in FLEET_LANES): ..."
 ```
 
-`FLEET_LANES` (comma-separated lane names; unset = every lane) is which lanes
+`FLEET_LANES` (comma-separated lane names; unset = no lanes) is which lanes
 this box runs. A lane left out has its timer turned off by the installer, needs
 none of its settings, and the check-in treats it as off, not broken.
 `fleet-timers` names those lanes in its "Off on purpose" footer. Set it with

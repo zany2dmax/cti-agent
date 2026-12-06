@@ -7,7 +7,9 @@
 
 Run it after install-fedora.sh, on a new box or when adding a lane. It asks:
 
-  1. Which lanes this box runs (FLEET_LANES). Enter keeps what is set, or all.
+  1. Which lanes this box runs (FLEET_LANES). Enter keeps what is set; a new
+     box runs none until some are picked. A picked lane whose fleet.d file
+     is missing gets it copied from its example.
   2. Each setting those lanes need that is still empty: the lines a lane's
      example file (/opt/cti-agent/share/fleet.d.example) leaves uncommented.
      The example's comment is shown first. Enter leaves a setting as it is.
@@ -73,10 +75,14 @@ def manifest():
     return out
 
 
+def ex_dir():
+    return CODE / "share" / "fleet.d.example"
+
+
 def examples():
     """{file: [(key, active, comment lines)]} from the installed examples."""
     out = {}
-    d = CODE / "share" / "fleet.d.example"
+    d = ex_dir()
     for p in sorted(d.glob("*.env")):
         items, comments = [], []
         # The header and each "# ══ SECTION ══" line are paragraphs of their
@@ -216,8 +222,11 @@ def plan(chosen, vals, man, ex, needs, req):
     yes (a lane cannot do its job without it). Everything else has a default
     or is optional, and stays as it is: an uncommented line in the example is
     not a reason to ask."""
+    # Core's always-required settings are there for the lanes: with no lane
+    # chosen, none is asked (fleet-config check agrees).
     wanted = {k for n in chosen for k in needs.get(n, ([], []))[0]}
-    wanted |= {k for k, rule in req.items() if rule == "always"}
+    if chosen:
+        wanted |= {k for k, rule in req.items() if rule == "always"}
     active = {key: (f, comment, is_on) for f, items in ex.items() for key, is_on, comment in items}
     ask = []
     for key in sorted(wanted, key=lambda k: (active.get(k, ("~", [], False))[0], k)):
@@ -279,18 +288,22 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
         if a.lanes is not None:
             chosen = parse_lanes(a.lanes, known)
         elif a.dry_run:
-            chosen = parse_lanes(now, known) or known
+            chosen = parse_lanes(now, known)
         else:
             p("\nThe lanes:")
             for n, _u, _ps, summary in all_lanes:
                 p(f"  {n:<13} {summary}")
-            reply = ask(f"\nLanes this box runs, comma-separated [{now or 'all'}]: ").strip()
-            chosen = parse_lanes(reply or now, known) or known
+            reply = ask(f"\nLanes this box runs, comma-separated [{now or 'none'}]: ").strip()
+            chosen = parse_lanes(reply or now, known)
     except ValueError as e:
         print(f"cti-agent-onboard: {e}", file=err)
         return 2
-    lanes_value = "" if sorted(chosen) == sorted(known) else ",".join(n for n in known if n in chosen)
-    p(f"\nLanes: {', '.join(chosen)}" + ("" if lanes_value else " (all: FLEET_LANES unset)"))
+    # Always written out: unset or empty is no lanes.
+    lanes_value = ",".join(n for n in known if n in chosen)
+    p(f"\nLanes: {', '.join(n for n in known if n in chosen) or 'none (FLEET_LANES unset) - pass --lanes, or answer the question, to pick some'}")
+    # A picked lane's fleet.d file, copied from its example when it is missing.
+    seed = [(ex_dir() / f"{n}.env", path / f"{n}.env") for n in known if n in chosen]
+    seed = [(src, dst) for src, dst in seed if src.is_file() and not dst.exists()]
 
     todo, missing = plan(chosen, vals, man, ex, needs, req)
     models = [s for s in MODEL_TOKENS if s in missing]
@@ -304,7 +317,9 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
 
     if a.dry_run:
         if lanes_value != now:
-            p(f"  would set FLEET_LANES={lanes_value or '(unset)'}{where_to('FLEET_LANES')}")
+            p(f"  would set FLEET_LANES={lanes_value}{where_to('FLEET_LANES')}")
+        for src, dst in seed:
+            p(f"  would copy {src} -> {dst}")
         p(f"\n{len(todo)} setting(s) these lanes need are empty, and would be asked:")
         for _f, key, _c in todo:
             p(f"  {key}{where_to(key)}")
@@ -316,12 +331,13 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
         return 0
 
     # 2. The settings. Collected first, written once per file.
+    gid = path.stat().st_gid
+    for src, dst in seed:
+        write_file(dst, src.read_text(encoding="utf-8"), gid)
+        p(f"copied {src.name} into {path}")
     edits = {}
     if lanes_value != now:
-        if lanes_value:
-            edits.setdefault(target(path, "FLEET_LANES", man), []).append(("FLEET_LANES", lanes_value, []))
-        else:
-            p("  FLEET_LANES is set; all lanes were chosen - delete its line to run every lane")
+        edits.setdefault(target(path, "FLEET_LANES", man), []).append(("FLEET_LANES", lanes_value, []))
     if todo:
         p(f"\n{len(todo)} setting(s) are empty. Enter leaves one as it is.")
     for _f, key, comment in todo:
@@ -337,7 +353,6 @@ def main(argv=None, out=sys.stdout, err=sys.stderr, ask=input):
                 break
             except ValueError as e:
                 p(f"  {e}; try again, or Enter to skip")
-    gid = path.stat().st_gid
     for file, items in edits.items():
         text = file.read_text(encoding="utf-8") if file.exists() else ""
         for key, value, comment in items:

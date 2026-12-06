@@ -6,8 +6,8 @@
 What each lane runs, when, which settings and secrets it reads, and what the
 check-in may run for it. [LANES.md](../LANES.md) says what each lane does in
 plain words; [lane-manifest.md](lane-manifest.md) explains the manifest this
-page is generated from. A box runs every lane unless `FLEET_LANES` names
-only some of them, by the names below. Secrets are never in a settings
+page is generated from. A box runs only the lanes `FLEET_LANES` names, by
+the names below; unset, it runs none. Secrets are never in a settings
 file: store each with `sudo cti-agent-secrets set NAME`. A lane that needs
 more than this to run has an operating guide in [lanes/](lanes/).
 

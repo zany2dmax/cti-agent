@@ -16,6 +16,9 @@ import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 FLEET = REPO / "fleet-kit" / "fleet"
+# Every lane, as a box that runs them all names them (unset is no lanes).
+EVERY_LANE = ",".join(ln.split("\t", 1)[0] for ln in (FLEET / "lanes.list").read_text(encoding="utf-8").splitlines()
+                      if ln.strip() and not ln.startswith("#"))
 
 
 class RunCredcheck(unittest.TestCase):
@@ -39,7 +42,7 @@ class RunCredcheck(unittest.TestCase):
         p.write_text(f'#!/bin/sh\n[ "$1" = --check ] || exit 9\necho "starting"\necho\necho "{last}"\nexit {rc}\n')
         p.chmod(0o755)
 
-    def run_it(self, lanes=None):
+    def run_it(self, lanes=EVERY_LANE):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "FLEET_HOME": str(self.home),
                "FLEET_CODE": str(self.code), "FLEET_ENV_FILES": str(self.dir / "absent.env"),
                "CREDENTIALS_DIRECTORY": str(self.creds)}
@@ -53,7 +56,13 @@ class RunCredcheck(unittest.TestCase):
     def rows(self, text):
         return [ln.split("\t") for ln in text.splitlines() if ln and not ln.startswith("#")]
 
-    def test_every_lane_by_default(self):
+    def test_no_lane_unset(self):
+        # Opt-in lanes: FLEET_LANES unset is no lanes, so no check runs.
+        r, text = self.run_it(None)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.rows(text), [])
+
+    def test_every_lane_named(self):
         r, text = self.run_it()
         self.assertEqual(r.returncode, 0, r.stderr)
         rows = {(lane, cmd): (state, last) for lane, cmd, state, last in self.rows(text)}

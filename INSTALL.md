@@ -102,9 +102,10 @@ sudo /root/cti-agent-kit/fleet-kit/install-fedora.sh --for-real
 
 It creates the service account, builds every binary, installs the units, man
 pages, tab completion and the `cti-agent` wrapper, and verifies what it
-installed. On a new box it writes the settings files in `/etc/cti-agent/fleet.d/`
-from the examples (`00-core.env` and one file per lane). Secrets are not in
-them. It enables no timer.
+installed. On a new box it writes `/etc/cti-agent/fleet.d/00-core.env` from
+the example, and the box runs no lane until you pick some
+(`sudo cti-agent-onboard --for-real` asks, and copies in each chosen lane's
+settings file). Secrets are not in them. It enables no timer.
 
 Read its verification output, not just its exit status. A new box ends with:
 
