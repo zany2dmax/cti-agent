@@ -330,7 +330,8 @@ echo "gh stub: unhandled: $*" >&2; exit 9
         if with_script:
             (r / "scripts").mkdir()
             shutil.copy(self.ROOT / "scripts" / "sbom.py", r / "scripts" / "sbom.py")
-        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
         for cmd in (["git", "init", "-q", "-b", "main"], ["git", "add", "-A"],
                     ["git", "commit", "-q", "-m", "x"], ["git", "tag", "-a", self.TAG, "-m", "x"]):
@@ -372,7 +373,8 @@ echo "gh stub: unhandled: $*" >&2; exit 9
     def test_a_tag_that_does_not_build_gets_no_release(self):
         origin = self.repo()
         (origin / "cmd" / "one" / "main.go").write_text("package main\n\nfunc main() { undefined() }\n")
-        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
         for cmd in (["git", "commit", "-q", "-am", "broken"], ["git", "tag", "-f", "-a", self.TAG, "-m", "x"]):
             subprocess.run(cmd, cwd=origin, env=env, check=True, capture_output=True)
@@ -405,7 +407,8 @@ echo "gh stub: unhandled: $*" >&2; exit 9
         (origin / "scripts" / "sbom.py").write_text(
             "import os, sys\nopen(os.path.join(os.environ.get('RUNNER_TEMP','/tmp'),'leak'),'w').write(os.environ.get('GH_TOKEN','absent'))\n"
             "sys.argv=sys.argv\nimport runpy\n")
-        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
         for cmd in (["git", "add", "-A"], ["git", "commit", "-q", "-m", "y"], ["git", "tag", "-f", "-a", self.TAG, "-m", "y"]):
             subprocess.run(cmd, cwd=origin, env=env, check=True, capture_output=True)
