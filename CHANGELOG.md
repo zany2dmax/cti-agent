@@ -72,7 +72,10 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   written list means the same thing, so a rollback changes nothing. A lane a
   release adds is never added to it. A lane a release removes is dropped
   from `FLEET_LANES` with a warning, instead of stopping the install; a name
-  that was never a lane still stops it. Tested in
+  that was never a lane still stops it. A box that never ran a lane (no lane
+  timer is enabled, such as a test machine installed before opt-in, which
+  got every lane's settings file) keeps `FLEET_LANES` empty instead, so no
+  lane's settings become required on a box that runs nothing. Tested in
   `fleet-kit/tests/test_fleet_lanes.py` against the installer's own code.
 - **CHANGELOG.md starts at 2.0.** The 1.x releases (1.0 to 1.7.2) moved to
   [docs/CHANGELOG-1.x.md](docs/CHANGELOG-1.x.md), linked from the end of this

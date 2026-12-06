@@ -104,8 +104,12 @@ class TheUpgradeToOptInLanes(unittest.TestCase):
         (self.code / "share" / "lanes.list").write_text(
             "# the old version's\n" + "".join(f"{n}\t{n}\t-\trun-{n}\tx\n" for n in lanes))
 
-    def run_it(self, mode="install", after="lanes_mark"):
+    def run_it(self, mode="install", after="lanes_mark", timers_on=True):
+        # systemctl as the box would answer: by default a lane timer is on (a
+        # box that ran lanes); timers_on=False is a box where none ever was.
+        state = "enabled" if timers_on else "disabled"
         stubs = f"""
+systemctl() {{ [ "$1" = is-enabled ] && {{ case "$2" in cti-agent-digest.timer) echo {state}; [ {state} = enabled ];; *) echo disabled; false;; esac; }}; }}
 SRC={FLEET.parent}
 CONF_DIR={self.conf}
 CODE_DIR={self.code}
@@ -141,6 +145,21 @@ warn() {{ echo "WARN $*"; }}
         r = self.run_it()
         self.assertEqual(self.core.read_text(), before)
         self.assertNotIn("WARN", r.stdout)
+
+    def test_an_old_box_that_never_ran_a_lane_keeps_none(self):
+        # A test VM installed before opt-in: every lane's unit and settings
+        # file, but no timer ever turned on. Writing every lane out would make
+        # every lane's settings required on a box that runs nothing.
+        self.core.write_text("FLEET_ORG=x\n#FLEET_LANES=\n")
+        self.old_list(self.known)
+        r = self.run_it(timers_on=False)
+        self.assertNotIn("BAIL", r.stdout, r.stdout + r.stderr)
+        self.assertEqual(self.lanes_lines(), [], "no FLEET_LANES line is written")
+        self.assertIn("this box ran no lane: FLEET_LANES stays empty", r.stdout)
+        self.assertIn("INFO lanes in use: none yet", r.stdout)
+        self.assertTrue((self.conf / "lanes-opt-in").is_file())
+        r = self.run_it(timers_on=False, after="lane_in_use digest && echo ON || echo OFF")
+        self.assertIn("OFF", r.stdout)
 
     def test_a_lane_this_release_adds_stays_off(self):
         self.core.write_text("")

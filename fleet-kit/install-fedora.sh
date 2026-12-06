@@ -446,7 +446,37 @@ lanes_write() {
 # unit installed. An explicit list means the same under both rules, so going
 # back a version changes nothing. A lane that a release adds is never in it:
 # an upgrade turns no lane on. Once: the marker says it is done.
-if [ -f "$CONF_DIR/fleet.d/00-core.env" ] && [ ! -e "$LANES_OPTIN" ] && [ -z "$LANES_IN_USE" ]; then
+#
+# A box that never ran a lane - installed, but no lane's timer ever turned on
+# (a test VM set up before opt-in, which also got every lane's settings file)
+# - keeps none: under the old rule it ran every lane on paper and nothing in
+# fact, and writing them all out would make every lane's settings required.
+# Without systemctl (a dry run elsewhere) the box is taken as one that ran.
+# A unit's enabled state, as one word. `systemctl is-enabled` prints the state
+# AND exits non-zero for anything but enabled, so an echo fallback after ||
+# printed "disabled" twice (on two lines) for every disabled timer. Empty
+# output - the unit is not installed - reads as "not-found".
+unit_state() {
+  local s
+  s="$(systemctl is-enabled "$1" 2>/dev/null)" || true
+  printf '%s' "${s:-not-found}"
+}
+fleet_ran_a_lane() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  local _l _us _u
+  while IFS=$'\t' read -r _l _us _; do
+    case "$_l" in ''|'#'*) continue ;; esac
+    for _u in ${_us//,/ }; do
+      [ "$(unit_state "cti-agent-$_u.timer")" = enabled ] && return 0
+    done
+  done < "$LANE_LIST"
+  return 1
+}
+if [ -f "$CONF_DIR/fleet.d/00-core.env" ] && [ ! -e "$LANES_OPTIN" ] && [ -z "$LANES_IN_USE" ] && ! fleet_ran_a_lane; then
+  warn "FLEET_LANES was unset, which meant every lane; it now means none."
+  info "  no lane's timer is on here, so this box ran no lane: FLEET_LANES stays empty"
+  info "  pick the lanes it should run: sudo cti-agent-onboard --for-real"
+elif [ -f "$CONF_DIR/fleet.d/00-core.env" ] && [ ! -e "$LANES_OPTIN" ] && [ -z "$LANES_IN_USE" ]; then
   if [ -r "$OLD_LANE_LIST" ]; then
     _old="$(awk -F'\t' '!/^#/ && NF {print $1}' "$OLD_LANE_LIST")"
   else
@@ -2013,15 +2043,6 @@ fi
 # specifically because the weekly carries them, so with the weekly disabled
 # they were being dropped from human view entirely by a config gap rather than
 # a bug.
-# A unit's enabled state, as one word. `systemctl is-enabled` prints the state
-# AND exits non-zero for anything but enabled, so an echo fallback after ||
-# printed "disabled" twice (on two lines) for every disabled timer. Empty
-# output - the unit is not installed - reads as "not-found".
-unit_state() {
-  local s
-  s="$(systemctl is-enabled "$1" 2>/dev/null)" || true
-  printf '%s' "${s:-not-found}"
-}
 
 # A lane not in FLEET_LANES has its timer turned off: a box that does not run
 # the lane must not start it, and a timer left on for a lane nobody configured
