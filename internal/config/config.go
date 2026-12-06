@@ -388,7 +388,7 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 		QualysBaseURL:        fleetenv.Secret("QUALYS_BASE_URL"),
 		QualysUsername:       fleetenv.Secret("QUALYS_USERNAME"),
 		QualysPassword:       fleetenv.Secret("QUALYS_PASSWORD"),
-		QualysKBCachePath:    getenvDefault("QUALYS_KB_CACHE", "./qualys_kb_cache.json"),
+		QualysKBCachePath:    getenvDefault("QUALYS_KB_CACHE", defaultKBCache()),
 		QualysKBMaxAge:       time.Duration(kbMaxAgeHours) * time.Hour,
 		ReportPath:           getenvDefault("REPORT_PATH", "./cti-agent-report.md"),
 		MailboxLookback:      time.Duration(mailboxLookbackHours) * time.Hour,
@@ -486,6 +486,18 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 // reads as the question it is asking.
 func cfg0GraphLookback(hours int) time.Duration {
 	return time.Duration(hours) * time.Hour
+}
+
+// defaultKBCache is where the Qualys KB cache goes when QUALYS_KB_CACHE is
+// unset: the fleet's state folder, so a box that does not set it (the core
+// settings file leaves it commented out unless a lane needs a different
+// place) does not write the cache into whatever directory a command ran
+// from. Outside a fleet (no FLEET_HOME), the working directory as before.
+func defaultKBCache() string {
+	if h := strings.TrimSpace(os.Getenv("FLEET_HOME")); h != "" {
+		return h + "/state/qualys_kb_cache.json"
+	}
+	return "./qualys_kb_cache.json"
 }
 
 func getenvDefault(key, fallback string) string {

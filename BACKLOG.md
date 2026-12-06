@@ -172,6 +172,20 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
 
 ## The platform
 
+- **Settings files per system, for 2.1.** Each unit loads exactly two files,
+  `00-core.env` and its lane's, so a setting that two lanes read had to go in
+  core: Microsoft Graph, the scanner (Qualys), Jira, and every lane's
+  recipients (`cti-mailer` checks them all). 2.0's example core file leaves
+  them commented out, so a new box sets none of them, but a box that runs one
+  lane still keeps every shared setting in core and every lane sees it. Split
+  them by system: `graph.env`, `qualys.env`, `jira.env` (and the metrics
+  lane's TotalCloud, KnowBe4 and Nagomi) beside the lane files, each loaded
+  only by the units of lanes that use that system (the lane manifests already
+  say which, as `credentials.map` does), and each lane's recipients back in
+  its own file. Touches the unit generator (`scripts/lanes`),
+  `settings.manifest` placement and `fleet-config check`,
+  `cti-agent-onboard`, and an installer step that moves settings out of an
+  existing box's core file. About 2 to 3 days.
 - **A health report for every other lane (2.1).** The contract shipped in
   2.0 (`internal/health`, the manifest's `[health]`, `fleet-health`, the org
   pack's `expected-gaps.txt`), and appscan has a report. The rest carry

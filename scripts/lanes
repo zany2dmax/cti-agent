@@ -632,9 +632,20 @@ def render_examples(lanes, blocks=None):
         lane = "core" if f == "00-core.env" else f[:-len(".env")]
         head = [f"# {f} - the {lane} settings; a box keeps them in /etc/cti-agent/fleet.d/{f}.",
                 "# Edit a setting's text here. scripts/lanes keeps each setting in the file",
-                "# settings.manifest's file: names, so one whose readers change moves itself.",
-                "# Lines starting with # are optional; set the others. Secrets are not here:",
-                "# store each with `sudo cti-agent-secrets set NAME` (cti-agent-onboard does it for you)."]
+                "# settings.manifest's file: names, so one whose readers change moves itself."]
+        if lane == "core":
+            # A new box gets this file and runs no lane, so it sets only what
+            # every box needs; nothing about a system no lane uses yet.
+            head += ["# Only the settings every box needs are set here: the fleet's paths, its",
+                     "# name and its user agent. Everything else is commented out, because a box",
+                     "# needs nothing about Microsoft Graph, the scanner, Jira or any lane until it",
+                     "# runs a lane that uses it. `sudo cti-agent-onboard --for-real` uncomments and",
+                     "# fills in what the lanes you pick need; a commented line's value is the",
+                     "# default the code uses when it is unset. Secrets are not here: store each",
+                     "# with `sudo cti-agent-secrets set NAME` (cti-agent-onboard does it for you)."]
+        else:
+            head += ["# Lines starting with # are optional; set the others. Secrets are not here:",
+                     "# store each with `sudo cti-agent-secrets set NAME` (cti-agent-onboard does it for you)."]
         if lane == "core":
             head += ["#",
                      "# Every unit loads this file first, then its lane's own. Syntax: KEY=value, one",

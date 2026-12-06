@@ -52,6 +52,15 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Changed
 
+- **A new box's core settings file sets only what every box needs.** The
+  example `00-core.env` set 52 settings, most of them for one system or one
+  lane (Microsoft Graph, the scanner, Jira, recipients, timer times), on a box
+  that runs no lane. It now sets six (the fleet's paths, `FLEET_ORG` and
+  `FLEET_USER_AGENT`) and leaves the rest commented out with their defaults;
+  `cti-agent-onboard` uncomments and fills in what the chosen lanes need.
+  `QUALYS_KB_CACHE`, unset, now defaults to `$FLEET_HOME/state/` rather than
+  the directory a command ran from. A box's existing file is not changed.
+  Splitting the shared settings into a file per system is planned for 2.1.
 - **Lanes are opt-in: `FLEET_LANES` unset or empty now means no lanes.** It
   used to mean every lane, so a new box that was not a full InfoSec
   deployment failed `cti-agent-doctor` straight away: the Microsoft Graph
