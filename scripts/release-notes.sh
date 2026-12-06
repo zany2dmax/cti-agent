@@ -25,7 +25,7 @@ file="${2:-CHANGELOG.md}"
 
 # The version is matched as a literal string, never as a pattern. A release
 # candidate is the version and -rcN (2.0-rc1), with its own heading.
-if ! printf '%s' "$ver" | grep -Eq '^[0-9]+(\.[0-9]+){1,2}(-rc[0-9]+)?$'; then
+if ! printf '%s' "$ver" | grep -E '^[0-9]+(\.[0-9]+){1,2}(-rc[0-9]+)?$' >/dev/null; then
   echo "release-notes.sh: '$1' is not a version like 1.6.6, v1.5.1 or 2.0-rc1" >&2
   exit 2
 fi

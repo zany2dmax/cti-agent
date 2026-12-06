@@ -224,7 +224,7 @@ fi
 
 beat="$(journalctl -u cti-agent-checkin.service -n 300 --no-pager -q 2>/dev/null)"
 last_rc="$(printf '%s\n' "$beat" | grep -o 'beat finished rc=[0-9]*' | tail -1 | cut -d= -f2)"
-if printf '%s\n' "$beat" | tail -40 | grep -q 'REFUSING to start'; then
+if printf '%s\n' "$beat" | tail -40 | grep 'REFUSING to start' >/dev/null; then
   fail "the heartbeat refused to start on its code-integrity check - see 'Code integrity' above"
 elif [ -z "$beat" ]; then
   warn "no heartbeat in the journal yet"
@@ -235,7 +235,7 @@ elif [ "$last_rc" = 0 ]; then
 else
   warn "last heartbeat finished rc=$last_rc (journalctl -u cti-agent-checkin.service -n 80)"
 fi
-if printf '%s\n' "$beat" | grep -q 'disallowed tools: Edit,Write,NotebookEdit'; then
+if printf '%s\n' "$beat" | grep 'disallowed tools: Edit,Write,NotebookEdit' >/dev/null; then
   pass "heartbeat runs without file-edit tools"
 elif [ -n "$beat" ]; then
   warn "no 'disallowed tools' line yet - the build predates e1821be or no beat has run since"

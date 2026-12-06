@@ -78,7 +78,7 @@ cmd_check() {
         skills/*/*) add "$rel: skills hold one folder per skill, with SKILL.md in it" ;;
         skills/*)
           name="${rel#skills/}"
-          if ! printf '%s' "$name" | grep -Eq "$SKILL_RE"; then
+          if ! printf '%s' "$name" | grep -E "$SKILL_RE" >/dev/null; then
             add "$rel: a skill name is lower-case letters, digits and hyphens"
           elif [ -d "$core/skills/$name" ]; then
             add "$rel: /$name is a core skill; a pack adds skills, it does not replace them (put notes in orchestrator.md)"
@@ -101,7 +101,7 @@ cmd_check() {
           ln=$((ln + 1))
           t="${line#"${line%%[![:space:]]*}"}"
           case "$t" in ''|'#'*) continue ;; esac
-          if ! printf '%s' "$t" | grep -Eq '^[a-z][a-z0-9-]{0,39}[[:space:]]*\|[[:space:]]*[^|[:space:]][^|]*\|[[:space:]]*(\*|[a-z][a-z0-9_]{0,39})[[:space:]]*\|[[:space:]]*[^|[:space:]][^|]*(\|[[:space:]]*until=[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*)?$'; then
+          if ! printf '%s' "$t" | grep -E '^[a-z][a-z0-9-]{0,39}[[:space:]]*\|[[:space:]]*[^|[:space:]][^|]*\|[[:space:]]*(\*|[a-z][a-z0-9_]{0,39})[[:space:]]*\|[[:space:]]*[^|[:space:]][^|]*(\|[[:space:]]*until=[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*)?$' >/dev/null; then
             add "$rel: line $ln is not lane | subject | kind | reason [| until=YYYY-MM-DD]"
           fi
         done < "$p" ;;

@@ -137,7 +137,7 @@ fi
 # subjects included, and an outside sender's subject carrying the phrase was
 # posted to the board as this lane's WARN (Prime threat 10786500).
 BACKLOG_RE='^cti-mailbox: [0-9]+ message\(s\) in the inbox have no processing record, at or above '
-if printf '%s' "$OUT" | grep -Eq "$BACKLOG_RE"; then
+if printf '%s' "$OUT" | grep -E "$BACKLOG_RE" >/dev/null; then
   "$BOARD" post @mailbox @you WARN \
     "$(printf '%s' "$OUT" | grep -E "$BACKLOG_RE" | head -n 1)" \
     2>/dev/null || true

@@ -161,7 +161,7 @@ stage_doctor() {
   graph_out=$(mailer --check 2>&1 || true)
   echo "$graph_out" | sed 's/^\[mailer\] /    /'
 
-  if echo "$graph_out" | grep -q "token request failed"; then
+  if echo "$graph_out" | grep "token request failed" >/dev/null; then
     bad "could not get a token from Entra - ingest will not work"
     fail=1
     case "$graph_out" in
@@ -183,19 +183,19 @@ stage_doctor() {
         info "the client secret has expired (they are time-limited)."
         ;;
     esac
-  elif ! echo "$graph_out" | grep -q "granted application roles:"; then
+  elif ! echo "$graph_out" | grep "granted application roles:" >/dev/null; then
     # --check stops before the token when, for example, FLEET_OPERATOR_EMAIL
     # is unset. No roles line means nothing was checked - which used to fall
     # through to "both granted".
     bad "cti-mailer --check did not report the token's roles - see its output above"
     fail=1
-  elif echo "$graph_out" | grep -Eq "MISSING +Mail\.Read"; then
+  elif echo "$graph_out" | grep -E "MISSING +Mail\.Read" >/dev/null; then
     bad "Mail.Read is not granted - ingest cannot read the mailbox"
     fail=1
     info "Entra ID > App registrations > your app > API permissions >"
     info "  Microsoft Graph > Application permissions > Mail.Read,"
     info "  then GRANT ADMIN CONSENT."
-  elif echo "$graph_out" | grep -Eq "MISSING +Mail\.Send"; then
+  elif echo "$graph_out" | grep -E "MISSING +Mail\.Send" >/dev/null; then
     ok "token acquired, Mail.Read granted"
     warn "Mail.Send is not granted - only the send stage needs it"
     info "Everything except 'dev-run send' works without it."
@@ -316,7 +316,7 @@ stage_send() {
   local roles
   roles=$(mailer --check 2>&1 || true)
   echo "$roles" | sed 's/^\[mailer\] /    /'
-  if echo "$roles" | grep -Eq "MISSING +Mail\.Send"; then
+  if echo "$roles" | grep -E "MISSING +Mail\.Send" >/dev/null; then
     bad "Mail.Send is not granted to this app registration"
     info "Entra ID > App registrations > your CTI app > API permissions >"
     info "  Add permission > Microsoft Graph > Application permissions >"

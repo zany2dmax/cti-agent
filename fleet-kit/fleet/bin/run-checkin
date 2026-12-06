@@ -378,7 +378,7 @@ if [ -x "$BUDGET" ]; then
       "heartbeat skipped - $reason" 2>/dev/null || true
     # Escalate on the first beat of each distinct denial. cti-budget decides,
     # so a six-hour backoff does not send the same email three times.
-    if echo "$budget_out" | tail -1 | grep -qx alert && [ -x "$FLEET_CODE/bin/cti-alert" ]; then
+    if echo "$budget_out" | tail -1 | grep -x alert >/dev/null && [ -x "$FLEET_CODE/bin/cti-alert" ]; then
       "$FLEET_CODE/bin/cti-alert" --unit cti-agent-checkin.service \
         --for-real --kind HOLD --reason "$reason" || true
     fi

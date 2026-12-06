@@ -497,9 +497,9 @@ _keep=""
 _dropped=""
 _old_known="$( [ -r "$OLD_LANE_LIST" ] && awk -F'\t' '!/^#/ && NF {print $1}' "$OLD_LANE_LIST" || true)"
 for l in ${LANES_IN_USE//,/ }; do
-  if printf '%s\n' "$KNOWN_LANES" | grep -qx -- "$l"; then
+  if printf '%s\n' "$KNOWN_LANES" | grep -x -- "$l" >/dev/null; then
     _keep="${_keep:+$_keep,}$l"
-  elif printf '%s\n' "$_old_known" | grep -qx -- "$l"; then
+  elif printf '%s\n' "$_old_known" | grep -x -- "$l" >/dev/null; then
     warn "lane $l is not in this release; dropped from FLEET_LANES (its settings stay, unread)"
     _dropped=1
   else
@@ -1559,7 +1559,7 @@ if [ -n "$(settings_files)" ]; then
   # slipped into the OnCalendar line; anything else fails the install.
   VMSCAN_DAY="$(cfgval FLEET_VMSCAN_DAY)";         VMSCAN_DAY="${VMSCAN_DAY:-Mon}"
   _dayre='(Mon|Tue|Wed|Thu|Fri|Sat|Sun)'
-  if ! printf '%s' "$VMSCAN_DAY" | grep -Eqx "${_dayre}(,${_dayre})*"; then
+  if ! printf '%s' "$VMSCAN_DAY" | grep -Ex "${_dayre}(,${_dayre})*" >/dev/null; then
     bad "FLEET_VMSCAN_DAY=$VMSCAN_DAY is not a day (Mon, Tue, Wed, Thu, Fri, Sat or Sun; a comma list for more than one)"
     TZFAIL=1
     VMSCAN_DAY="Mon"
@@ -2011,7 +2011,7 @@ if [ "$MODE" != dryrun ]; then
   done
   for u in cti-agent-digest cti-agent-checkin cti-agent-scout cti-agent-weekly \
          cti-agent-patchtuesday; do
-    if systemd-analyze verify "$UNIT_DIR/$u.service" 2>&1 | grep -q .; then
+    if systemd-analyze verify "$UNIT_DIR/$u.service" 2>&1 | grep . >/dev/null; then
       warn "$u.service: systemd-analyze reported warnings (see below)"
       systemd-analyze verify "$UNIT_DIR/$u.service" 2>&1 | sed 's/^/      /'
     else
@@ -2023,7 +2023,7 @@ if [ "$MODE" != dryrun ]; then
   # instance name before systemd will resolve it. That omission is why a unit
   # which could not start at all passed every install: the one unit whose job
   # is to report failure was the one unit nobody checked.
-  if systemd-analyze verify 'cti-agent-alert@verify.service' 2>&1 | grep -q .; then
+  if systemd-analyze verify 'cti-agent-alert@verify.service' 2>&1 | grep . >/dev/null; then
     bad "cti-agent-alert@.service does not verify:"
     systemd-analyze verify 'cti-agent-alert@verify.service' 2>&1 | sed 's/^/      /'
     FAIL=1

@@ -191,7 +191,7 @@ git filter-repo --invert-paths "${ARGS[@]}" "${REPLACE_ARGS[@]}" --force
 bold "Verification"
 FAIL=0
 for p in "${PATHS[@]}"; do
-  if git log --oneline --all -- "$p" | grep -q .; then
+  if git log --oneline --all -- "$p" | grep . >/dev/null; then
     warn "STILL PRESENT in history: $p"; FAIL=1
   else
     echo "  gone: $p"
