@@ -43,9 +43,10 @@ EnvironmentFile=-/etc/cti-agent/fleet.d/checkin.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/digest.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/domains.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/mailbox.env
+EnvironmentFile=-/etc/cti-agent/fleet.d/proton.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/supplier.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/vmscan.env
-Environment="FLEET_ENV_FILES=/etc/cti-agent/fleet.d/00-core.env /etc/cti-agent/fleet.d/appowners.env /etc/cti-agent/fleet.d/appscan.env /etc/cti-agent/fleet.d/checkin.env /etc/cti-agent/fleet.d/digest.env /etc/cti-agent/fleet.d/domains.env /etc/cti-agent/fleet.d/mailbox.env /etc/cti-agent/fleet.d/supplier.env /etc/cti-agent/fleet.d/vmscan.env"
+Environment="FLEET_ENV_FILES=/etc/cti-agent/fleet.d/00-core.env /etc/cti-agent/fleet.d/appowners.env /etc/cti-agent/fleet.d/appscan.env /etc/cti-agent/fleet.d/checkin.env /etc/cti-agent/fleet.d/digest.env /etc/cti-agent/fleet.d/domains.env /etc/cti-agent/fleet.d/mailbox.env /etc/cti-agent/fleet.d/proton.env /etc/cti-agent/fleet.d/supplier.env /etc/cti-agent/fleet.d/vmscan.env"
 # END settings
 Environment=HOME=/var/lib/cti-agent
 Environment=FLEET_HOME=/var/lib/cti-agent
@@ -66,6 +67,8 @@ ImportCredential=JIRA_EMAIL
 ImportCredential=NVD_API_KEY
 ImportCredential=POD_API_TOKEN
 ImportCredential=POD_CLUSTER_ID
+ImportCredential=PROTON_BRIDGE_PASSWORD
+ImportCredential=PROTON_BRIDGE_USER
 ImportCredential=QUALYS_BASE_URL
 ImportCredential=QUALYS_PASSWORD
 ImportCredential=QUALYS_USERNAME

@@ -793,6 +793,8 @@ call itself is a control, not a detail.
   for the same reason; the Proofpoint log stream (`internal/podlog`) dials TLS
   itself for a WebSocket and forces TLS 1.2 even on a config a caller
   supplies.
+  Proton Mail Bridge (`internal/imapread`, below) is IMAP, not HTTP, on
+  loopback only, with its certificate pinned.
 - **No Python lane is left.** `scout`, `enrich` and the mailer were Python
   and are Go now (`cti-scout`, `cti-enrich`, `cti-mailer`), on `httpx` like
   every other client: TLS 1.2 as the floor, https only, and a redirect to
@@ -801,9 +803,50 @@ call itself is a control, not a detail.
   nothing.
 - **What this does not claim:** it is a version floor and an https-only rule.
   It is not FIPS 140-3 validation (that is a property of the host's crypto
-  module and mode, not of this code), and it does not pin certificates. Go's
+  module and mode, not of this code), and it pins no certificate but Proton
+  Mail Bridge's (below). Go's
   client wraps a refused request's error with the full URL, so no fleet client
   may put a secret in a URL's path or query.
+
+## Proton Mail Bridge (the proton lane)
+
+The proton lane reads a Proton Mail mailbox for the digest through Proton
+Mail Bridge, which the operator installs and runs on the box as its own
+service. Bridge holds the Proton session and decrypts the mail; the fleet
+only reads what Bridge serves over IMAP.
+
+- **Read-only by construction.** `internal/imapread` implements STARTTLS,
+  LOGIN, EXAMINE, UID SEARCH, UID FETCH with BODY.PEEK, and LOGOUT, and
+  nothing else: EXAMINE opens the folder read-only and BODY.PEEK leaves mail
+  unread. A test fails if a command that stores flags, copies, moves,
+  deletes or appends appears in the client. There is no SMTP.
+- **Loopback and a pinned certificate.** The address must be a loopback IP
+  literal; a name or another host is refused before a connection is made, so
+  the Bridge password cannot be sent off the box by a mistyped setting or a
+  DNS answer. Bridge's certificate is self-signed, so the chain check is
+  replaced by an exact pin (`PROTON_BRIDGE_CERT`): any other certificate ends
+  the connection before LOGIN. With STARTTLS, bytes sent before the handshake
+  are refused (the STARTTLS injection pattern). TLS 1.2 is the floor.
+- **One unit holds the login.** `PROTON_BRIDGE_USER` and
+  `PROTON_BRIDGE_PASSWORD` are systemd credentials imported only by
+  `cti-agent-proton.service` and the credential check. The password is
+  Bridge's mailbox password, not the Proton account's: it opens only this
+  Bridge, and only from the box. The digest never receives it; it reads the
+  lane's 0600 state file, validated on write and read
+  (`internal/protonintake`), and refuses one older than 26 hours.
+- **Proton mail is untrusted mail.** It goes through every check Graph mail
+  does. A sender is authenticated only by the Authentication-Results headers
+  carrying Proton's authserv-id (`PROTON_AUTHSERV_ID`) above the Received
+  header Proton adds on delivery; one the sender wrote is below it and is
+  ignored. A Proton message is never internal mail, never the fleet's own,
+  and never in the processed-message log, so it can never make the mailbox
+  cleanup move anything.
+- **Bounded.** Response lines are capped at 64 KiB, a message at 2 MiB, its
+  kept text at 256 KiB, the run at 500 messages and ten minutes.
+- **Not verified against a live Bridge in the repo's tests.** The tests run
+  the client against a scripted server with a generated certificate. Where
+  Proton puts its headers is from Proton's documented behaviour; the lane
+  logs how many messages carried a verdict and warns when none did.
 
 ## Microsoft Graph permissions
 

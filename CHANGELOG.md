@@ -39,6 +39,26 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Added
 
+- **The proton lane: Proton Mail as a second mailbox for the digest.**
+  `cti-proton` reads one folder of a Proton Mail mailbox through Proton Mail
+  Bridge on the box, daily at 05:45 (`cti-agent-proton.timer`), and saves
+  the mail as text in `state/proton-latest.json`. The digest reads it beside
+  the Graph mailbox (`cti-agent --proton-in`, passed by run-digest when the
+  file exists) through every check Graph mail goes through; a sender counts
+  as authenticated only by the Authentication-Results headers Proton itself
+  added. Read-only by construction (IMAP EXAMINE and BODY.PEEK, a
+  standard-library client in `internal/imapread` with no command that
+  changes a mailbox), loopback only, and only when Bridge presents the
+  certificate pinned in `PROTON_BRIDGE_CERT`. Its login
+  (`PROTON_BRIDGE_USER`, `PROTON_BRIDGE_PASSWORD`) is imported only by its
+  own unit and the credential check: the digest never holds it. Proton mail
+  never goes in the processed-message log, so the mailbox cleanup can't act
+  on it. A missing or stale file (over 26 hours) is a warning in the digest,
+  never a failed brief. `cti-proton --check` runs in run-credcheck. Guide:
+  [docs/lanes/proton.md](docs/lanes/proton.md); controls: SECURITY.md,
+  "Proton Mail Bridge". Nothing to do on upgrade: the lane is off until
+  `proton` is in `FLEET_LANES` and Bridge is set up on the box.
+
 - **The 2.0 brochure and the What's new in 2.0 announcement**
   ([docs/fleet-brochure-2.0.md](docs/fleet-brochure-2.0.md),
   [docs/release-2.0-announcement.md](docs/release-2.0-announcement.md)). The

@@ -526,6 +526,14 @@ flag: --dry-run | render and print the subject, send and record nothing
 flag: --for-real | send the report and record the notices as used
 flag: --to-dev | test send to FLEET_DEV_EMAIL only
 
+command: cti-proton
+about: Read a Proton Mail mailbox through Proton Mail Bridge, read-only, for the digest
+runs: local
+flag: --out FILE | write the mail read to this file (required unless --check)
+flag: --check | connect to Bridge, log in and open the folder read-only; read no mail and write nothing
+flag: --lookback DURATION | read mail Bridge received in this window, 1h to 744h (default 72h)
+flag: --max N | read at most this many of the newest messages, 1 to 500 (default 200)
+
 command: cti-scout
 about: Poll the CTI feeds for new CVE IDs
 runs: local

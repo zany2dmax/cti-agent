@@ -19,6 +19,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/kev"
 	"github.com/zany2dmax/cti-agent/internal/mailbox"
 	"github.com/zany2dmax/cti-agent/internal/patchtuesday"
+	"github.com/zany2dmax/cti-agent/internal/protonintake"
 	"github.com/zany2dmax/cti-agent/internal/report"
 	"github.com/zany2dmax/cti-agent/internal/safelog"
 	"github.com/zany2dmax/cti-agent/internal/triage"
@@ -49,6 +50,11 @@ func main() {
 		"also write every message that is threat intel to this file, for cti-triage --batch: "+
 			"one holding a CVE, ATT&CK ID, defanged indicator or link, public IP or file hash, "+
 			"from anyone, or any from an authenticated TRIAGE_SENDERS sender; never auto-replies")
+	// The proton lane's mail. run-digest passes it when the lane's file
+	// exists; without it nothing about this run changes.
+	protonIn := flag.String("proton-in", "",
+		"also read the Proton mail cti-proton saved (the proton lane's state file); "+
+			"a missing, stale or invalid file is a warning, never a failed digest")
 	flag.Parse()
 
 	// The settings files (FLEET_ENV_FILES). run-digest sources them in shell
@@ -87,6 +93,13 @@ func main() {
 	if truncated {
 		log.Printf("WARNING: %s - the brief covers those only, says PARTIAL WINDOW at the top, "+
 			"and the next daily reads back over this window", safelog.Line(err.Error()))
+	}
+
+	// Proton mail, from the proton lane's file: appended to the Graph mail
+	// and read by every check below exactly as Graph mail is. Not fatal: a
+	// Bridge that is down costs the Proton mail, never the brief.
+	if *protonIn != "" {
+		messages = append(messages, protonMessages(*protonIn, since, time.Now())...)
 	}
 
 	// Count messages that actually carried a CVE separately from the total.
@@ -210,6 +223,12 @@ func main() {
 		// What the cleanup lane will later be allowed to act on. Recorded here
 		// because this is the only place that knows a message was read AND
 		// what was found in it; deriving either afterwards would be guessing.
+		// Proton mail is not in the Graph mailbox, so it never goes in the
+		// processed-message log: that log is the mailbox cleanup's authority
+		// to move Graph mail, and nothing moves Proton mail.
+		if protonintake.IsProton(msg.ID) {
+			continue
+		}
 		seen = append(seen, mailbox.Processed{
 			ID:       msg.ID,
 			Subject:  msg.Subject,
@@ -474,6 +493,36 @@ func main() {
 	default:
 		fmt.Printf("Wrote %s\n", cfg.ReportPath)
 	}
+}
+
+// protonMessages reads the proton lane's file and returns its messages
+// received since the digest's own read start, as graph.Message. Any problem
+// with the file is logged and costs only the Proton mail.
+func protonMessages(path string, since, now time.Time) []graph.Message {
+	f, err := protonintake.Read(path, now, protonintake.DefaultMaxAge)
+	if err != nil {
+		log.Printf("WARNING: Proton mail not read (%s); this brief covers the Graph mailbox only",
+			safelog.Line(err.Error()))
+		return nil
+	}
+	var out []graph.Message
+	for _, m := range f.Messages {
+		if !m.Received.Before(since) {
+			out = append(out, m.Graph())
+		}
+	}
+	if f.Since.After(since) {
+		log.Printf("WARNING: the Proton intake starts at %s, after this run's read start %s: "+
+			"Proton mail between the two is not in this brief (raise cti-proton --lookback)",
+			f.Since.Format(time.RFC3339), since.Format(time.RFC3339))
+	}
+	if f.Truncated {
+		log.Printf("WARNING: the proton lane kept the newest %d of about %d Proton message(s) in its window; "+
+			"the older ones are not in this brief", len(f.Messages), f.Matched)
+	}
+	log.Printf("proton: %d message(s) from the Proton intake in this run's window (%d in the file, written %s)",
+		len(out), len(f.Messages), f.Generated.Format(time.RFC3339))
+	return out
 }
 
 func buildLookupProvider(cfg config.Config) (vulnlookup.LookupProvider, error) {

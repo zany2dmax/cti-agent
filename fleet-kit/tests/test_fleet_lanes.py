@@ -274,7 +274,7 @@ class FleetTimers(unittest.TestCase):
     def test_the_off_lanes_are_named(self):
         r = self.run_it("checkin,digest,scout,vmscan")
         self.assertEqual(r.returncode, 0)
-        self.assertIn("Off on purpose (not in FLEET_LANES): patchtuesday appscan appowners domains supplier mailbox.", r.stdout)
+        self.assertIn("Off on purpose (not in FLEET_LANES): patchtuesday appscan appowners domains supplier mailbox proton.", r.stdout)
         self.assertNotIn("--check", r.stdout, "the beat runs no credential check any more")
 
     def test_a_value_with_odd_characters_is_not_read(self):

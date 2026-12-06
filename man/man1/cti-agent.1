@@ -11,6 +11,8 @@ cti-agent \- run a fleet command by hand as the service account; and the daily m
 .IR DURATION ]
 .RB [ \-\-advisories\-out
 .IR FILE ]
+.RB [ \-\-proton\-in
+.IR FILE ]
 .SH DESCRIPTION
 Two programs share this name.
 .SS The operator wrapper
@@ -305,6 +307,20 @@ not given and the configured window is used without comment.
 Normally passed through
 .BR "run\-digest \-\-lookback" .
 Default:\~\fB0\fR (use \fBGRAPH_LOOKBACK_HOURS\fR).
+.TP
+.BI \-\-proton\-in " FILE"
+Also read the Proton Mail messages the proton lane saved
+.RB ( cti\-proton (1),
+.IR /var/lib/cti\-agent/state/proton\-latest.json ),
+those received since this run's read start, beside the Graph mailbox. They
+go through every check Graph mail does: the self-sent and subject skips,
+the per-message CVE cap, the trusted-feed, team and triage rules. A sender
+is authenticated only by the Authentication-Results headers Proton itself
+added, and a Proton message is never internal mail. Proton messages are
+counted and listed with the rest but never written to the processed-message
+log: nothing moves Proton mail. A missing, invalid or stale file (written
+more than 26 hours ago) is a warning, and the brief covers the Graph
+mailbox only. run-digest passes it when the file exists.
 .SH ENVIRONMENT
 The wrapper sets
 .BR FLEET_HOME ,

@@ -63,7 +63,7 @@ A fork that installs elsewhere sets these paths and the account in a
 
 | You need | Why | Notes |
 |---|---|---|
-| Go, at least the `go` line in `go.mod` (1.26) | builds the 27 binaries | stdlib only; `go.mod` has no dependencies |
+| Go, at least the `go` line in `go.mod` (1.26) | builds the 28 binaries | stdlib only; `go.mod` has no dependencies |
 | [Task](https://taskfile.dev) | every build, test and gate target | `task --list` shows all of them |
 | Python 3.9+ | the SQLite tools (`fleet-db`, `fleet-owners`), `fleet-config` and the root tools; no lane | stdlib only |
 | A shared M365 mailbox | where the CTI advisories arrive | the agent reads it; it never replies |
@@ -189,7 +189,7 @@ installer moves the old copies from `/var/lib/cti-agent` into
 could steer the beat" or "REFUSING ... is missing", re-run the installer, then
 check with `sudo cti-agent run-checkin --audit`.
 
-The installer builds all 27 binaries, installs 27 systemd units and the
+The installer builds all 28 binaries, installs 29 systemd units and the
 man pages, writes the `/usr/local/bin/cti-agent` wrapper, relabels for SELinux,
 and then verifies
 the paths it just created. It refuses to install from inside the tree it
@@ -378,6 +378,7 @@ The rest of the lanes, with the gate before each, are in the table below.
 | 9 | `cti-agent-appowners.timer` | each application's scanner report to its owners, daily | owners moved into `owners.db` and `fleet-owners check` clean ([11f](../lanes/appscan.md#application-owners-in-ownersdb)), one `--to-dev` run whose emails and reports you have opened ([11f](../lanes/appscan.md#reports-to-application-owners-by-email)) |
 | 10 | `cti-agent-vmscan.timer` | weekly VM scan report, both scheduled scans in one email, Mondays unless `FLEET_VMSCAN_DAY` says otherwise | `VMSCAN_TO` and `VMSCAN_ALLOW_TO` set, `cti-vmscan --check` listing the scan schedules, one `--dry-run` and one `--to-dev` read; for its coverage check, `SUBNETS_DRIVE_ID` and `SUBNETS_ITEM_ID` set and `sudo cti-agent cti-vmscan --check` OK ([11f](../lanes/appscan.md#the-weekly-vm-scan-report-run-vmscan)) |
 | 11 | `cti-agent-supplier.timer` | supplier-request triage, daily | `SUPPLIER_ADDRESS`, `SUPPLIER_TO`, `SUPPLIER_ALLOW_TO` and the Jira settings set, a `--dry-run` whose digest and items you have read, then one `--to-dev` ([11f](../lanes/appscan.md#the-supplier-request-lane-run-supplier)) |
+| 12 | `cti-agent-proton.timer` | reads a Proton Mail mailbox through Proton Mail Bridge, read-only, daily 05:45 before the digest | Bridge installed, signed in and running as its own service, its certificate copied to `PROTON_BRIDGE_CERT`, `PROTON_BRIDGE_USER` and `PROTON_BRIDGE_PASSWORD` stored, and `sudo cti-agent cti-proton --check` OK ([the proton lane](../lanes/proton.md)) |
 
 ```bash
 systemctl list-timers 'cti-agent-*' --all

@@ -18,6 +18,7 @@ Read [README.md](README.md) first for *what* the fleet is, and
 | [The application-security lanes](docs/lanes/appscan.md) | 11f |
 | [The domains lane](docs/lanes/domains.md) | 11g |
 | [Advisory triage](docs/lanes/triage.md) | 11j, 11k |
+| [The proton lane](docs/lanes/proton.md) | 11q |
 
 ## Where it lives
 
@@ -134,6 +135,10 @@ Moved to [Configuring the fleet](docs/guides/configuration.md#11o-settings-per-l
 ## 11p. The org pack
 
 Moved to [Configuring the fleet](docs/guides/configuration.md#11p-the-org-pack).
+
+## 11q. The proton lane
+
+See [The proton lane](docs/lanes/proton.md#11q-the-proton-lane).
 
 ## 12. Verifying a run
 
