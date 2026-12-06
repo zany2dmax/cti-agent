@@ -81,6 +81,15 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   window is tagged `LAST-CHANCE` and named first in the operator's alert,
   which says to forward it today. Nothing to configure.
 
+### Fixed
+
+- **`cti-appreport --owner-report` gave the covering email no severity
+  counts.** The preview has no scan notice behind it, but it was built as if
+  it had one, so the email showed "none" while the attached report listed
+  every finding. It now counts them from the report's findings, as the daily
+  run does for a scan with no notice, and says the scanner sent no summary
+  of the scan itself.
+
 ---
 
 ## 2.0-rc10 — 2026-12-03

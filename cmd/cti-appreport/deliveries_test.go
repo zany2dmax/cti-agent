@@ -152,3 +152,29 @@ func TestDeliveriesWaitWhenTheKnowledgeBaseIsOutOfBudget(t *testing.T) {
 		t.Errorf("a report went out without its fixes: send.tsv %q", send)
 	}
 }
+
+// The --owner-report preview has no scan notice behind it, so the covering
+// email's severity tiles are counted from the report's own findings, as the
+// daily run does for a scan with no notice. It used to send the email with no
+// counts while the attachment showed them.
+func TestTheOwnerReportPreviewEmailCountsTheFindings(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "preview")
+	fs := append(sampleFindings(), appscan.Finding{ID: "150001", Title: "SQL injection", Severity: 5,
+		Kind: "VULNERABILITY", URL: "https://shop.example.com/q", Status: "NEW", AppURL: "https://shop.example.com"})
+	if rc := previewOwnerReport(context.Background(), &ownerSource{findings: fs}, "1294362122", "Shop Front", out, time.Minute); rc != exitOK {
+		t.Fatalf("rc %d", rc)
+	}
+	mail, err := os.ReadFile(filepath.Join(out, "cti-appscan-1294362122", "mail.html"))
+	if err != nil {
+		entries, _ := os.ReadDir(out)
+		t.Fatalf("no mail.html (%v); %s holds %v", err, out, entries)
+	}
+	for _, want := range []string{"Open findings in the application:</b> 1 Urgent", "is attached"} {
+		if !strings.Contains(string(mail), want) {
+			t.Errorf("preview email lacks %q", want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(out, "owner-report-plan.json")); !os.IsNotExist(err) {
+		t.Errorf("the plan file was left behind: %v", err)
+	}
+}

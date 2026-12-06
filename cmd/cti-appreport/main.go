@@ -221,29 +221,7 @@ func run() int {
 		if !ok {
 			return die("the %s report provider cannot build the owner report", fetcher.Name())
 		}
-		id := strings.TrimSpace(*ownerReport)
-		name := *appName
-		if name == "" {
-			name = "web app " + id
-		}
-		d := appscan.Delivery{Key: "id:" + id, AppID: id, App: name}
-		df := appscan.DeliveriesFile{Generated: time.Now().UTC(), Deliveries: []appscan.Delivery{d}}
-		plan := filepath.Join(*outDir, "owner-report-plan.json")
-		// #nosec G301 G703 -- owner-only, the operator's --out-dir
-		if err := os.MkdirAll(*outDir, 0o700); err != nil {
-			return die("%s", safelog.Line(err.Error()))
-		}
-		if err := appscan.WriteOwnerFile(*outDir, filepath.Base(plan), df.JSON()); err != nil {
-			return die("%s", safelog.Line(err.Error()))
-		}
-		// The same path as the daily run, so the preview is the attachment.
-		if rc := doDeliveries(ctx, src, plan, *outDir, 1, *timeout); rc != exitOK {
-			return rc
-		}
-		_ = os.Remove(plan) // #nosec G703 -- the file written just above
-		fmt.Printf("owner report for %s: in %s/%s/ (mail.html is the covering email; nothing was sent)\n",
-			safelog.Line(name), *outDir, d.Label())
-		return exitOK
+		return previewOwnerReport(ctx, src, strings.TrimSpace(*ownerReport), *appName, *outDir, *timeout)
 
 	case *probe != "":
 		p, ok := fetcher.(prober)
@@ -567,6 +545,38 @@ func listIDs(tf appscan.TicketsFile, path string) string {
 	fmt.Fprintf(&b, "\n%d of %d application(s) would get a report. Try one with:\n"+
 		"  sudo cti-agent cti-appreport --app-id <APP ID> --dump-request\n", ready, len(ts))
 	return b.String()
+}
+
+// previewOwnerReport builds one application's owner report and covering email
+// in outDir through the same path as the daily run, and sends nothing.
+//
+// The delivery is marked NoNotice: a preview has no scan notice behind it, so
+// the covering email's severity tiles are counted from the findings the
+// report is built from, the way the daily run does for a scan with no
+// notice. Without it the email went out with no counts while the attached
+// report showed them (seen on a hand-sent report, 2026-12-06).
+func previewOwnerReport(ctx context.Context, src appscan.OwnerReportSource, id, name, outDir string, timeout time.Duration) int {
+	if name == "" {
+		name = "web app " + id
+	}
+	d := appscan.Delivery{Key: "id:" + id, AppID: id, App: name, NoNotice: true}
+	df := appscan.DeliveriesFile{Generated: time.Now().UTC(), Deliveries: []appscan.Delivery{d}}
+	plan := filepath.Join(outDir, "owner-report-plan.json")
+	// #nosec G301 G703 -- owner-only, the operator's --out-dir
+	if err := os.MkdirAll(outDir, 0o700); err != nil {
+		return die("%s", safelog.Line(err.Error()))
+	}
+	if err := appscan.WriteOwnerFile(outDir, filepath.Base(plan), df.JSON()); err != nil {
+		return die("%s", safelog.Line(err.Error()))
+	}
+	// The same path as the daily run, so the preview is the attachment.
+	if rc := doDeliveries(ctx, src, plan, outDir, 1, timeout); rc != exitOK {
+		return rc
+	}
+	_ = os.Remove(plan) // #nosec G703 -- the file written just above
+	fmt.Printf("owner report for %s: in %s/%s/ (mail.html is the covering email; nothing was sent)\n",
+		safelog.Line(name), outDir, d.Label())
+	return exitOK
 }
 
 // doDeliveries prepares the owners lane's mail. For each application to send:
