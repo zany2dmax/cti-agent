@@ -85,7 +85,7 @@ func Send(cfg Config, user, pass string, m Message) error {
 		return fmt.Errorf("sending the message: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("Bridge did not accept the message: %w", err)
+		return fmt.Errorf("the Bridge did not accept the message: %w", err)
 	}
 	_ = c.Quit()
 	return nil
@@ -139,12 +139,12 @@ func login(cfg Config, user, pass string) (*smtp.Client, error) {
 	c, err := smtp.NewClient(conn, host)
 	if err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("Bridge SMTP greeting: %w", err)
+		return nil, fmt.Errorf("the Bridge SMTP greeting: %w", err)
 	}
 	fail := func(err error) (*smtp.Client, error) { _ = c.Close(); return nil, err }
 	if cfg.Security == imapread.StartTLS {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return fail(errors.New("Bridge SMTP does not offer STARTTLS: refusing to send the password in plain text"))
+			return fail(errors.New("the Bridge SMTP does not offer STARTTLS: refusing to send the password in plain text"))
 		}
 		if err := c.StartTLS(imapread.PinnedTLS(cfg.PinnedCert)); err != nil {
 			return fail(fmt.Errorf("STARTTLS with Bridge SMTP: %w", err))
@@ -155,7 +155,7 @@ func login(cfg Config, user, pass string) (*smtp.Client, error) {
 	}
 	if err := c.Auth(smtp.PlainAuth("", user, pass, host)); err != nil {
 		// Never the credentials: only that they were refused.
-		return fail(fmt.Errorf("Bridge SMTP refused the login: %w", err))
+		return fail(fmt.Errorf("the Bridge SMTP refused the login: %w", err))
 	}
 	return c, nil
 }

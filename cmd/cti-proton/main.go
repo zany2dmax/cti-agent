@@ -95,11 +95,11 @@ func openBridge(s settings) (session, error) {
 	// file under /etc/cti-agent; reading the certificate they name is the point.
 	pemBytes, err := os.ReadFile(s.certPath)
 	if err != nil {
-		return nil, fmt.Errorf("Bridge certificate: %w (copy cert.pem from Bridge's folder to PROTON_BRIDGE_CERT)", err)
+		return nil, fmt.Errorf("the Bridge certificate: %w (copy cert.pem from Bridge's folder to PROTON_BRIDGE_CERT)", err)
 	}
 	pin, err := imapread.LoadPin(pemBytes)
 	if err != nil {
-		return nil, fmt.Errorf("Bridge certificate %s: %w", s.certPath, err)
+		return nil, fmt.Errorf("the Bridge certificate %s: %w", s.certPath, err)
 	}
 	c, err := imapread.Dial(imapread.Config{
 		Addr:            s.addr,

@@ -220,10 +220,10 @@ func (c *Client) greeting() error {
 	c.n = 0
 	line, err := c.restOfLine()
 	if err != nil {
-		return fmt.Errorf("Bridge greeting: %w", err)
+		return fmt.Errorf("the Bridge greeting: %w", err)
 	}
 	if !strings.HasPrefix(line, "* OK") {
-		return fmt.Errorf("Bridge greeting was not OK: %s", clip(line))
+		return fmt.Errorf("the Bridge greeting was not OK: %s", clip(line))
 	}
 	return nil
 }

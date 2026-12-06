@@ -67,7 +67,7 @@ func (f *fakeSMTP) serve() {
 		return
 	}
 	defer func() { _ = c.Close() }()
-	var conn net.Conn = c
+	conn := net.Conn(c)
 	r := bufio.NewReader(conn)
 	w := func(s string) { _, _ = conn.Write([]byte(s + "\r\n")) }
 	w("220 127.0.0.1 ESMTP Bridge")
