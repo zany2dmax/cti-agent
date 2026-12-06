@@ -1,6 +1,9 @@
-// Package imapread is a read-only IMAP4rev1 client for one server: Proton
-// Mail Bridge, listening on this machine. It is what the proton lane uses to
-// read a Proton mailbox, and it can do nothing else.
+// Package imapread is an IMAP4rev1 client for one server: Proton Mail
+// Bridge, listening on this machine. This file is read-only: it is what the
+// proton and mailbrief lanes use to read a Proton mailbox, and it can do
+// nothing else. move.go adds the one change the mailclean lane may make (move
+// a message into one folder) as a separate type a reader never holds; see
+// there.
 //
 // # WHY IT IS SO SMALL
 //
@@ -106,6 +109,26 @@ func CheckAddr(addr string) error {
 	return nil
 }
 
+// PinnedTLS is the TLS configuration for talking to Bridge: TLS 1.2 or
+// newer, and the one certificate the operator copied from Bridge, byte for
+// byte. Bridge's SMTP side (internal/smtpsend) uses it too.
+func PinnedTLS(pin []byte) *tls.Config {
+	return &tls.Config{
+		MinVersion: httpx.MinTLS,
+		// #nosec G402 -- not a disabled check: the chain check is replaced
+		// by an exact pin in VerifyConnection below. Bridge's certificate is
+		// self-signed for localhost, so no CA can vouch for it, and the only
+		// certificate accepted is the one the operator copied from Bridge.
+		InsecureSkipVerify: true,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(pin) == 0 || len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, pin) {
+				return ErrPin
+			}
+			return nil
+		},
+	}
+}
+
 // Client is one session. It is not safe for concurrent use.
 type Client struct {
 	conn       net.Conn
@@ -172,20 +195,7 @@ func Dial(cfg Config) (*Client, error) {
 }
 
 func (c *Client) startTLS(pin []byte) error {
-	conf := &tls.Config{
-		MinVersion: httpx.MinTLS,
-		// #nosec G402 -- not a disabled check: the chain check is replaced
-		// by an exact pin in VerifyConnection below. Bridge's certificate is
-		// self-signed for localhost, so no CA can vouch for it, and the only
-		// certificate accepted is the one the operator copied from Bridge.
-		InsecureSkipVerify: true,
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, pin) {
-				return ErrPin
-			}
-			return nil
-		},
-	}
+	conf := PinnedTLS(pin)
 	tc := tls.Client(c.conn, conf)
 	if err := tc.Handshake(); err != nil {
 		return fmt.Errorf("TLS with Bridge: %w", err)

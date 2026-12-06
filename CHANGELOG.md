@@ -59,6 +59,27 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   "Proton Mail Bridge". Nothing to do on upgrade: the lane is off until
   `proton` is in `FLEET_LANES` and Bridge is set up on the box.
 
+- **The personal mail lanes: the fleet as a personal mail assistant.**
+  `run-mailbrief` (daily 07:00) reads a personal Proton mailbox through
+  Bridge, sorts each new message into Needs you, Needs a reply, Worth a look,
+  Routine or Junk, and mails the owner one rollup through Bridge's SMTP
+  server. The model reads one message at a time with no tools: Claude with
+  the owner's own login (the default, `MAILBRIEF_PROVIDER=claude`, model
+  `haiku`), or a local Ollama model so mail never leaves the box. Code checks
+  every answer and can only make it more careful; the owner's lists
+  (`MAILBRIEF_VIP`, `MAILBRIEF_KNOWN`) overrule it, and a message it could not
+  sort is never Junk. `cti-mailclean` (daily 06:30, its own lane, off until
+  `mailclean` is in `FLEET_LANES`) moves what a rollup listed as Junk a day
+  earlier into one folder with IMAP UID MOVE, and never deletes; the next
+  rollup lists every move. New packages: `internal/smtpsend` (loopback,
+  pinned certificate), `internal/mailbrief`, `internal/modelcall` (triage's
+  model call, moved so a second lane can use it without triage's settings);
+  `internal/imapread/move.go` is the one code path that can change Proton
+  mail. The Proton settings now live in `00-core.env`, because three lanes
+  read them. Guide: [docs/lanes/mailbrief.md](docs/lanes/mailbrief.md);
+  controls: SECURITY.md, "Personal mail". Nothing to do on upgrade: both
+  lanes are off until named in `FLEET_LANES`.
+
 - **The 2.0 brochure and the What's new in 2.0 announcement**
   ([docs/fleet-brochure-2.0.md](docs/fleet-brochure-2.0.md),
   [docs/release-2.0-announcement.md](docs/release-2.0-announcement.md)). The

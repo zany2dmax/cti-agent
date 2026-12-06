@@ -808,6 +808,60 @@ call itself is a control, not a detail.
   client wraps a refused request's error with the full URL, so no fleet client
   may put a secret in a URL's path or query.
 
+## Personal mail (the mailbrief and mailclean lanes)
+
+The personal mail lanes make the fleet an assistant for one person's own
+Proton mailbox: a daily rollup of the new mail, sorted by a model, and an
+optional cleanup that files away what the rollup called Junk. Personal AI
+agents (OpenClaw, NanoClaw) give a model tools and let it act on what it
+reads; these lanes give it nothing to act with.
+
+- **The model has no tools.** Each message goes to the model alone, as data
+  between markers, with standing instructions that say so. With Claude it is
+  `internal/modelcall`: no tools, no MCP servers, no session, only project
+  settings, an empty home and working directory, and an environment with
+  nothing but what the CLI needs (no Bridge login). With Ollama it is one
+  HTTP call to a loopback address; any other address is refused.
+  `run-mailbrief` checks the claude binary (root-owned), the model name and
+  the credential first, as every model lane does (`model-lane.sh`).
+- **Code decides, the model only advises.** The answer must be one JSON
+  object with one of five categories, or the message is Not sorted. Mail from
+  the owner's lists (`MAILBRIEF_VIP`, `MAILBRIEF_KNOWN`) is never Junk; a
+  sender on them that Proton did not authenticate and that reads as junk or
+  phishing is shown as Needs you, flagged. A message that was not sorted is
+  never Junk and never recorded, so the cleanup cannot act on it. A prompt
+  injection can at worst mis-sort its own message, in a rollup the owner
+  reads before anything is moved.
+- **What leaves the box.** With Claude, each new message's sender, subject
+  and text (at most 24 KiB; tax ids, bank account and card numbers removed)
+  goes to Anthropic under the owner's own account. With Ollama nothing does.
+  The rollup's footer says which model sorted.
+- **The rollup goes only to its owner.** `MAILBRIEF_TO` must be on
+  `MAILBRIEF_ALLOW_TO`, with no fallback; it is sent through Bridge's SMTP
+  server on a loopback address with Bridge's pinned certificate
+  (`internal/smtpsend`), and the password is never sent before TLS is up with
+  it. Nothing from a message becomes a link in the rollup, and every string
+  is escaped. Each send is in the audit trail (`bridge.mail.send`). The rollup
+  lane never opens a mailbox (a test holds it to that).
+- **The cleanup only moves, and only what the owner saw.** `cti-mailclean`
+  issues IMAP UID MOVE into one folder, one message at a time, and nothing
+  else: no flag is changed, nothing is marked deleted or expunged, and a
+  server without the MOVE extension is refused (moving without it is a
+  delete). `internal/imapread/move.go` is the only code that can change Proton
+  mail, and a test fails if another mailbox-changing command appears in it.
+  A message is moved only if a rollup that went out listed it as Junk at
+  least `MAILCLEAN_WAIT_HOURS` earlier (the seen log, written only by
+  `cti-mailbrief`, is the only authority), its sender is not on the owner's
+  lists today, its folder's UIDVALIDITY is unchanged, and the owner has not
+  flagged or answered it. At most `MAILCLEAN_MAX` a run; each move is in the
+  moves log, the audit trail (`bridge.mail.move`) and the next rollup. A
+  damaged seen or moves log moves nothing.
+- **Separate lanes, separate switches.** The cleanup is its own lane, off
+  until `mailclean` is in `FLEET_LANES`, so an owner can run the rollup for a
+  week before letting anything move.
+- **Not verified against a live Bridge in the repo's tests.** The SMTP and
+  MOVE paths run against scripted servers with generated certificates.
+
 ## Proton Mail Bridge (the proton lane)
 
 The proton lane reads a Proton Mail mailbox for the digest through Proton
@@ -819,7 +873,9 @@ only reads what Bridge serves over IMAP.
   LOGIN, EXAMINE, UID SEARCH, UID FETCH with BODY.PEEK, and LOGOUT, and
   nothing else: EXAMINE opens the folder read-only and BODY.PEEK leaves mail
   unread. A test fails if a command that stores flags, copies, moves,
-  deletes or appends appears in the client. There is no SMTP.
+  deletes or appends appears in the client (`imapread.go`). The one change
+  the fleet can make to Proton mail, a move by the mailclean lane, is a
+  separate type in `move.go` that the proton lane never opens (below).
 - **Loopback and a pinned certificate.** The address must be a loopback IP
   literal; a name or another host is refused before a connection is made, so
   the Bridge password cannot be sent off the box by a mistyped setting or a
@@ -827,9 +883,10 @@ only reads what Bridge serves over IMAP.
   replaced by an exact pin (`PROTON_BRIDGE_CERT`): any other certificate ends
   the connection before LOGIN. With STARTTLS, bytes sent before the handshake
   are refused (the STARTTLS injection pattern). TLS 1.2 is the floor.
-- **One unit holds the login.** `PROTON_BRIDGE_USER` and
+- **Only the Proton lanes hold the login.** `PROTON_BRIDGE_USER` and
   `PROTON_BRIDGE_PASSWORD` are systemd credentials imported only by
-  `cti-agent-proton.service` and the credential check. The password is
+  `cti-agent-proton.service`, the two personal mail lanes' units
+  (`cti-agent-mailbrief`, `cti-agent-mailclean`) and the credential check. The password is
   Bridge's mailbox password, not the Proton account's: it opens only this
   Bridge, and only from the box. The digest never receives it; it reads the
   lane's 0600 state file, validated on write and read

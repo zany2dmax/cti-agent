@@ -1,0 +1,14 @@
+[Unit]
+Description=Personal mail rollup, daily 07:00 local
+
+[Timer]
+# After the 06:30 cleanup, so the rollup lists what it moved. The rollup reads
+# the mailbox itself (cti-proton), so it covers mail up to this minute.
+# Persistent sends a rollup missed while the box was off once it is back.
+OnCalendar=*-*-* 07:00:00
+AccuracySec=1min
+Persistent=true
+Unit=cti-agent-mailbrief.service
+
+[Install]
+WantedBy=timers.target

@@ -24,6 +24,8 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | [`supplier`](#supplier) | Supplier requests from the supplier mailbox, judged for third-party risk, with Jira Kanban items. | supplier |
 | [`mailbox`](#mailbox) | Mailbox housekeeping: file processed advisories away after the digest has read them. | mailbox |
 | [`proton`](#proton) | Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest. | proton |
+| [`mailbrief`](#mailbrief) | The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge. | mailbrief |
+| [`mailclean`](#mailclean) | Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete. | mailclean |
 
 ## checkin
 
@@ -202,8 +204,42 @@ Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to
 |---|---|---|---|
 | `cti-agent-proton` | `cti-proton --out /var/lib/cti-agent/state/proton-latest.json` | `*-*-* 05:45:00`, catches up after downtime | 15 min |
 
-- **Settings in `fleet.d/proton.env`** (with the shared ones in `00-core.env`): `PROTON_AUTHSERV_ID`, `PROTON_BRIDGE_ADDR`, `PROTON_BRIDGE_CERT`, `PROTON_BRIDGE_SECURITY`, `PROTON_FOLDER`.
+- **Settings:** none of its own; the shared ones in `00-core.env`.
 - **A new setting goes in that file** when its name starts with `PROTON_`.
 - **Secrets its programs read:** `PROTON_BRIDGE_PASSWORD`, `PROTON_BRIDGE_USER`.
 - **Credential check,** daily by `run-credcheck`: `cti-proton --check`
 - **Health report:** none yet (planned for 2.1: Bridge unreachable, and Proton mail left out over --max).
+
+## mailbrief
+
+The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge.
+
+- **Handles** on the board: `@mailbrief`
+- **Sends to:** `$MAILBRIEF_TO`, the mailbox's owner
+
+| Unit | Runs | Schedule | Time limit |
+|---|---|---|---|
+| `cti-agent-mailbrief` | `run-mailbrief --for-real` | `*-*-* 07:00:00`, catches up after downtime | 30 min |
+
+- **Settings in `fleet.d/mailbrief.env`** (with the shared ones in `00-core.env`): `MAILBRIEF_ALLOW_TO`, `MAILBRIEF_BUDGET_SECONDS`, `MAILBRIEF_INSTRUCTIONS`, `MAILBRIEF_INTERESTS`, `MAILBRIEF_LOOKBACK`, `MAILBRIEF_MAX`, `MAILBRIEF_MODEL`, `MAILBRIEF_OLLAMA_MODEL`, `MAILBRIEF_OLLAMA_URL`, `MAILBRIEF_PROVIDER`, `MAILBRIEF_TO`.
+- **A new setting goes in that file** when its name starts with `MAILBRIEF_`.
+- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `PROTON_BRIDGE_PASSWORD`, `PROTON_BRIDGE_USER`.
+- **Credential check,** daily by `run-credcheck`: `cti-mailbrief --check`
+- **Health report:** none yet (planned for 2.1: messages the model could not sort, and mail over MAILBRIEF_MAX).
+
+## mailclean
+
+Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete.
+
+- **Handles** on the board: `@mailclean`
+- **Sends to:** nobody: the next rollup lists every move
+
+| Unit | Runs | Schedule | Time limit |
+|---|---|---|---|
+| `cti-agent-mailclean` | `cti-mailclean --for-real` | `*-*-* 06:30:00`, catches up after downtime | 15 min |
+
+- **Settings in `fleet.d/mailclean.env`** (with the shared ones in `00-core.env`): `MAILCLEAN_MAX`.
+- **A new setting goes in that file** when its name starts with `MAILCLEAN_`.
+- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `PROTON_BRIDGE_PASSWORD`, `PROTON_BRIDGE_USER`.
+- **Credential check,** daily by `run-credcheck`: `cti-mailclean --check`
+- **Health report:** none yet (planned for 2.1: messages kept back, and moves that failed).

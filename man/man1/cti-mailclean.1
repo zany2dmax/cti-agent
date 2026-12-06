@@ -1,0 +1,93 @@
+.TH CTI-MAILCLEAN 1 "2026-12-06" "cti-agent 2.0" "CTI Fleet Manual"
+.SH NAME
+cti-mailclean \- the mailclean lane: move what the personal mail rollup listed as Junk into one Proton folder; never delete
+.SH SYNOPSIS
+.B cti\-mailclean
+.RB ( \-\-dry\-run " | " \-\-for\-real )
+.PP
+.B cti\-mailclean \-\-check
+.SH DESCRIPTION
+.B cti\-mailclean
+files away junk mail.
+.B cti\-agent\-mailclean.timer
+runs it daily at 06:30, before the 07:00 rollup, which lists every message
+it moved. The lane is off until
+.B mailclean
+is added to
+.BR FLEET_LANES .
+.PP
+.B What it moves.
+Only a message that a rollup that went out listed as Junk, at least
+.B MAILCLEAN_WAIT_HOURS
+earlier (the seen log
+.IR state/mailbrief\-seen.json ,
+written only by
+.BR cti\-mailbrief (1),
+is its only authority); whose sender is not on
+.B MAILBRIEF_VIP
+or
+.B MAILBRIEF_KNOWN
+as they are now; that is still in
+.B PROTON_FOLDER
+under the same UIDVALIDITY; and that the owner has not flagged or
+answered. A message left for one of the last two reasons is recorded as
+kept and never tried again.
+.PP
+.B How.
+One IMAP UID MOVE per message, into
+.BR MAILCLEAN_FOLDER ,
+which the owner creates in Proton first. No flag is changed and nothing is
+marked deleted or expunged; a server without the MOVE extension is
+refused, because moving without it means deleting. At most
+.B MAILCLEAN_MAX
+a run. Each decision goes to
+.I state/mailclean\-moves.json
+and each move to the audit trail. A failed move stops the run, keeping the
+record of what was done.
+.PP
+To undo a move, drag the message back in Proton, and add its sender to
+.B MAILBRIEF_KNOWN
+so it is never moved again.
+.SH OPTIONS
+.TP
+.B \-\-check
+Log in, open the folder read-only, and ask whether Bridge offers MOVE;
+move nothing.
+.TP
+.B \-\-dry\-run
+List what would be moved; connect to nothing. (Flags are checked only at
+move time.)
+.TP
+.B \-\-for\-real
+Move it and record each move.
+.SH ENVIRONMENT
+.TP
+.B MAILCLEAN_FOLDER
+Where Junk goes (default Folders/Fleet-Junk). ASCII only.
+.TP
+.B MAILCLEAN_WAIT_HOURS
+How long after the rollup (default 24, from 12 to 336).
+.TP
+.B MAILCLEAN_MAX
+At most this many moves a run (default 50, up to 500).
+.TP
+.BR MAILBRIEF_VIP ", " MAILBRIEF_KNOWN
+The owner's lists; their mail is never moved.
+.TP
+.BR PROTON_BRIDGE_ADDR ", " PROTON_BRIDGE_SECURITY ", " PROTON_BRIDGE_CERT ", " PROTON_FOLDER ", " PROTON_BRIDGE_USER ", " PROTON_BRIDGE_PASSWORD
+The proton lane's Bridge settings and login.
+.SH EXIT STATUS
+0 when it finished (moving nothing is a success); 1 on a failure (an
+unreadable seen or moves log moves nothing; a refused login or move); 2 for
+a usage error, including no mode.
+.SH EXAMPLES
+Check the login and MOVE, then see what would be moved:
+.PP
+.nf
+sudo cti-agent cti-mailclean --check
+sudo cti-agent cti-mailclean --dry-run
+.fi
+.SH SEE ALSO
+.BR cti\-mailbrief (1),
+.BR run\-mailbrief (1),
+.BR cti\-proton (1)

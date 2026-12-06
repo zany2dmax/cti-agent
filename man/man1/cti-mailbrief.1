@@ -1,0 +1,179 @@
+.TH CTI-MAILBRIEF 1 "2026-12-06" "cti-agent 2.0" "CTI Fleet Manual"
+.SH NAME
+cti-mailbrief \- the personal mail rollup: sort new Proton mail and mail the owner one rollup through Proton Mail Bridge
+.SH SYNOPSIS
+.B cti\-mailbrief
+.BI \-\-in " FILE"
+.BI \-\-out " DIR"
+.RB ( \-\-dry\-run " | " \-\-for\-real " | " \-\-to\-dev )
+.PP
+.B cti\-mailbrief \-\-check
+.SH DESCRIPTION
+.B cti\-mailbrief
+is the mailbrief lane's program. It is run by
+.BR run\-mailbrief (1),
+which reads the mailbox with
+.BR cti\-proton (1)
+first and passes its output as
+.IR FILE .
+It takes every message no earlier rollup listed, sorts each into one of
+five categories, and mails the owner one rollup through Bridge's SMTP
+server:
+.TP
+.B Needs you
+the owner must act or decide soon;
+.TP
+.B Needs a reply
+a person wrote and expects an answer;
+.TP
+.B Worth a look
+something the owner would want to see, matched against
+.BR MAILBRIEF_INTERESTS ;
+.TP
+.B Routine
+receipts, notifications, newsletters with nothing of interest;
+.TP
+.B Junk
+marketing nobody asked for, spam, scams and phishing.
+.PP
+Messages the model gave no usable answer for are listed as
+.BR "Not sorted" ,
+and are never Junk. The fleet's own rollups (machine-sent, from the Bridge
+account's address) are left out.
+.PP
+.B Who decides.
+The owner's lists come first:
+.B MAILBRIEF_VIP
+mail is always Needs you, and neither
+.B MAILBRIEF_VIP
+nor
+.B MAILBRIEF_KNOWN
+mail is ever Junk. Then a model with no tools reads each message as data
+and answers one category and one line. Code checks the answer (one JSON
+object, one of the five categories, nothing else) and can only make it more
+careful: a sender on the owner's lists that Proton could not authenticate
+and that reads as junk or phishing is shown as Needs you, flagged as a
+likely forgery. A prompt injection in a message can at worst mis-sort that
+message, which the owner sees in the rollup before anything is moved.
+.PP
+.B The model.
+With
+.B MAILBRIEF_PROVIDER=claude
+(the default) it is the claude CLI on this box, with the owner's own login,
+run with no tools, no MCP servers, no session and an empty home.
+.B run\-mailbrief
+checks the binary (root-owned), the model name and the credential first.
+With
+.B ollama
+it is a local Ollama model at a loopback address, so mail never leaves the
+box. With
+.B none
+nothing is sorted.
+.PP
+.B What it records.
+A real run records every sorted message it listed in
+.IR state/mailbrief\-seen.json ,
+so it is listed once. That log is the only thing
+.BR cti\-mailclean (1)
+moves mail on. A dry run and a test send record nothing. The rollup also
+lists what the cleanup moved since the last rollup.
+.PP
+It never opens a mailbox: it reads the intake file and sends one email.
+.SH OPTIONS
+Go's flag syntax: an option may also be written with a single dash, and a
+value may follow
+.B =
+or a space.
+.TP
+.BI \-\-in " FILE"
+The mail
+.BR cti\-proton (1)
+read, its
+.B \-\-out
+file. Required unless
+.BR \-\-check .
+.TP
+.BI \-\-out " DIR"
+Write the rollup here, 0600:
+.BR rollup.subject ,
+.BR rollup.html ,
+.BR rollup.txt .
+Required unless
+.BR \-\-check .
+.TP
+.B \-\-check
+Check the settings (the lists parse, the recipients pass the allowlist, the
+model is configured) and log in to Bridge's SMTP server; send nothing.
+.TP
+.B \-\-dry\-run
+Sort and render; send and record nothing.
+.TP
+.B \-\-for\-real
+Sort, send the rollup, and record what it listed.
+.TP
+.B \-\-to\-dev
+Send the rollup only to
+.BR FLEET_DEV_EMAIL ,
+subject prefixed [DEV TEST]; record nothing.
+.SH ENVIRONMENT
+.TP
+.BR MAILBRIEF_TO ", " MAILBRIEF_ALLOW_TO
+The recipients, and the list they must be on. No fallback: unset means no
+send.
+.TP
+.B MAILBRIEF_PROVIDER
+claude (default), ollama or none.
+.TP
+.BR MAILBRIEF_MODEL ", " CLAUDE_BIN
+The Claude model (default haiku) and CLI.
+.TP
+.BR MAILBRIEF_OLLAMA_URL ", " MAILBRIEF_OLLAMA_MODEL
+With ollama: the address (default http://127.0.0.1:11434, loopback only)
+and the model.
+.TP
+.BR MAILBRIEF_VIP ", " MAILBRIEF_KNOWN ", " MAILBRIEF_INTERESTS
+The owner's sender lists (addresses or @domains) and interests.
+.TP
+.BR MAILBRIEF_MAX ", " MAILBRIEF_BUDGET_SECONDS
+At most this many new messages sorted in a run (default 150), in this many
+seconds (default 1200). The rest wait for the next rollup.
+.TP
+.B MAILBRIEF_INSTRUCTIONS
+The model's instructions (default
+.IR /opt/cti\-agent/agents/mailbrief/CLAUDE.md ).
+.TP
+.BR PROTON_SMTP_ADDR ", " PROTON_SMTP_SECURITY
+Bridge's SMTP server (default 127.0.0.1:1025, starttls). Loopback only;
+the certificate is pinned
+.RB ( PROTON_BRIDGE_CERT )
+and the password is never sent before TLS is up with it.
+.TP
+.BR PROTON_BRIDGE_USER ", " PROTON_BRIDGE_PASSWORD
+Bridge's login (credentials). The rollup is sent from
+.BR PROTON_BRIDGE_USER .
+.TP
+.BR MAILCLEAN_FOLDER ", " MAILCLEAN_WAIT_HOURS
+Read only to tell the owner where Junk goes, when the mailclean lane is in
+.BR FLEET_LANES .
+.SH EXIT STATUS
+0 when the rollup was rendered (and, for a real run or a test send, sent);
+1 on a failure (bad settings, an unreadable intake or seen log, a refused
+send); 2 for a usage error, including no mode.
+.SH FILES
+.I /var/lib/cti\-agent/state/mailbrief\-seen.json
+\- what each rollup listed (written only here).
+.br
+.I /var/lib/cti\-agent/state/mailclean\-moves.json
+\- what the cleanup did (read here).
+.SH EXAMPLES
+Check the settings and the SMTP login, then look at a rollup without
+sending it:
+.PP
+.nf
+sudo cti-agent cti-mailbrief --check
+sudo cti-agent run-mailbrief --dry-run
+.fi
+.SH SEE ALSO
+.BR run\-mailbrief (1),
+.BR cti\-mailclean (1),
+.BR cti\-proton (1)

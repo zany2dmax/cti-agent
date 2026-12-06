@@ -1,0 +1,31 @@
+# The mailclean lane: files away what the personal mail rollup called Junk,
+# once the owner has had a day to see it. It moves; it never deletes.
+# docs/lane-manifest.md has the schema; scripts/lanes --write generates its
+# systemd unit(s) from this file. Edit here, never the unit.
+lane = "mailclean"
+handles = ["@mailclean"]
+summary = "Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete."
+# No lane health report yet (internal/health, docs/lane-manifest.md).
+health_exempt = "planned for 2.1: messages kept back, and moves that failed"
+setting_prefixes = ["MAILCLEAN_"]
+
+credential_checks = ["cti-mailclean"]
+
+[orchestrator]
+order = 12
+runs = "`$FLEET_CODE/bin/cti-mailclean`"
+when = "Daily 06:30, before the rollup (`cti-agent-mailclean.timer`)"
+sends_to = "nobody: the next rollup lists every move"
+
+[[unit]]
+name = "mailclean"
+description = "CTI personal mail cleanup (move yesterday's Junk into one Proton folder; never delete)"
+exec = "/opt/cti-agent/bin/cti-mailclean --for-real"
+timeout = 900
+nice = 15
+audit_log = true
+
+[unit.timer]
+description = "Personal mail cleanup, daily 06:30 local, before the 07:00 rollup"
+on_calendar = "*-*-* 06:30:00"
+persistent = true

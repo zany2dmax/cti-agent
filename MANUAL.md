@@ -96,6 +96,7 @@ lane is declared in.
 - [The mailbox cleanup lane](docs/lanes/mailbox.md)
 - [Advisory triage](docs/lanes/triage.md)
 - [The proton lane](docs/lanes/proton.md)
+- [The personal mail lanes](docs/lanes/mailbrief.md)
 - [The lane manifest](docs/lane-manifest.md)
 
 <!-- include: docs/lanes/appscan.md -->
@@ -104,6 +105,7 @@ lane is declared in.
 <!-- include: docs/lanes/mailbox.md -->
 <!-- include: docs/lanes/triage.md -->
 <!-- include: docs/lanes/proton.md -->
+<!-- include: docs/lanes/mailbrief.md -->
 <!-- include: docs/lane-manifest.md -->
 
 ## Part VI. Running it

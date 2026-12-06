@@ -37,6 +37,8 @@ class RunCredcheck(unittest.TestCase):
         self.fake("cti-domains", "OK: 12 domain(s) in the account", 0)
         self.fake("cti-vmscan", "OK: spreadsheet read, 40 asset groups", 0)
         self.fake("cti-proton", "OK: logged in to Bridge at 127.0.0.1:1143; INBOX holds 3 message(s), opened read-only", 0)
+        self.fake("cti-mailbrief", "OK:   logged in to Bridge SMTP at 127.0.0.1:1025 (nothing sent)", 0)
+        self.fake("cti-mailclean", "OK: logged in to Bridge; INBOX holds 3 message(s), opened read-only; Bridge offers MOVE", 0)
 
     def fake(self, name, last, rc):
         p = self.code / "bin" / name
@@ -69,8 +71,8 @@ class RunCredcheck(unittest.TestCase):
         rows = {(lane, cmd): (state, last) for lane, cmd, state, last in self.rows(text)}
         self.assertEqual(rows[("checkin", "cti-mailer")], ("ok", "OK: token works, roles Mail.Read Mail.Send"))
         self.assertEqual(rows[("checkin", "cti-jira")], ("FAIL", "FAIL: credentials rejected: 401"))
-        self.assertEqual({c for _l, c in rows}, {"cti-mailer", "cti-jira", "cti-appreport", "cti-domains", "cti-vmscan", "cti-proton"})
-        self.assertIn("6 check(s), 1 failed", r.stdout)
+        self.assertEqual({c for _l, c in rows}, {"cti-mailer", "cti-jira", "cti-appreport", "cti-domains", "cti-vmscan", "cti-proton", "cti-mailbrief", "cti-mailclean"})
+        self.assertIn("8 check(s), 1 failed", r.stdout)
         self.assertEqual(oct((self.home / "reports" / "credcheck.txt").stat().st_mode & 0o777), "0o600")
 
     def test_only_the_lanes_in_use(self):

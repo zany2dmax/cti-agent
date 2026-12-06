@@ -9,10 +9,11 @@ read the threat-intelligence mail, chase the tickets, write up Patch Tuesday,
 check the web applications and the domains, confirm the vulnerability scans ran
 and that they cover every network we have, keep the mailbox tidy. Each checks
 what it finds against our own systems and sends each team only the email it
-needs to act on. **Three parts use AI, and no report's delivery depends on it** —
+needs to act on. **Four parts use AI, and no report's delivery depends on it** —
 if the AI is down, every report still goes out on time (the supplier digest then
-marks every request Unsure, and the Daily Brief goes out without its advisory
-triage section).
+marks every request Unsure, the Daily Brief goes out without its advisory
+triage section, and the personal mail rollup lists every message as Not
+sorted).
 
 | Lane | What it does | When | AI? | Who gets it |
 |---|---|---|:---:|---|
@@ -21,6 +22,8 @@ triage section).
 | **Weekly brief** (threat intel) | The week's findings rolled up, including the lowest-priority items the dailies leave out, and the week's advisory triage: anything seen on our hosts or judged likely or possible | Monday, 07:00 | N | Security team |
 | **Feed scout** | Polls vendor and government advisory feeds for vulnerabilities that never arrived in the mailbox, so coverage doesn't depend on who subscribed us to what | Every 4 hours | N | Feeds the brief |
 | **Proton intake** | Reads a Proton Mail mailbox through Proton Mail Bridge on the server, so advisories sent to a Proton address reach the brief like any other mail. Read-only: nothing in the Proton mailbox is marked read, moved or deleted, and a sender is trusted only when Proton authenticated it | Daily, 05:45 | N | Feeds the brief |
+| **Personal mail rollup** | Sorts the new mail in a personal Proton mailbox into Needs you, Needs a reply, Worth a look, Routine and Junk, and mails the owner one rollup. The model reads each message with no tools and code checks its answer; mail can go to Claude under the owner's account, or stay on the box with Ollama | Daily, 07:00 | Y | The mailbox's owner |
+| **Personal mail cleanup** | Moves what the rollup listed as Junk a day earlier into one Proton folder; never deletes, never touches senders the owner listed or mail they flagged or answered | Daily, 06:30 | N | Listed in the next rollup |
 | **Patch Tuesday synopsis** | The morning after Microsoft's monthly release: what was fixed, how much of it is on our machines, and the exact scanner query to see it yourself. Built from Microsoft's own release data, cross-checked against a news write-up | Monthly — the Wednesday after the second Tuesday. **Run by hand for now:** both article sites block the server, so the operator saves the articles and starts it | N | Security, Infrastructure and M&A teams |
 | **AppSec report** | What the web application scanner found open on each of our sites, what is new since the last scan, and whether each scan logged in | Friday, 07:30 | N | Application developers |
 | **Application owner reports** | Each morning, for every web-application scan that finished since the last run, emails the application's owner (and watchers) the scanner's own report of what is open on it, with the scan account's session details removed. A scan that did not finish, whose login failed or that reached no host is held back and the operator is told; so is an application with nobody on file. A scan Qualys finished with service errors is sent, with a warning that it may be incomplete, and the operator is told. Many owners are outside the company and have no Jira login, which is why this is email and not a ticket. The owners list is kept in step with the scanner (`fleet-owners sync` reports every web application with no owner). Off until an allowed-domain list is set | Daily, 07:15 | N | Each application's owner and watchers, at allowed domains only |

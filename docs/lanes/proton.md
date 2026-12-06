@@ -17,7 +17,9 @@ reach the brief, the Jira follow-up and advisory triage like any other mail.
 
 It only reads. The folder is opened read-only and messages are fetched
 without marking them read: nothing is moved, flagged, deleted or sent, and
-the mailbox cleanup never touches Proton mail. See
+the Graph mailbox cleanup never touches Proton mail. (The personal mail
+lanes, [11r](mailbrief.md#11r-the-mailbrief-and-mailclean-lanes), can file
+away junk; this lane never does.) See
 [SECURITY.md](../../SECURITY.md#proton-mail-bridge-the-proton-lane) for the
 controls.
 

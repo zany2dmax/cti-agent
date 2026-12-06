@@ -830,6 +830,8 @@ tasks:
       - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-brief ./cmd/cti-brief
       - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-scout ./cmd/cti-scout
       - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-proton ./cmd/cti-proton
+      - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-mailbrief ./cmd/cti-mailbrief
+      - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-mailclean ./cmd/cti-mailclean
       - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-podprobe ./cmd/cti-podprobe
       - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-falcon ./cmd/cti-falcon
       - go build -ldflags "{{.LDFLAGS}}" -o bin/cti-triage ./cmd/cti-triage

@@ -668,7 +668,7 @@ fi
 # The advisory triage reader's instructions, root-owned for the same reason,
 # and the triage judge's: the one triage model that sees our facts. Each gets
 # the org pack's agents/<name>.md after it, when the pack has one.
-for a in supplier triage-reader triage-judge; do
+for a in mailbrief supplier triage-reader triage-judge; do
   org_compose "$SRC/fleet/agents/$a/CLAUDE.md" "agents/$a.md" "$ORG_TMP/agent-$a.md"
   run install -d -m 0755 -o root -g root "$CODE_DIR/agents/$a"
   run install -m 0644 -o root -g root "$ORG_TMP/agent-$a.md" "$CODE_DIR/agents/$a/CLAUDE.md"
@@ -1383,6 +1383,16 @@ if [ "$MODE" != dryrun ]; then
   chmod 0755 "$CODE_DIR/bin/cti-proton"
   ok "built $CODE_DIR/bin/cti-proton"
 
+  # The personal mail lanes: the daily rollup (cti-mailbrief, run by
+  # run-mailbrief) and the junk cleanup (cti-mailclean). Both reach the mailbox
+  # through Bridge, like cti-proton; both stay off until FLEET_LANES names them.
+  ( cd "$AGENT_SRC" && go build -ldflags "$LDFLAGS" -o "$CODE_DIR/bin/cti-mailbrief" ./cmd/cti-mailbrief )
+  chmod 0755 "$CODE_DIR/bin/cti-mailbrief"
+  ok "built $CODE_DIR/bin/cti-mailbrief"
+  ( cd "$AGENT_SRC" && go build -ldflags "$LDFLAGS" -o "$CODE_DIR/bin/cti-mailclean" ./cmd/cti-mailclean )
+  chmod 0755 "$CODE_DIR/bin/cti-mailclean"
+  ok "built $CODE_DIR/bin/cti-mailclean"
+
   # Read-only probe of the Proofpoint on Demand Log API: prints counts only.
   # Needs outbound 443 to logstream.proofpoint.com and the POD_* credentials.
   ( cd "$AGENT_SRC" && go build -ldflags "$LDFLAGS" -o "$CODE_DIR/bin/cti-podprobe" ./cmd/cti-podprobe )
@@ -1900,7 +1910,7 @@ for p in "$CODE_DIR/bin/cti-alert" "$CODE_DIR/bin/cti-budget" \
          "$CODE_DIR/bin/cti-mailbox" "$CODE_DIR/bin/cti-mailer" "$CODE_DIR/bin/cti-audit" \
          "$CODE_DIR/bin/cti-jira" "$CODE_DIR/bin/cti-appscan" "$CODE_DIR/bin/cti-vmscan" "$CODE_DIR/bin/cti-supplier" \
          "$CODE_DIR/bin/cti-appreport" "$CODE_DIR/bin/cti-domains" \
-         "$CODE_DIR/bin/cti-enrich" "$CODE_DIR/bin/cti-brief" "$CODE_DIR/bin/cti-scout" "$CODE_DIR/bin/cti-proton" "$CODE_DIR/bin/cti-lock" "$CODE_DIR/bin/cti-checkin-check" \
+         "$CODE_DIR/bin/cti-enrich" "$CODE_DIR/bin/cti-brief" "$CODE_DIR/bin/cti-scout" "$CODE_DIR/bin/cti-proton" "$CODE_DIR/bin/cti-mailbrief" "$CODE_DIR/bin/cti-mailclean" "$CODE_DIR/bin/cti-lock" "$CODE_DIR/bin/cti-checkin-check" \
          "$CODE_DIR/bin/checkin-bash-guard" "$CODE_DIR/bin/fleet-trace"; do
   if [ -e "$p" ] || [ "$MODE" = dryrun ]; then ok "$p"; else bad "missing $p"; FAIL=1; fi
 done

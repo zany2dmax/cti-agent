@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+#
+# run-mailbrief - the mailbrief lane: the daily rollup of a personal Proton
+# mailbox. Reads the mailbox through Proton Mail Bridge (cti-proton, read-only),
+# sorts each new message with a model that has no tools (cti-mailbrief), and
+# mails the owner one rollup through Bridge.
+#
+# THE MODEL. MAILBRIEF_PROVIDER=claude (the default) runs the claude CLI on
+# this box with the owner's own login: the same checks every model lane makes
+# (model-lane.sh): a root-owned binary, a model name that is a model, exactly
+# one credential. cti-mailbrief then runs it with no tools, no MCP servers, no
+# session and an empty home. MAILBRIEF_PROVIDER=ollama sorts with a local
+# Ollama model instead, so mail never leaves the box. If the model cannot run,
+# every message is listed as Not sorted - never as Junk.
+#
+# Recipients are MAILBRIEF_TO, checked against MAILBRIEF_ALLOW_TO, with no
+# fallback.
+#
+# USAGE (one of the three is required; with none it prints usage and exits 2)
+#   run-mailbrief --for-real   send the rollup and record what it listed
+#   run-mailbrief --dry-run    sort and render; send and record nothing
+#   run-mailbrief --to-dev     send only to FLEET_DEV_EMAIL; record nothing
+set -euo pipefail
+# shellcheck source=../share/fleet-mode.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../share/fleet-mode.sh"
+# shellcheck source=../share/model-lane.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../share/model-lane.sh"
+
+FLEET_HOME="${FLEET_HOME:-$HOME}"
+_inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
+set -a
+for _f in ${FLEET_ENV_FILES:-}; do
+  # shellcheck source=/dev/null
+  if [ -f "$_f" ]; then . "$_f"; fi
+done
+set +a
+fleet_secrets_from_credentials
+[ -n "$_inj_home" ] && FLEET_HOME="$_inj_home"
+[ -n "$_inj_code" ] && FLEET_CODE="$_inj_code"
+FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
+export FLEET_HOME FLEET_CODE
+STATE="$FLEET_HOME/state"
+
+fail() { echo "[run-mailbrief] error: $*" >&2; exit 1; }
+log()  { echo "[run-mailbrief] $*" >&2; }
+
+DRY=""
+REAL=""
+TODEV=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)  DRY="--dry-run" ;;
+    --for-real) REAL=1 ;;
+    --to-dev)   TODEV=1 ;;
+    *)          fail "unknown argument: $1 (only --dry-run, --for-real and --to-dev are accepted)" ;;
+  esac
+  shift
+done
+fleet_require_mode run-mailbrief "$DRY" "$REAL" "$TODEV" allow-dev
+
+PROTON="$FLEET_CODE/bin/cti-proton"
+BRIEF="$FLEET_CODE/bin/cti-mailbrief"
+[ -x "$PROTON" ] || fail "cti-proton not found at $PROTON - rerun the installer"
+[ -x "$BRIEF" ] || fail "cti-mailbrief not found at $BRIEF - rerun the installer"
+
+mkdir -p "$STATE"
+chmod 0700 "$STATE" 2>/dev/null || true
+if [ -n "$REAL" ]; then
+  fleet_lock mailbrief real || fail "another run of run-mailbrief is still going - this one did not start"
+else
+  fleet_lock mailbrief dry
+fi
+
+# The work directory holds mail text: private, and removed on every way out.
+# A rehearsal keeps only the rendered rollup, in $FLEET_HOME/dryrun/mailbrief/.
+if [ -n "$REAL" ]; then
+  WORK="$(mktemp -d "$STATE/mailbrief-work.XXXXXX")"
+else
+  PREVIEW="$(fleet_dryrun_dir mailbrief)" || fail "no rehearsal directory - nothing was run"
+  WORK="$PREVIEW/work"
+  mkdir -m 0700 "$WORK"
+fi
+chmod 0700 "$WORK"
+trap 'rm -rf "$WORK"' EXIT
+
+# Read the mailbox now, so the rollup covers mail up to this minute.
+"$PROTON" --out "$WORK/intake.json" --lookback "${MAILBRIEF_LOOKBACK:-72h}" --max 500 \
+  || fail "cti-proton could not read the mailbox (is Bridge running? sudo cti-agent cti-proton --check)"
+
+# The model's checks, for Claude. Any failing means no model: every message
+# is listed as Not sorted, and the rollup still goes out.
+if [ "${MAILBRIEF_PROVIDER:-claude}" = "claude" ]; then
+  model="${MAILBRIEF_MODEL:-haiku}"
+  if ! ml_model_ok "$model"; then
+    log "warn: MAILBRIEF_MODEL='$model' is not a model (an alias such as haiku, or a full claude-... id) - nothing is sorted"
+    export MAILBRIEF_PROVIDER=none
+  elif ! claude="$(ml_find_claude run-mailbrief)"; then
+    log "warn: the claude binary was not found (install it system-wide, or set CLAUDE_BIN) - nothing is sorted"
+    export MAILBRIEF_PROVIDER=none
+  elif ! ml_claude_trusted run-mailbrief "$claude"; then
+    log "warn: $claude is not root-owned - nothing is sorted"
+    export MAILBRIEF_PROVIDER=none
+  elif ! ml_auth_check run-mailbrief env-only; then
+    log "warn: no usable Claude credential for this lane (see above) - nothing is sorted"
+    export MAILBRIEF_PROVIDER=none
+  else
+    export CLAUDE_BIN="$claude"
+    log "model: $model via $claude, auth: $ML_AUTH_VIA"
+  fi
+fi
+
+if [ -n "$TODEV" ]; then
+  MODE=(--to-dev)
+  [ -n "$DRY" ] && MODE=(--dry-run)
+elif [ -n "$REAL" ]; then
+  MODE=(--for-real)
+else
+  MODE=(--dry-run)
+fi
+OUT="$WORK/out"
+"$BRIEF" --in "$WORK/intake.json" --out "$OUT" ${MODE[@]+"${MODE[@]}"} \
+  || fail "cti-mailbrief failed (see above)"
+
+if [ -z "$REAL" ]; then
+  for f in rollup.subject rollup.html rollup.txt; do
+    if [ -f "$OUT/$f" ]; then cp "$OUT/$f" "$PREVIEW/" && chmod 0600 "$PREVIEW/$f"; fi
+  done
+  log "the rollup is in $PREVIEW; the mail it was built from is not kept"
+fi
+log "done"

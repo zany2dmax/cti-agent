@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -130,5 +131,17 @@ func TestUsage(t *testing.T) {
 func TestOpenRefusesMissingLogin(t *testing.T) {
 	if _, err := openBridge(settings{addr: "127.0.0.1:1143", security: "starttls"}); err == nil {
 		t.Fatal("opened with no user or password")
+	}
+}
+
+// The intake reads. Moving mail is the mailclean lane's, and this command
+// never opens a folder for it.
+func TestTheIntakeNeverMoves(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "OpenMover") || strings.Contains(string(src), "smtpsend") {
+		t.Fatal("cti-proton can move or send mail")
 	}
 }

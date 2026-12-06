@@ -139,7 +139,7 @@ func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, re
 
 	var subj *triage.Subjects
 	var removed []triage.SubjectViolation
-	m := triage.ModelCall{Bin: os.Getenv("CLAUDE_BIN"), Model: os.Getenv("TRIAGE_MODEL"), Instructions: readerInstr}
+	m := triage.ModelCall{Bin: os.Getenv("CLAUDE_BIN"), Model: os.Getenv("TRIAGE_MODEL"), ModelVar: "TRIAGE_MODEL", Instructions: readerInstr}
 	out, u, err := callModel(ctx, m, triage.RenderInput(msg, ex))
 	addUsage(u)
 	logf("reader : %s: %s", s(a.Subject), u)

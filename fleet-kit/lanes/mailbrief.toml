@@ -1,0 +1,30 @@
+# The mailbrief lane: the personal mail assistant's daily rollup. docs/lane-manifest.md
+# has the schema; scripts/lanes --write generates its systemd unit(s) from
+# this file. Edit here, never the unit.
+lane = "mailbrief"
+handles = ["@mailbrief"]
+summary = "The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge."
+# No lane health report yet (internal/health, docs/lane-manifest.md).
+health_exempt = "planned for 2.1: messages the model could not sort, and mail over MAILBRIEF_MAX"
+setting_prefixes = ["MAILBRIEF_"]
+
+credential_checks = ["cti-mailbrief"]
+
+[orchestrator]
+order = 11
+runs = "`$FLEET_CODE/bin/run-mailbrief`"
+when = "Daily 07:00 (`cti-agent-mailbrief.timer`)"
+sends_to = "`$MAILBRIEF_TO`, the mailbox's owner"
+
+[[unit]]
+name = "mailbrief"
+description = "CTI personal mail rollup (read the Proton mailbox through Bridge, sort it, mail the owner)"
+exec = "/opt/cti-agent/bin/run-mailbrief --for-real"
+timeout = 1800
+nice = 10
+audit_log = true
+
+[unit.timer]
+description = "Personal mail rollup, daily 07:00 local"
+on_calendar = "*-*-* 07:00:00"
+persistent = true

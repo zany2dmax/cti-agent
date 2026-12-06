@@ -19,6 +19,7 @@ Read [README.md](README.md) first for *what* the fleet is, and
 | [The domains lane](docs/lanes/domains.md) | 11g |
 | [Advisory triage](docs/lanes/triage.md) | 11j, 11k |
 | [The proton lane](docs/lanes/proton.md) | 11q |
+| [The personal mail lanes](docs/lanes/mailbrief.md) | 11r |
 
 ## Where it lives
 
@@ -139,6 +140,10 @@ Moved to [Configuring the fleet](docs/guides/configuration.md#11p-the-org-pack).
 ## 11q. The proton lane
 
 See [The proton lane](docs/lanes/proton.md#11q-the-proton-lane).
+
+## 11r. The mailbrief and mailclean lanes
+
+See [The personal mail lanes](docs/lanes/mailbrief.md#11r-the-mailbrief-and-mailclean-lanes).
 
 ## 12. Verifying a run
 

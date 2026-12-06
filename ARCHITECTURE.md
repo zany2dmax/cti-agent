@@ -4,7 +4,7 @@ Two pages. The first answers *why would I want this*; the second, *how does it
 actually work*. For the full argument see
 [AGENT-FLEET-PATTERN.md](AGENT-FLEET-PATTERN.md). After them come three
 reference sections for people reading the code: the design decisions that will
-surprise you, the twenty-eight binaries, and the project layout.
+surprise you, the thirty binaries, and the project layout.
 
 ---
 
@@ -445,7 +445,7 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 
 ---
 
-## The twenty-eight binaries
+## The thirty binaries
 
 | Binary | Run by | Purpose |
 |---|---|---|
@@ -471,7 +471,9 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 | `fleet-trace` | `run-checkin` (tee), `run-supplier` (unwrap), by hand (show, list) | Keeps each beat's trace (allowlisted, untrusted content replaced by size and hash), prints its timeline to the journal, writes the plain text cti-budget reads, records model cost. Replaced the Python script of the same name, writing byte-identical traces |
 | `cti-enrich` | `run-digest`, between ingest and brief; by hand | The @enrich lane: NVD CVSS and CPE products, FIRST EPSS and the CISA KEV catalog (cached in `state/`), then the Sev5-Sev1 bands with a rationale, the KEV deadline rollup and novelty. Writes the enriched file and `products.json`; reads and writes `memory.db` only through `fleet-db`. Replaced the Python `enrich.py` |
 | `cti-scout` | `cti-agent-scout.timer`, every four hours; by hand | The @scout lane: polls the advisory feeds (RSS, RDF and Atom, https only) for CVE IDs, sets aside those `fleet-db scout known` already has, writes the new ones and records every mention through `fleet-db scout record`. Holds no SQL. Replaced the Python `scout.py`, flag for flag |
-| `cti-proton` | `cti-agent-proton.timer`, daily 05:45; `run-credcheck` (`--check`); by hand | The proton lane: reads a Proton Mail mailbox through Proton Mail Bridge on the box, read-only (EXAMINE and BODY.PEEK: nothing is marked read, moved or sent), over loopback only and only when Bridge presents the pinned certificate. Writes the mail as text to `state/proton-latest.json`, which `cti-agent` reads beside the Graph mailbox (`--proton-in`) through the same sender and triage checks; a sender counts as authenticated only by the Authentication-Results headers Proton itself added. The only unit holding the Bridge login |
+| `cti-proton` | `cti-agent-proton.timer`, daily 05:45; `run-credcheck` (`--check`); by hand | The proton lane: reads a Proton Mail mailbox through Proton Mail Bridge on the box, read-only (EXAMINE and BODY.PEEK: nothing is marked read, moved or sent), over loopback only and only when Bridge presents the pinned certificate. Writes the mail as text to `state/proton-latest.json`, which `cti-agent` reads beside the Graph mailbox (`--proton-in`) through the same sender and triage checks; a sender counts as authenticated only by the Authentication-Results headers Proton itself added. One of the three lanes holding the Bridge login (with mailbrief and mailclean) |
+| `cti-mailbrief` | `run-mailbrief` (`cti-agent-mailbrief.timer`, daily 07:00); `run-credcheck` (`--check`); by hand | The personal mail rollup: sorts the new Proton mail (read by `cti-proton`) into Needs you, Needs a reply, Worth a look, Routine and Junk with a model that has no tools (Claude with the owner's login, or a local Ollama), code checking every answer, and mails the owner one rollup through Bridge's SMTP (loopback, pinned certificate, `MAILBRIEF_ALLOW_TO`). Never opens a mailbox. Records what it listed in `state/mailbrief-seen.json` |
+| `cti-mailclean` | `cti-agent-mailclean.timer`, daily 06:30; `run-credcheck` (`--check`); by hand | The personal mail cleanup: moves what a rollup listed as Junk at least a day earlier into one Proton folder with IMAP UID MOVE, one at a time; never deletes, never touches the owner's listed senders or flagged or answered mail. Records each move in `state/mailclean-moves.json` and the audit trail |
 | `cti-brief` | `run-digest`, after cti-jira and triage; by hand | The @brief lane: renders the enriched file as the daily or weekly digest (HTML, text and subject), with the ticket map, held CVEs, product names and advisory report from beside it. Sends nothing. Replaced the Python `brief.py`, byte for byte |
 | `cti-sanitize` | `fleet-board`, `fleet-journal` and `fleet-db`, inside a beat only | Cleans what the heartbeat reads (Scenario-222): strips control, bidi and zero-width characters, cuts over-long lines and output over 64 KB, logs each change to the journal as `cti-sanitize`. A filter over `internal/sanitize`; a wrapper prints nothing if it is missing |
 | `cti-lock` | every runner, through `fleet_lock` in `share/fleet-mode.sh` | Takes the lane lock: flock(2) on the descriptor the runner holds open, so the kernel releases it however the run ends; writes who holds it. Waits up to the runner's limit (75 when still busy). Replaced a python3 snippet |
@@ -511,14 +513,14 @@ runs it at the end of every update.
 `/etc/cti-agent/owners.db` and writes the `owners.json` snapshot `cti-appscan`
 and `cti-mailer --lane owner` read: Go never opens a SQLite file.
 
-All twenty-eight are stdlib-only. `go.mod` has no dependencies, and adding one would make
+All thirty are stdlib-only. `go.mod` has no dependencies, and adding one would make
 a C toolchain or a large generated tree a build-time requirement on the
 deployment host. `task sbom` proves it: every `task ship` writes a CycloneDX
 SBOM and fails if a dependency has crept in, and every GitHub Release carries
 one.
 
 ```bash
-task build              # all twenty-eight into bin/
+task build              # all thirty into bin/
 task test               # Go tests + Python lane tests
 task ship               # fmt, build, test, lint, scan, gosec, govulncheck, ruff, bandit, shellcheck, then push
 task --list             # everything else
@@ -571,6 +573,8 @@ cmd/fleet-trace/               beat traces, the journal timeline, model cost
 cmd/cti-brief/                 the @brief lane: the digest email, from the enriched file
 cmd/cti-scout/                 the @scout lane: advisory feeds to new CVE IDs
 cmd/cti-proton/                the proton lane: a Proton mailbox, read-only through Bridge, for the digest
+cmd/cti-mailbrief/             the personal mail rollup: sort new Proton mail, mail the owner through Bridge
+cmd/cti-mailclean/             the personal mail cleanup: move yesterday's Junk into one folder, never delete
 cmd/cti-enrich/                the @enrich lane: NVD, EPSS and KEV, then the Sev5-Sev1 bands
 cmd/cti-sanitize/              the heartbeat wrappers' output cleaner, a filter over internal/sanitize
 cmd/cti-lock/                  the runners' lane lock (flock on the descriptor fleet-mode.sh opens)
@@ -592,7 +596,10 @@ internal/safelog/              makes attacker-influenced text safe for a log rec
 internal/cli/                  the --dry-run / --for-real rule every command that changes something follows
 internal/httpx/                the one way to build an HTTP client: TLS 1.2 floor, https only, no downgrade redirects; capped body reads
 internal/statefile/            validated, atomic writes of the fleet's own state files
-internal/imapread/             read-only IMAP client for Proton Mail Bridge: loopback, pinned certificate, EXAMINE and BODY.PEEK only
+internal/imapread/             IMAP client for Proton Mail Bridge: loopback, pinned certificate; reads with EXAMINE and BODY.PEEK, and move.go is the one change (UID MOVE)
+internal/mailbrief/            the personal mail lanes: sorting rules, the model judges, the rollup, the seen and moves logs
+internal/modelcall/            one claude -p run with no tools, for every Go lane that asks a model
+internal/smtpsend/             sends one email through Bridge's SMTP: loopback, pinned certificate, owner-only
 internal/protonintake/         the proton lane's state file, and a Proton message as the digest's graph.Message
 internal/audit/                the audit trail: RFC 5424 syslog lines, retention, optional forwarding
 internal/useragent/            the User-Agent the fleet sends, naming its contact mailbox
@@ -660,7 +667,7 @@ fleet-kit/update-fedora.sh     cti-agent-update: snapshot, install, roll back on
                                --rollback by hand (snapshots in /var/lib/cti-agent-update)
 fleet-kit/fleet/lanes/         feeds.txt, the feed list cti-scout polls (no code)
 fleet-kit/fleet/bin/           run-digest, run-checkin, run-patchtuesday, run-appscan,
-                               run-appowners, run-vmscan, run-supplier, run-domains,
+                               run-appowners, run-vmscan, run-supplier, run-domains, run-mailbrief,
                                run-mailbox-cleanup, run-credcheck, run-appaudit, fleet-board, fleet-db, fleet-owners,
                                fleet-journal, fleet-timers, fleet-config
 fleet-kit/fleet/share/         model-lane.sh (the controls every model lane shares),

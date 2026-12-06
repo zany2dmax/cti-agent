@@ -192,7 +192,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			logf("error  : the reader's instructions: %v", err)
 			return exitErr
 		}
-		m := triage.ModelCall{Bin: os.Getenv("CLAUDE_BIN"), Model: os.Getenv("TRIAGE_MODEL"), Instructions: instr}
+		m := triage.ModelCall{Bin: os.Getenv("CLAUDE_BIN"), Model: os.Getenv("TRIAGE_MODEL"), ModelVar: "TRIAGE_MODEL", Instructions: instr}
 		out, usage, err := callModel(ctx, m, input)
 		logf("reader : %s", usage)
 		if err != nil {
@@ -313,7 +313,7 @@ func askJudge(ctx context.Context, in triage.JudgeInput, saved string, logf func
 		if model == "" {
 			model = os.Getenv("TRIAGE_MODEL")
 		}
-		m := triage.ModelCall{Bin: os.Getenv("CLAUDE_BIN"), Model: model, Instructions: instr}
+		m := triage.ModelCall{Bin: os.Getenv("CLAUDE_BIN"), Model: model, ModelVar: "TRIAGE_MODEL", Instructions: instr}
 		out, u, err := callModel(ctx, m, in.Text)
 		usage = u
 		logf("judge  : %s", u)

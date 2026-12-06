@@ -50,6 +50,7 @@ type fakeBridge struct {
 	cert     tls.Certificate
 	ssl      bool
 	literal  string // the FETCH literal header, e.g. "{N}"
+	noMove   bool   // CAPABILITY leaves MOVE out
 	mu       sync.Mutex
 	commands []string
 	done     chan struct{}
@@ -122,8 +123,34 @@ func (f *fakeBridge) serve() {
 		case "UID SEARCH":
 			w("* SEARCH 9 4")
 			w(tag + " OK SEARCH completed")
+		case "CAPABILITY":
+			if f.noMove {
+				w("* CAPABILITY IMAP4rev1 IDLE")
+			} else {
+				w("* CAPABILITY IMAP4rev1 IDLE MOVE")
+			}
+			w(tag + " OK CAPABILITY completed")
+		case "SELECT":
+			w("* 3 EXISTS")
+			w("* OK [UIDVALIDITY 777] UIDs valid")
+			w(tag + " OK [READ-WRITE] SELECT completed")
+		case "UID MOVE":
+			if strings.Contains(cmd, "Missing") {
+				w(tag + " NO [TRYCREATE] no such folder")
+				continue
+			}
+			w("* OK [COPYUID 5 " + strings.Fields(cmd)[2] + " 1] moved")
+			w("* 2 EXPUNGE")
+			w(tag + " OK MOVE completed")
 		case "UID FETCH":
 			uid := strings.Fields(cmd)[2]
+			if strings.HasSuffix(cmd, "(UID FLAGS)") {
+				if uid == "9" {
+					w("* 2 FETCH (UID 9 FLAGS (\\Seen \\Flagged))")
+				}
+				w(tag + " OK FETCH completed")
+				continue
+			}
 			_, _ = conn.Write([]byte("* 2 FETCH (FLAGS (\\Seen))\r\n")) // unsolicited
 			_, _ = conn.Write([]byte("* 2 FETCH (UID " + uid + " RFC822.SIZE " + fmt.Sprint(len(msg)) +
 				" INTERNALDATE \" 6-Dec-2026 10:00:00 +0000\" BODY[]<0> " + f.literal + "\r\n" + msg + ")\r\n"))

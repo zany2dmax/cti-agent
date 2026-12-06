@@ -1,0 +1,14 @@
+[Unit]
+Description=Personal mail cleanup, daily 06:30 local, before the 07:00 rollup
+
+[Timer]
+# Before the rollup, which lists what this moved. It moves only what an
+# earlier rollup listed as Junk at least a day ago (or as the lane is set), so the
+# owner has seen every message before it goes.
+OnCalendar=*-*-* 06:30:00
+AccuracySec=1min
+Persistent=true
+Unit=cti-agent-mailclean.service
+
+[Install]
+WantedBy=timers.target

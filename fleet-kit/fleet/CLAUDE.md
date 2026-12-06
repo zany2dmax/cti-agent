@@ -384,6 +384,8 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@supplier` | `$FLEET_CODE/bin/run-supplier` | Daily 07:45 UTC (`cti-agent-supplier.timer`) | `$SUPPLIER_TO`, plus Jira Kanban items |
 | `@mailbox` | `$FLEET_CODE/bin/run-mailbox-cleanup` | Daily 07:00 (`cti-agent-mailbox.timer`) | nobody: moves mail |
 | `@proton` | `$FLEET_CODE/bin/cti-proton` | Daily 05:45, before the digest (`cti-agent-proton.timer`) | nobody: feeds the digest |
+| `@mailbrief` | `$FLEET_CODE/bin/run-mailbrief` | Daily 07:00 (`cti-agent-mailbrief.timer`) | `$MAILBRIEF_TO`, the mailbox's owner |
+| `@mailclean` | `$FLEET_CODE/bin/cti-mailclean` | Daily 06:30, before the rollup (`cti-agent-mailclean.timer`) | nobody: the next rollup lists every move |
 <!-- END lane table -->
 
 ### What to know about each

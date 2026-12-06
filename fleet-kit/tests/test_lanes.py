@@ -5087,7 +5087,7 @@ class AuditTrailUnits(unittest.TestCase):
 
     UNITS = KIT / "fleet" / "systemd-fedora"
     WITH = ("alert@", "appowners", "appscan", "digest", "domains", "mailbox",
-            "patchtuesday", "supplier", "vmscan", "weekly")
+            "mailbrief", "mailclean", "patchtuesday", "supplier", "vmscan", "weekly")
     WITHOUT = ("checkin", "credcheck", "appaudit", "scout", "proton")
 
     def test_the_units_that_change_things_get_the_log_directory(self):

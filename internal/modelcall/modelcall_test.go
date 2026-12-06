@@ -1,4 +1,4 @@
-package triage
+package modelcall
 
 import (
 	"bytes"
@@ -67,7 +67,7 @@ func TestTheModelIsGivenUpOn(t *testing.T) {
 }
 
 func TestNoModelNoCall(t *testing.T) {
-	if _, _, err := (ModelCall{Bin: "/nonexistent", Instructions: "S"}).Run(context.Background(), "x"); err == nil || !strings.Contains(err.Error(), "TRIAGE_MODEL") {
+	if _, _, err := (ModelCall{Bin: "/nonexistent", Instructions: "S", ModelVar: "X_MODEL"}).Run(context.Background(), "x"); err == nil || !strings.Contains(err.Error(), "X_MODEL") {
 		t.Fatalf("err = %v", err)
 	}
 	if _, _, err := (ModelCall{Bin: "/nonexistent", Model: "m", Instructions: "S", MaxInput: 3}).Run(context.Background(), "toolong"); err == nil {

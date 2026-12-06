@@ -274,6 +274,28 @@ flag: --to-dev | send ONLY to FLEET_DEV_EMAIL, never CC'd, subject prefixed [DEV
 flag: --to-operator | send to FLEET_OPERATOR_EMAIL. Pre-approved: telling the operator something is not an outward-facing send.
 flag: --for-real | send the message
 
+command: cti-mailbrief
+about: The personal mail rollup: sort the new Proton mail and mail the owner one rollup through Bridge
+runs: effect
+modes: --dry-run --for-real --to-dev
+exempt: --check
+flag: --in FILE | the mail cti-proton read (its --out file)
+flag: --out DIR | write the rollup here: rollup.subject, rollup.html, rollup.txt
+flag: --check | check the settings and log in to Bridge's SMTP; send nothing
+flag: --dry-run | sort and render; send and record nothing
+flag: --for-real | sort, send the rollup and record what it listed
+flag: --to-dev | send only to FLEET_DEV_EMAIL; record nothing
+risk: --out writes
+
+command: cti-mailclean
+about: Move what the personal mail rollup listed as Junk, a day later, into one Proton folder; never delete
+runs: effect
+modes: --dry-run --for-real
+exempt: --check
+flag: --check | log in, open the folder read-only and ask whether Bridge offers MOVE; move nothing
+flag: --dry-run | list what would be moved; connect to nothing
+flag: --for-real | move it and record each move
+
 command: cti-patchtuesday
 about: Build, save and mark the monthly Patch Tuesday synopsis
 runs: local
@@ -491,6 +513,14 @@ runs: effect
 modes: --dry-run --for-real
 flag: --dry-run | print the plan and the reason for every message, move nothing
 flag: --for-real | move the mail the plan lists
+
+command: run-mailbrief
+about: The personal mail rollup: read the Proton mailbox, sort it with a model that has no tools, mail the owner
+runs: effect
+modes: --dry-run --for-real --to-dev
+flag: --dry-run | sort and render; send and record nothing
+flag: --for-real | send the rollup and record what it listed
+flag: --to-dev | send only to FLEET_DEV_EMAIL; record nothing
 
 command: run-patchtuesday
 about: Monthly Patch Tuesday synopsis

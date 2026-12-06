@@ -100,6 +100,8 @@ What you owe the schedule instead is **checking it happened**:
 | Owner emails ran (daily, after 07:15) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-appowners.service --since today --no-pager` | No `[run-appowners] done` line: post to the board. `held back` lines: the operator was **already emailed** (a `HOLD`) and the scan is recorded as held, not retried - track it on the board, do not re-send. The same application held two days running means its owner or watcher data is still not fixed: one board line |
 | Supplier requests ran (daily, after 07:45 UTC) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-supplier.service --since today --no-pager` | No `[run-supplier] done` line: post to the board. A day with no new requests sends nothing: not a failure |
 | Proton intake ran (daily, after 05:45) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-proton.service --since today --no-pager` | no `[proton] read` line: post to the board - the digest then reads the Graph mailbox only, and says so. A `FAIL:` line saying Bridge refused the connection or the login means Bridge is down or signed out on the box: one escalation for the operator to restart or sign in to Bridge, then track it. A `WARNING` about `--max` means a flood: note it |
+| Mail cleanup ran (daily, after 06:30; only if `mailclean` is in FLEET_LANES) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-mailclean.service --since today --no-pager` | no `[mailclean] moved` or `nothing to move` line: post to the board. A `FAIL:` about the seen or moves log means nothing was moved, by design: one escalation, the owner decides. It never deletes; do not suggest that it should |
+| Personal mail rollup sent (daily, after 07:00) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-mailbrief.service --since today --no-pager` | no `[mailbrief] sent to` line: escalate once, the owner gets no rollup. `nothing is sorted` or many `not sorted` lines mean the model did not run (binary, credential or Ollama): post to the board; the rollup still went out with every message listed as Not sorted |
 | Mailbox cleanup ran (daily, after 07:00) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-mailbox.service --since today --no-pager` | The no-processing-record count climbing is a possible ingest failure (CLAUDE.md, quiet beats) |
 | VM scan report (weekly, on the timer's day: Monday unless `FLEET_VMSCAN_DAY` sets another; `fleet-timers --all` shows its next run) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-vmscan.service --since today --no-pager` | Nothing today is normal on any other day. On its day (the LAST column of `fleet-timers --all` moved to today), no `[run-vmscan] done` line: post to the board. `[NO RESULT]` in the subject: a scheduled scan had not finished, so the report day may be too early - note it, and the second week running, tell the operator. A `Not run this week:` line names the part that could not run |
 | Patch Tuesday sent (from the Thursday after Patch Tuesday) | `fleet-db was-sent <YYYY-MM> patchtuesday` | Run by hand for now, so nothing fails loudly if it is forgotten. Not sent: remind the operator once, naming the month (CHEATSHEET.md section 7a) |
@@ -240,6 +242,8 @@ against what the guard counted, so report what you did, not what you meant to.
     {"lane": "supplier", "state": "ok"},
     {"lane": "scout", "state": "ok"},
     {"lane": "proton", "state": "ok"},
+    {"lane": "mailbrief", "state": "ok"},
+    {"lane": "mailclean", "state": "ok"},
     {"lane": "appscan", "state": "held", "note": "3 web apps not scanned; escalated 11-24, unchanged"},
     {"lane": "appaudit", "state": "ok"},
     {"lane": "domains", "state": "not_due"},
@@ -259,7 +263,7 @@ against what the guard counted, so report what you did, not what you meant to.
   board for the operator but sent no alert), `escalated` (you sent at least one
   `cti-alert`), or `degraded` (you could not check something: a tool failed or
   a call was refused).
-- `lanes`: **all twelve, every beat, once each**, in any order. `state` is `ok`
+- `lanes`: **all fourteen, every beat, once each**, in any order. `state` is `ok`
   (ran as it should), `not_due` (its time has not come), `held` (it ran and held
   something back), `failed`, `off` (disabled on purpose, like patchtuesday, or
   listed by `fleet-timers` as off on purpose: those must be `off`), or

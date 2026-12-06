@@ -1,0 +1,68 @@
+.TH RUN-MAILBRIEF 1 "2026-12-06" "cti-agent 2.0" "CTI Fleet Manual"
+.SH NAME
+run-mailbrief \- the mailbrief lane: read the Proton mailbox, sort it with a model that has no tools, and mail the owner one rollup
+.SH SYNOPSIS
+.B run-mailbrief
+.RB ( \-\-dry\-run " | " \-\-for\-real " | " \-\-to\-dev )
+.SH DESCRIPTION
+.B run\-mailbrief
+is started daily at 07:00 by
+.B cti\-agent\-mailbrief.timer
+with
+.BR \-\-for\-real .
+It reads the mailbox through Proton Mail Bridge with
+.BR cti\-proton (1)
+(read-only, the last
+.B MAILBRIEF_LOOKBACK
+of mail, default 72h), then runs
+.BR cti\-mailbrief (1),
+which sorts each new message and mails the rollup.
+.PP
+With
+.B MAILBRIEF_PROVIDER=claude
+(the default) it first makes the checks every model lane makes: the claude
+binary is found in a system location (or
+.BR CLAUDE_BIN )
+and is root-owned, the model name is a model, and exactly one Claude
+credential is set and reaches the model. If any fails, nothing is sorted:
+every message is listed as Not sorted, and the rollup still goes out.
+.PP
+The mail text lives only in a private work directory removed on every way
+out. One run at a time: a dry run or test send refuses while a real run is
+going.
+.SH OPTIONS
+.TP
+.B \-\-dry\-run
+Sort and render; send and record nothing. The rollup is left in
+.IR $FLEET_HOME/dryrun/mailbrief/ .
+.TP
+.B \-\-for\-real
+Send the rollup and record what it listed.
+.TP
+.B \-\-to\-dev
+Send it only to
+.BR FLEET_DEV_EMAIL ;
+record nothing.
+.SH ENVIRONMENT
+.TP
+.B MAILBRIEF_LOOKBACK
+How far back to read (default 72h).
+.TP
+.BR MAILBRIEF_PROVIDER ", " MAILBRIEF_MODEL ", " CLAUDE_BIN
+Which model; see
+.BR cti\-mailbrief (1)
+for the rest.
+.SH EXIT STATUS
+0 on success; 1 when the mailbox could not be read or the rollup could not
+be built or sent; 2 for a usage error, including no mode.
+.SH EXAMPLES
+A dry run first, then a test send to the developer address:
+.PP
+.nf
+sudo cti-agent run-mailbrief --dry-run
+sudo cti-agent run-mailbrief --to-dev
+.fi
+.SH SEE ALSO
+.BR cti\-mailbrief (1),
+.BR cti\-mailclean (1),
+.BR cti\-proton (1)

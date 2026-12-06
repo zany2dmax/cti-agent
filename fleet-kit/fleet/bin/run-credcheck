@@ -58,6 +58,8 @@ CHECKS=(
   "$FLEET_CODE/bin/cti-domains"
   "$FLEET_CODE/bin/cti-vmscan"
   "$FLEET_CODE/bin/cti-proton"
+  "$FLEET_CODE/bin/cti-mailbrief"
+  "$FLEET_CODE/bin/cti-mailclean"
 )
 known_check() {
   local k

@@ -6,8 +6,8 @@
 //
 // The digest could have read Bridge itself, but then its unit would hold the
 // Bridge password, and a Bridge that is down would be the digest's failure.
-// As a lane of its own, the proton lane is the only unit with that
-// credential, it fails on its own (with its own alert), and the digest reads
+// As a lane of its own, the proton lane holds that credential (as do the
+// personal mail lanes, which are not the digest), it fails on its own (with its own alert), and the digest reads
 // a file: when the file is missing or stale the digest says so and goes on
 // with the Graph mailbox.
 //
@@ -18,8 +18,8 @@
 // authenticated it (Authentication-Results, see Parse), the same triage
 // rules, the same caps. Its ID starts with "proton:", and the digest leaves
 // such messages out of the processed-message log: that log is the mailbox
-// cleanup's authority to move Graph mail, and these are not Graph mail. Nothing
-// ever moves or changes Proton mail.
+// cleanup's authority to move Graph mail, and these are not Graph mail. The
+// digest never moves or changes Proton mail.
 package protonintake
 
 import (
