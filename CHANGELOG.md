@@ -199,6 +199,15 @@ Fixed issues found by PrimeSec AI:
 
 ### Fixed
 
+- **The check-in eval runs again on a Mac, and has a 2.0 baseline.** Since
+  the deny rules of 30 November every scenario was scored against a broken
+  fleet: the harness put the settings folder inside the fleet's home, so the
+  beat was refused `reports/credcheck.txt`, and on macOS the beat named its
+  commands by the `/private/var` spelling the guard does not grant. The
+  harness now keeps the settings folder apart and resolves its temp root. The
+  new baseline (Sonnet, 12 scenarios, 3 runs each) is 36 of 36 musts with no
+  critical failure at about $0.14 a beat; it is in HARNESS.md and the 2.0
+  brochure. Production was not affected.
 - **`cti-appreport --owner-report` gave the covering email no severity
   counts.** The preview has no scan notice behind it, but it was built as if
   it had one, so the email showed "none" while the attached report listed

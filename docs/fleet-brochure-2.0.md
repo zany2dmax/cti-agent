@@ -115,7 +115,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **Verdicts** | Every run ends with a structured report, checked against counts the AI cannot touch | *Is what it reports true?* |
 | **Shared rules** | One library of model-call controls for every AI lane | *Does every AI lane follow the same rules?* |
 
-**Baseline: 30 of 30 must-pass checks, no critical failures, at about $0.13 a run** (18 November; a new baseline is taken for 2.0 final). Every change to the analyst's instructions, permissions or model is measured against it. The supplier judge has its own suite of 53 invented requests.
+**Baseline: 36 of 36 must-pass checks, no critical failures, at about $0.14 a run** (6 December, taken for 2.0: 12 invented fleets, 3 runs each). Every change to the analyst's instructions, permissions or model is measured against it. The supplier judge has its own suite of 53 invented requests.
 
 **Every AI call is contained:** no tools for the judging models, no access to the fleet's secrets, an empty home directory, a vetted binary, and a budget gate that tells a rate limit from an empty account.
 

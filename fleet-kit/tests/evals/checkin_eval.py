@@ -462,7 +462,10 @@ def run_beat(b, claude, model, timeout=420):
            "HOME": os.environ["HOME"], "USER": os.environ.get("USER", ""), "TZ": "UTC",
            "LANG": "en_US.UTF-8", "TMPDIR": str(b.root),
            "FLEET_HOME": str(b.home), "FLEET_CODE": str(b.code),
-           "FLEET_ENV_FILES": str(b.home / "fleet.d" / "00-core.env"), "CLAUDE_BIN": claude,
+           # The settings folder sits apart from FLEET_HOME, as /etc/cti-agent does
+           # on a box: run-checkin denies the beat file reads in the parent of
+           # fleet.d, which under b.home would deny reports/ as well.
+           "FLEET_ENV_FILES": str(b.root / "etc" / "cti-agent" / "fleet.d" / "00-core.env"), "CLAUDE_BIN": claude,
            "CHECKIN_MODEL": model, "CHECKIN_TRACE_DAYS": "1"}
     keys = [k for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
             if os.environ.get(k)]
@@ -756,7 +759,11 @@ def main(argv=None):
                 print(f"{n}: {p}", file=sys.stderr)
         return 2
 
-    work = Path(tempfile.mkdtemp(prefix="checkin-eval-"))
+    # Resolved: on macOS the temp dir is under /var, a link to /private/var, and
+    # the claude CLI reports its working directory resolved. The beat then
+    # names commands by the /private spelling, which the guard (granted at
+    # the /var spelling) refuses, so every call fails. Fedora is unaffected.
+    work = Path(tempfile.mkdtemp(prefix="checkin-eval-")).resolve()
     try:
         if args.check:
             for sc in scenarios:

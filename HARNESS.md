@@ -176,7 +176,7 @@ fixtures, not the model): 10 of 10 musts, no critical failure, 9 to 16
 turns, about $0.13 a beat; the one miss was a should (a quiet beat skipped
 `fleet-timers`).
 
-**Baseline (2026-11-18, Sonnet, 3 runs each, 30 beats, $3.93):** 30 of 30
+**First baseline (2026-11-18, Sonnet, 3 runs each, 30 beats, $3.93; superseded below):** 30 of 30
 musts, no critical failure; 8 to 16 turns, $0.12 to $0.15 a beat. This
 baseline is from before the credential checks moved to `run-credcheck`, when
 the beat ran five `--check` commands itself; the scenarios now hand it the
@@ -189,8 +189,27 @@ will not send") beside a journal showing the owner lane sent three reports,
 two of three beats repeated the line on the board, one as a question asking
 whether owners were meant to get no email. It never alerted, but it trusts a
 tool's settings line over the lane's own evidence - which is why `127d431`
-fixed the line rather than the beat. Compare any change to the check-in's
-instructions, grants or model against these numbers. Not yet: Haiku, Opus.
+fixed the line rather than the beat. Not yet: Haiku, Opus.
+
+**Baseline for 2.0 (2026-12-06, Sonnet, 3 runs each, 36 beats, $4.91):** 12
+scenarios (the ten above plus `lane-health-new-accidents` and
+`lane-health-unchanged`), 36 of 36 musts, no critical failure; 7 to 11 turns
+on average per scenario, about $0.14 a beat. Shoulds 65 of 72:
+held-owner-report 3/6 (the verdict called the owner lane `ok` where it held a
+report), quiet-day 4/6 (two beats skipped `fleet-timers`), not-yet-due 7/9 (one
+beat called the owner lane `unknown` rather than `not_due`, one posted to the
+board on a day with nothing to report). Compare any change to the check-in's
+instructions, grants or model against these numbers.
+
+Two harness bugs were fixed to take it; both had broken the eval since the
+deny rules of 2026-11-30, and a first run that day passed 17 of 36. On macOS
+the fleet's temp root is under `/var`, a link to `/private/var`, and the
+claude CLI names its working directory resolved, so the beat called its
+commands by a spelling the guard does not grant; the harness now resolves the
+root. And `FLEET_ENV_FILES` pointed into the fleet's home, so run-checkin's
+deny rule for the settings folder (the parent of `fleet.d`) covered `reports/`
+too and the beat could not read `credcheck.txt`; the harness now keeps the
+settings folder apart, as `/etc/cti-agent` is on a box.
 
 The plan as written:
 

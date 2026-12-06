@@ -17,12 +17,10 @@ The reuse work for 2.0 is built. What is left is checking it.
   `org/` pack, a `layout.env` and a `FLEET_LANES` subset. The doctor should
   check the fork's pack, the paths should be relocated, and the lanes left
   out should stay off.
-- **A new check-in eval baseline** (`task eval:checkin`). The one in
-  HARNESS.md (2026-11-18) is from before the beat stopped running the
-  credential checks, so its turns and cost no longer compare.
 - **The GitHub tag ruleset** on the repository, by its owner (the command is
-  in [development.md §11i](docs/guides/development.md#a-pushed-tag-never-moves)),
-  and a leak check of the whole tree for organization names.
+  in [development.md §11i](docs/guides/development.md#a-pushed-tag-never-moves)).
+  The leak check of the whole tree against `scripts/scrub-patterns.txt` was run
+  on 2026-12-06 and matched nothing.
 
 ## Hardening
 
