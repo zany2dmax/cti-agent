@@ -6,18 +6,6 @@ and expect each to be designed first. Interface work follows the rule in
 is real, not before. Finished work moves out of this file into
 [CHANGELOG.md](CHANGELOG.md).
 
-## Before 2.0 final
-
-The reuse work for 2.0 is built. What is left is checking it.
-
-- **A clean-box install.** Follow [INSTALL.md](INSTALL.md) on a scratch Fedora
-  VM until `cti-agent-doctor` shows no FAIL. It has only been run as an
-  upgrade of an existing box. Fix whatever the guide gets wrong.
-- **A fork's install.** On the same VM, install a throwaway fork with an
-  `org/` pack, a `layout.env` and a `FLEET_LANES` subset. The doctor should
-  check the fork's pack, the paths should be relocated, and the lanes left
-  out should stay off.
-
 ## Hardening
 
 - **Redaction of encoded sessions in the scanner's report** (from the review
