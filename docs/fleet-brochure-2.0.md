@@ -184,7 +184,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | | |
 |---|---|
 | **13** lane manifests, plus advisory triage | **30** purpose-built Go commands |
-| **37** releases in **9 weeks** (1.0 on 2 October 2026) | **~2,300** automated tests |
+| **38** releases in **9 weeks** (1.0 on 2 October 2026) | **~2,300** automated tests |
 | **0** third-party dependencies | **54** man pages |
 | **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
@@ -210,6 +210,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.0-rc10** | 3 Dec | Contents line and ADV mark in the briefs; shared attribution code; the parallel test gate |
 | **2.0** | 6 Dec | **Lanes are opt-in**, and a new box's core settings hold only what every box needs; 17 PrimeSec fixes from the last candidate; Proton Mail for the brief and the personal mail lanes; a new analyst baseline; tested by a clean-box and a fork install |
 | **2.0.1** | 7 Dec | The documents brought up to 2.0 as released; the analyst told which lanes a box does not run, and briefed on the three new ones; the eval fixed for opt-in lanes and a new baseline |
+| **2.0.2** | 7 Dec | `fleet-config check` asks only for the settings the box's own lanes read: a Proton-only box no longer gets Graph and scanner settings called missing |
 
 ---
 

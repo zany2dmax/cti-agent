@@ -192,7 +192,7 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   value. Report it as a problem, with the fix: quote the whole value.
 - **Settings readers by what is read, not what is named (2.1).** The
   generator credits every command importing a Go package with each setting
-  the package names, even in a comment or hint. 2.0.1 excepted one
+  the package names, even in a comment or hint. 2.0.2 excepted one
   (`NAMES_ONLY` in `scripts/settings-manifest`); counting only real reads
   drops dozens of readers and moves 77 lines out of the example core file, so
   it needs an installer step that moves those settings on existing boxes.
