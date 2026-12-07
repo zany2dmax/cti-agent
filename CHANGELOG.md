@@ -63,6 +63,15 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Fixed
 
+- **A GitHub Release is made again.** The Release workflow builds and tests
+  the tag before it publishes (since 2.0-rc8), and on its Linux runner 12
+  supplier-lane tests failed: their stub `claude` is owned by the runner's
+  account, and on Linux the lane runs only a root-owned one. On a Mac that
+  rule does not apply, so every local gate passed. 2.0-rc8 to 2.0 got no
+  Release, and the Releases page still showed 2.0-rc7. The tests now give the
+  lane a `uname` that says Darwin, as on a developer's checkout; the Linux
+  refusal keeps its own test. Tested by running them with `uname` saying
+  Linux (the same 12 fail) and Darwin (all pass).
 - **The heartbeat is told which lanes the box does not run.** The verdict
   must give every lane outside `FLEET_LANES` state off, and the beat learned
   which only from the end of `fleet-timers --all`, which it can skip. In the

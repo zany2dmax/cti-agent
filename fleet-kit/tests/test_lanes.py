@@ -4438,6 +4438,15 @@ class SupplierRunner(unittest.TestCase):
         self.home = self.tmp / "home"
         self.home.mkdir()
         self.log = self.tmp / "calls.log"
+        # The stub claude is owned by whoever runs the tests, so on a Linux
+        # host (the release workflow's runner) the root-owned rule refused it
+        # and every model test failed; on a Mac the rule does not apply. A
+        # uname that says Darwin makes every host the developer's checkout.
+        # The Linux refusal has its own test, which sets PATH itself.
+        self.devbin = self.tmp / "devbin"
+        self.devbin.mkdir()
+        (self.devbin / "uname").write_text("#!/bin/sh\necho Darwin\n")
+        (self.devbin / "uname").chmod(0o755)
         self.stub("cti-mailer", 'echo "mailer $*" >> "$CALLS"\n')
         # The model's environment is scrubbed (CALLS included), so this stub
         # logs to a literal path, and records what environment it got.
@@ -4484,7 +4493,7 @@ fi
 """ % (self.requests, "yes" if self.held_only else "no", digest_cmds, self.problems))
 
     def run_it(self, *args, env=None):
-        e = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "FLEET_HOME": str(self.home),
+        e = {"PATH": f"{self.devbin}:/usr/bin:/bin", "HOME": str(self.home), "FLEET_HOME": str(self.home),
              "FLEET_CODE": str(self.code), "FLEET_ENV_FILES": str(self.tmp / "none.env"),
              "CALLS": str(self.log), "FLEET_DEV_EMAIL": "dev@example.test",
              "CLAUDE_BIN": str(self.code / "bin" / "claude"),
