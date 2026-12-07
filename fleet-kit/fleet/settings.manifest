@@ -490,7 +490,7 @@ file: core
 
 key: GRAPH_MAILBOX
 section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
-readers: cti-agent cti-alert cti-appreport cti-appscan cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-proton cti-scout cti-supplier cti-triage cti-vmscan dev-run run-appscan run-digest
+readers: cti-agent cti-alert cti-appreport cti-appscan cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-scout cti-supplier cti-triage cti-vmscan dev-run run-appscan run-digest
 file: core
 required: always
 note: no default on purpose: an unconfigured install must fail

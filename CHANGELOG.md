@@ -63,6 +63,18 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Fixed
 
+- **`fleet-config check` no longer calls Graph and scanner settings missing
+  on a box whose lanes do not use them.** A core setting marked required
+  (`CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID`, `GRAPH_MAILBOX`, the Qualys
+  three) counted as required as soon as `FLEET_LANES` named any lane, so a
+  box running only proton, mailbrief and mailclean got 7 problems and a
+  doctor FAIL. It is now required only when a lane in `FLEET_LANES` reads it,
+  as `lane-settings.list` says. That list had the Proton lanes reading
+  `GRAPH_MAILBOX` because they import `internal/graph` for its message type,
+  and that package names the setting in an error hint; `scripts/settings-manifest`
+  no longer counts that mention as a read (only that one: a wider rule would
+  move settings between files on every box), so `cti-agent-onboard` no longer
+  asks for it either. Tested in `fleet-kit/tests/test_lanes.py`.
 - **A GitHub Release is made again.** The Release workflow builds and tests
   the tag before it publishes (since 2.0-rc8), and on its Linux runner 12
   supplier-lane tests failed: their stub `claude` is owned by the runner's

@@ -37,7 +37,12 @@ read it, and whether it is a secret, when it is required, and its default.
 Read the
 .I fleet.d
 files and report, in this order:
-settings that are required and not set (or set to nothing);
+settings that are required and not set (or set to nothing), counting
+only the lanes in
+.B FLEET_LANES
+that read them, as
+.I lane-settings.list
+says;
 settings no code reads, with the nearest known name, as for a typo;
 keys set more than once (the last one wins);
 lines that are not

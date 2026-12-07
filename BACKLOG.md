@@ -174,6 +174,28 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   `settings.manifest` placement and `fleet-config check`,
   `cti-agent-onboard`, and an installer step that moves settings out of an
   existing box's core file. About 2 to 3 days.
+- **`fleet-config check` names a settings file no unit loads (2.1).** A box
+  had `fleet.d/mailbried.env` for `mailbrief.env` (2026-12-07). No unit loads
+  it, so nothing in it was set, and check only showed that indirectly: each
+  of its settings as IN THE WRONG FILE. It should say so once, by name:
+  `mailbried.env: no unit loads it (did you mean mailbrief.env?)`, counted as
+  a problem. The files that are loaded: `00-core.env`, one per lane in
+  `lanes.list`, and any other a unit names in `EnvironmentFile=` (the
+  `alert.env` of the failure alert is not a lane), so the list should come
+  from the units, not be written out by hand. Small: `fleet-config`, a test,
+  the man page.
+- **`fleet-config check` flags an unquoted value with a space (2.1).** On the
+  same box `MAILBRIEF_INTERESTS=... games,crowdfunding` had no quotes, so bash
+  ran the word after the space as a command when the runner sourced the file
+  (`games,crowndfunding: command not found`), and check said nothing. systemd
+  reads the same line differently, so the unit and the runner disagree on the
+  value. Report it as a problem, with the fix: quote the whole value.
+- **Settings readers by what is read, not what is named (2.1).** The
+  generator credits every command importing a Go package with each setting
+  the package names, even in a comment or hint. 2.0.1 excepted one
+  (`NAMES_ONLY` in `scripts/settings-manifest`); counting only real reads
+  drops dozens of readers and moves 77 lines out of the example core file, so
+  it needs an installer step that moves those settings on existing boxes.
 - **A health report for every other lane (2.1).** The contract shipped in
   2.0 (`internal/health`, the manifest's `[health]`, `fleet-health`, the org
   pack's `expected-gaps.txt`), and appscan has a report. The rest carry

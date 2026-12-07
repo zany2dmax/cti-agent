@@ -97,6 +97,13 @@ RUNTIME = {"CTI_AUDIT_JOURNAL_EXPECTED",
 # secret names so it can refuse a command that expands one (it does read its
 # own CHECKIN_MAX_* limits). Counting it as a reader of a secret would grant
 # it that secret in step 2 of the split.
+# Go packages that name a setting without reading it, so the commands that
+# import them are not its readers. internal/graph names GRAPH_MAILBOX only in
+# an error hint; the Proton lanes import it for graph.Message, and so were
+# credited with reading core's Graph settings, and fleet-config check called
+# them missing on a box that runs only those lanes (2026-12-07). Narrow on
+# purpose: a wider rule moves settings between files on every box.
+NAMES_ONLY = {"internal/graph": {"GRAPH_MAILBOX"}}
 NAMES_SECRETS_ONLY = {"checkin-bash-guard", "cti-agent-onboard"}  # onboard names the Claude credentials to offer one
 # A secret by its name, before anyone has marked it: so the first --write for
 # a new secret does not credit the guard with reading it.
@@ -225,6 +232,8 @@ def scan(kept=None):
                 continue
             if read_rx.search(text):
                 reading_files.add(i)
+            if is_go and k in NAMES_ONLY.get(name.split("/", 3)[-1], ()):
+                continue
             if is_go:
                 readers |= {c for c, deps in cmds.items() if name in deps}
             else:

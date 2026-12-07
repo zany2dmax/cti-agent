@@ -5244,6 +5244,35 @@ class FleetConfig(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(json.loads(r.stdout)["missing"], [])
 
+    def test_a_core_setting_is_required_only_by_a_lane_that_reads_it(self):
+        # A box that runs only the Proton lanes was told core's Graph and
+        # scanner settings were missing (2026-12-07): they are required
+        # always, but no lane it runs reads them.
+        (self.tmp / "share").mkdir()
+        (self.tmp / "share" / "lane-settings.list").write_text(
+            "# lane\tsettings\tsecrets\n"
+            "digest\tLOOKUP_PROVIDER\tCLIENT_SECRET,QUALYS_PASSWORD\n"
+            "mailbrief\tFLEET_LANES\t-\n")
+        r = self.run_tool("check", "--json", env_text="FLEET_LANES=mailbrief\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(json.loads(r.stdout)["missing"], [])
+        r = self.run_tool("check", "--json", env_text="FLEET_LANES=mailbrief,digest\n")
+        self.assertEqual([m["key"] for m in json.loads(r.stdout)["missing"]], ["CLIENT_SECRET", "QUALYS_PASSWORD"])
+
+    def test_the_proton_lanes_read_no_graph_or_scanner_setting(self):
+        # The same, against the generated list: internal/graph's error hint
+        # named GRAPH_MAILBOX, and the Proton lanes import that package.
+        rows = {}
+        for ln in (KIT / "fleet" / "lane-settings.list").read_text().splitlines():
+            if ln.strip() and not ln.startswith("#"):
+                f = ln.split("\t")
+                rows[f[0]] = set(f[1].split(",")) | set(f[2].split(","))
+        for lane in ("proton", "mailbrief", "mailclean"):
+            for key in ("CLIENT_ID", "CLIENT_SECRET", "TENANT_ID", "GRAPH_MAILBOX",
+                        "QUALYS_BASE_URL", "QUALYS_USERNAME", "QUALYS_PASSWORD"):
+                with self.subTest(lane=lane, key=key):
+                    self.assertNotIn(key, rows[lane])
+
     def test_list_shows_readers_and_secrets(self):
         r = self.run_tool("list", "--secrets", "--json")
         self.assertEqual([x["key"] for x in json.loads(r.stdout)], ["CLIENT_SECRET", "QUALYS_PASSWORD"])
