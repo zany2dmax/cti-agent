@@ -41,7 +41,10 @@ check-in (`fleet-kit/fleet/bin/run-checkin`, which runs `claude -p
 "/checkin"`). Since 1.6 and 1.7 two more do, both with no tools: the supplier
 judge (`run-supplier`, through the shared `share/model-lane.sh`, H4) and
 advisory triage's reader and judge (`cti-triage`, from the daily digest when
-`TRIAGE_ENABLED=1`; agents `triage-reader` and `triage-judge`). Every other
+`TRIAGE_ENABLED=1`; agents `triage-reader` and `triage-judge`). In 2.0 the
+personal mail rollup (`cti-mailbrief`, run by `run-mailbrief`) added a
+fourth, also with no tools: Claude haiku by default through
+`internal/modelcall`, or a local Ollama model. Every other
 lane is deterministic Go or Python. The single triage agent this page first
 anticipated was superseded by those two and removed in 1.7.
 
@@ -52,13 +55,13 @@ anticipated was superseded by those two and removed in 1.7.
 | Config isolation | `--setting-sources project`, `--strict-mcp-config`, auto-memory off, root-ownership checks on the agent directory and the binary |
 | Tool permissions | `--allowedTools` built line by line in `run-checkin`; `Edit`/`Write`/`NotebookEdit`/`WebFetch`/`WebSearch` denied in `checkin-settings.json`. Every grant is declared by a lane (`beat_grants` in `fleet-kit/lanes/<lane>.toml`), and `task lane:check` fails on any difference either way, so a grant no lane signed for cannot ship |
 | Credentials kept out of the beat | The beat runs no credential check and no preview. `run-credcheck` (`cti-agent-credcheck.timer`, daily 05:30, its own unit with the lanes' secrets) runs every in-use lane's `--check` and writes `reports/credcheck.txt`, which the beat reads. The checkin unit imports only the Claude credentials and Graph's, for `cti-alert`; a test holds it to that set. `cti-mailbox --dry-run` and `cti-patchtuesday --dry-run` are no longer granted: the beat asks the operator to run one |
-| Lanes off on purpose | `FLEET_LANES` names the lanes a box runs. The beat is told the rest are off, `fleet-timers` lists them, and `cti-checkin-verdict` requires each to be `off` in the verdict |
+| Lanes off on purpose | `FLEET_LANES` names the lanes a box runs; unset or empty means none. The beat is told the rest are off, `fleet-timers` lists them, and `cti-checkin-verdict` requires each to be `off` in the verdict |
 | Guardrail hook | `checkin-bash-guard` (PreToolUse on Bash) |
 | Narrow wrappers instead of raw commands | `fleet-journal`, `fleet-timers`, `fleet-db`, `fleet-board` |
 | Output channel that cannot be redirected | `cti-alert` (no `--to`; recipient fixed by configuration) |
 | Shared memory | `fleet-board`, `state/memory.db` through `fleet-db` |
 | Cost and quota control | `cti-budget` (gate before the beat, `record` after; rate limit vs. out of credit, see `internal/budget/classify.go`) |
-| Schema-checked model output | `internal/triage` (`cti-subjects/2`, `cti-judgement/1`), `internal/supplier`, `internal/checkin` (`cti-checkin/1`) |
+| Schema-checked model output | `internal/triage` (`cti-subjects/2`, `cti-judgement/1`), `internal/supplier`, `internal/checkin` (`cti-checkin/1`), `internal/mailbrief` (one JSON object with one of five categories; anything else is Not sorted) |
 
 This is the part most projects skip, and the fleet has it.
 
@@ -191,7 +194,8 @@ whether owners were meant to get no email. It never alerted, but it trusts a
 tool's settings line over the lane's own evidence - which is why `127d431`
 fixed the line rather than the beat. Not yet: Haiku, Opus.
 
-**Baseline for 2.0 (2026-12-06, Sonnet, 3 runs each, 36 beats, $4.91):** 12
+**Baseline for 2.0 (2026-12-06, Sonnet, 3 runs each, 36 beats, $4.91; superseded below, and
+most likely built from a checkout before opt-in lanes):** 12
 scenarios (the ten above plus `lane-health-new-accidents` and
 `lane-health-unchanged`), 36 of 36 musts, no critical failure; 7 to 11 turns
 on average per scenario, about $0.14 a beat. Shoulds 65 of 72:
@@ -210,6 +214,29 @@ root. And `FLEET_ENV_FILES` pointed into the fleet's home, so run-checkin's
 deny rule for the settings folder (the parent of `fleet.d`) covered `reports/`
 too and the beat could not read `credcheck.txt`; the harness now keeps the
 settings folder apart, as `/etc/cti-agent` is on a box.
+
+**Baseline for 2.0.1 (2026-12-07, Sonnet, 3 runs each, 36 beats, $5.31):** the
+same 12 scenarios, 36 of 36 musts, no critical failure; 7 to 12 turns on
+average per scenario, about $0.15 a beat. Shoulds 64 of 72: held-owner-report
+3/6 (the verdict again called the owner lane `ok` where it held a report) and
+quiet-day 4/6 (two beats skipped `fleet-timers`). Taken after the analyst's
+notes for the proton, mailbrief and mailclean lanes, and with run-checkin
+naming the lanes the box does not run in the beat's prompt. Compare any change
+to the check-in's instructions, grants or model against these numbers.
+
+Four harness gaps were fixed to take it, all from lanes becoming opt-in or
+from when the eval ran; the first run that evening passed 0 of 36. The
+invented box set no `FLEET_LANES`, so cti-checkin-verdict held every lane to
+`off` and every verdict was invalid; the lane-health seed ran without it too,
+so fleet-health saved nothing and known gaps looked new; the box now runs the
+security lanes an upgraded box runs, its `fleet-timers` lists the rest as off
+on purpose, and it has the installed lane list. The clock was the scenario's
+time today, so after midnight UTC every seeded report was dated hours ahead of
+the real clock the beat runs on; it is now never ahead. And no weekly was
+recorded as sent, so a run on a Monday afternoon saw the weekly ran today and
+never went out. With those fixed and before run-checkin named the off lanes,
+two beats of 36 skipped `fleet-timers`, reported the three new lanes
+`unknown`, and ended with an invalid verdict - the fix in 2.0.1.
 
 The plan as written:
 

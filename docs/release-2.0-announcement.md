@@ -1,8 +1,8 @@
 # What's new in Agent Fleet 2.0
 
-**December 2026 | Covers everything since 1.7.2, through ten release candidates**
+**6 December 2026 | Covers everything since 1.7.2, through ten release candidates to the final release**
 
-Agent Fleet 2.0 changes **where the fleet keeps what it knows, and how much it can be trusted to run unattended**. Secrets leave the settings file for encrypted systemd credentials, granted per lane. Settings split into one file per lane. The runtime is Go and shell from end to end. Every lane now says what it didn't cover. The AI analyst's guard fails closed. And the fleet is built to be forked: a lane is a manifest, an organization's own pieces live in one folder, and a box runs only the lanes it wants.
+Agent Fleet 2.0 changes **where the fleet keeps what it knows, and how much it can be trusted to run unattended**. Secrets leave the settings file for encrypted systemd credentials, granted per lane. Settings split into one file per lane. The runtime is Go and shell from end to end. Every lane now says what it didn't cover. The AI analyst's guard fails closed. And the fleet is built to be forked: a lane is a manifest, an organization's own pieces live in one folder, and a box runs only the lanes it names, none until it names one.
 
 **Highlights**
 
@@ -10,8 +10,9 @@ Agent Fleet 2.0 changes **where the fleet keeps what it knows, and how much it c
 - **Settings per lane.** `/etc/cti-agent/fleet.d/` holds a shared core file and one file per lane. The 1.x `fleet.env` is no longer read.
 - **No Python in the runtime.** About 4,900 lines retired, each Go replacement proven byte for byte against the Python's output first.
 - **Lane health.** Each lane reports what it was meant to cover, what it covered, and every gap; the analyst is told once, and escalates what nobody planned.
-- **Built to be forked.** Lane manifests, the org pack, `FLEET_LANES`, onboarding, the doctor and rollback.
-- **Hardened for unattended running.** The analyst's guard fails closed, the supplier judge can't be steered to a No, floods are bounded, and the box builds exactly the commit it installs, offline.
+- **Built to be forked.** Lane manifests, the org pack, opt-in lanes, onboarding, the doctor and rollback. A new box runs nothing and needs no settings until it picks its lanes.
+- **Proton Mail, and a personal mail assistant.** A Proton Mail mailbox can feed the Daily Brief beside the shared mailbox, and two new lanes turn the same fleet into a personal mail rollup and a Junk cleanup that never deletes.
+- **Hardened for unattended running.** The analyst's guard fails closed, the supplier judge can't be steered to a No, floods are bounded, every finding from PrimeSec's scan of the last candidate is fixed, and the box builds exactly the commit it installs, offline.
 - **Better briefs.** A contents line, the ADV mark, FLEET ADVISORIES in the weekly, and product names on every weekly row.
 - **The manual.** One PDF for a tablet, built from the repository's own documents, with six diagrams.
 
@@ -50,11 +51,13 @@ In 1.x every secret lived in one file, and every scheduled job's environment hel
 ## Settings per lane
 
 ```
-/etc/cti-agent/fleet.d/00-core.env     what several lanes read
+/etc/cti-agent/fleet.d/00-core.env     what every box needs, and what several lanes share
 /etc/cti-agent/fleet.d/<lane>.env      what only that lane reads
 ```
 
 Each unit loads core, then its own file, and a hand run loads the same ones. **Which file a setting belongs in is generated from the code**, not chosen by hand.
+
+**A new box starts nearly empty.** Its core file sets six settings: the fleet's paths, `FLEET_ORG` and `FLEET_USER_AGENT`. Every shared setting a lane might need (Microsoft Graph, the scanner, Jira, recipients, timer times, Proton Mail) is there commented out with its default, and `cti-agent-onboard` uncomments and fills in only what the chosen lanes need. An existing box's file is not changed. One settings file per system is planned for 2.1.
 
 `sudo cti-agent fleet-config check` reports missing settings, settings no code reads (with the nearest real name, in case it's a typo), duplicates, defaults that can go, any secret still in a settings file, and a setting in the wrong lane's file. It never prints a value.
 
@@ -97,7 +100,8 @@ Other lanes say what they missed in their own reports:
 ## Built to be forked
 
 - **A lane is one manifest file plus its program.** Its systemd units, its health entry and the settings it may read are generated from the manifest, so they can't drift.
-- **`FLEET_LANES`** runs only the lanes a box wants. A fleet without the registrar, mail gateway or endpoint tool runs every other lane cleanly.
+- **Lanes are opt-in.** `FLEET_LANES` names the lanes a box runs; unset or empty, it runs none. A fresh install writes only the core settings file, and `cti-agent-doctor` is all OK until lanes are picked. `cti-agent-onboard` asks for lanes, `none` by default, and copies in each chosen lane's settings file. A fleet without the registrar, mail gateway or endpoint tool runs every other lane cleanly.
+- **Updating keeps every lane a box ran.** On a box set up before opt-in, the installer writes the lanes it ran into `FLEET_LANES`, once, so nothing stops. A box that never ran a lane stays empty, and a lane a release adds is never switched on by itself.
 - **The org pack.** An organization's notes for the analyst, its prompts and its extra skills live in one folder outside the core, so every upstream release merges cleanly. A pack can only add, never replace.
 - **Vendor setup as settings,** and vendors behind small Go interfaces, so another vendor plugs in without touching a lane.
 - **`cti-agent-onboard`** asks only for what each chosen lane can't run without; **`cti-agent-doctor`** checks the box, including a fork's pack.
@@ -123,12 +127,16 @@ Other lanes say what they missed in their own reports:
 - A supplier **"No" needs a form that was read and a thread a member of staff started.** Anything else goes to a person as Unsure. A sender can make the lane ask a person; they can't make it say No.
 - **Floods are bounded.** One outside email contributes at most 300 CVEs to the brief, and a run looks up at most 1,500 or for 40 minutes; the rest are reported UNKNOWN and the brief still goes out. The supplier lane takes at most 20 new requests a run, 3 from one sender, with a time budget for the model and a cap on spreadsheets per thread.
 - The scanner's report is redacted before anything is written.
+- **A supplier's own reply or a forged staff address can't close a request.** A No, or a request set aside, also needs text from outside the organization and a sender the fleet can vouch for; one message's attachment list, a giant form cell or a look-alike file name can't stop or fool the run.
+- **A flood that cuts the mailbox read short is said out loud.** The brief carries a PARTIAL WINDOW banner, the next run reads from where this one stopped, and the board gets an error.
+- **Every HTTP response has a size cap,** feed parse errors are failures rather than crashes, and log lines can't be forged from a scanner's error.
 
 **The box and the release**
 
 - **The box builds exactly the commit it installs.** The Go source is fetched at the installer's own commit and built offline (`GOPROXY=off`), after the zero-dependency check, and the installer refuses a checkout that fetches from anywhere else.
 - **A release is built and tested before it is published**, and a tag that has moved fails.
-- Root no longer writes inside the service account's folders by a name an account could plant a symlink at, in the installer or the rollback.
+- Root no longer writes inside the service account's folders by a name an account could plant a symlink at, in the installer or the rollback. A rollback refuses to restore through a symbolic link, and the installer quotes the kit's path in the update command it writes.
+- The check-in guard never opens its per-beat counter through a link, and reads at most 1 MiB of hook input.
 
 ---
 
@@ -142,12 +150,23 @@ Other lanes say what they missed in their own reports:
 
 ---
 
+## Proton Mail, and a personal mail assistant
+
+Every lane below is off until it is named in `FLEET_LANES`, and each reads Proton Mail only through Proton Mail Bridge on the box, over loopback, against a pinned certificate.
+
+- **`proton`** (daily 05:45) reads one folder of a Proton Mail mailbox, read-only by construction, and hands it to the Daily Brief as a second mailbox. Its mail goes through every check the shared mailbox's does, and a sender counts as authenticated only by the headers Proton itself added. The digest never holds the Bridge login.
+- **`mailbrief`** (daily 07:00) sorts a personal mailbox into Needs you, Needs a reply, Worth a look, Routine and Junk, and mails its owner one rollup. The model reads one message at a time with no tools, on Claude or on a local Ollama model so mail never leaves the box. Code checks every answer and can only make it more careful; the owner's own lists overrule it.
+- **`mailclean`** (daily 06:30) moves what yesterday's rollup called Junk into one folder. It never deletes, and the next rollup lists every move.
+
+---
+
 ## For the operator
 
-- **The manual:** one PDF sized for a tablet, built from the repository's documents so it can't drift, with six diagrams of the architecture, guardrails, secrets and trust boundaries. Plus 50 man pages and the cheat sheet.
+- **The manual:** one PDF sized for a tablet, built from the repository's documents so it can't drift, with six diagrams of the architecture, guardrails, secrets and trust boundaries. Plus 54 man pages and the cheat sheet.
 - **Standard \*IX locations,** printed by the installer on every run with each one's SELinux type: code in `/opt/cti-agent`, settings in `/etc/cti-agent/fleet.d`, secrets in `/etc/credstore.encrypted`, state in `/var/lib/cti-agent`, logs in the journal and `/var/log/cti-agent`.
 - **The runbook is split by topic,** and the CHANGELOG now starts at 2.0, with 1.x in `docs/CHANGELOG-1.x.md`.
 - **A faster gate:** the Python tests run in parallel, about a minute where they took five, and fail if any test was dropped.
+- **A new analyst baseline:** 36 of 36 must-pass checks on 12 invented fleets, at about $0.15 a run, taken on 7 December for 2.0.1.
 
 ---
 
@@ -193,4 +212,4 @@ sudo cti-agent fleet-config check
 sudo cti-agent-doctor
 ```
 
-Run each lane's dry run, and let every timer run once, including the Monday weekly. "Coming from 1.x" in the configuration guide has the detail. Every behaviour difference, release by release, is in the CHANGELOG.
+The update writes the lanes the box ran into `FLEET_LANES` in `00-core.env`; check that list, and add any new lane you want. Run each lane's dry run, and let every timer run once, including the Monday weekly. "Coming from 1.x" in the configuration guide has the detail. Every behaviour difference, release by release, is in the CHANGELOG.

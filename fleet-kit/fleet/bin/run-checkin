@@ -613,6 +613,33 @@ else
   health_block="LANE HEALTH: not available ($HEALTH_TOOL is not installed)."
 fi
 [ -n "$health_block" ] || health_block="LANE HEALTH: could not be read this beat (fleet-health printed nothing)."
+
+# LANES THIS BOX DOES NOT RUN, IN THE PROMPT. The verdict must give each of
+# them state off (cti-checkin-verdict holds it to that), and the only other
+# place the beat learns them is the end of `fleet-timers --all`, which a beat
+# can skip: in the 2.0.1 eval 2 beats of 36 did, called the three new lanes
+# unknown, and ended with an invalid verdict. The same rule as fleet-timers,
+# from the installed lane list; nothing when the list is missing.
+off_block=""
+lanes_list="$FLEET_CODE/share/lanes.list"
+if [ -r "$lanes_list" ]; then
+  case "${FLEET_LANES:-}" in
+    *[!a-z0-9,\ -]*) off_block="LANES OFF: FLEET_LANES has characters a lane name does not; run fleet-timers --all and say so in the verdict." ;;
+    *)
+      off=""
+      # The verdict lists units (the digest lane is digest and weekly), so
+      # this names each off lane's units.
+      while IFS=$'\t' read -r lane units _rest; do
+        case "$lane" in ''|'#'*) continue ;; esac
+        case ",${FLEET_LANES// /}," in *",$lane,"*) continue ;; esac
+        off="$off ${units//,/ }"
+      done < "$lanes_list"
+      [ -z "$off" ] || off_block="LANES OFF ON PURPOSE (not in FLEET_LANES):$off. This box does not run them: give each of these units state off in the verdict, and do not report their timers or journals." ;;
+  esac
+fi
+[ -z "$off_block" ] || health_block="$health_block
+
+$off_block"
 CLAUDE_ARGS=(-p "/checkin
 
 $health_block" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --permission-mode default

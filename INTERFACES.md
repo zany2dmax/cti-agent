@@ -38,6 +38,7 @@ where.
 | *(none yet)* | `internal/vmscan`, `internal/netmap` | The VM scan report's two sources: the network spreadsheet (read through Graph) and the Qualys Asset Groups | Qualys VM notices; SharePoint workbook; Qualys asset group API | concrete types in `cmd/cti-vmscan` | **None**: see [2.5](#25-the-vm-scan-lane-has-concrete-sources) |
 | `Registrar` | `internal/domains` | "Which domains does this account hold?" | GoDaddy | `registrarFor` in `cmd/cti-domains` (fixed to GoDaddy, no setting) | **Full** in use; **no switch** yet |
 | `Resolver` | `internal/domains` | DNS lookups | `net.DefaultResolver`, test maps | `cmd/cti-domains` | Full, but a **test seam**, not a product seam |
+| `Judge` | `internal/mailbrief` (`judge.go`) | The model that sorts one personal message | Claude (the `claude` CLI, through `internal/modelcall`), Ollama on this box, none | `MAILBRIEF_PROVIDER` in `cmd/cti-mailbrief` | **Full** |
 
 Function-typed seams, which do the same job in a lighter way and exist mainly
 so tests can replace the network: `domains.WebProber`, `domains.SMTPProber`,
@@ -310,6 +311,12 @@ Three small interfaces would split it cleanly: read recent messages (the
 digest and AppSec lanes), send with attachments, and move to a folder
 (cleanup).
 
+A second transport already exists, without an interface: the Proton lanes
+read and move mail over IMAP (`internal/imapread`) and the personal rollup
+sends over SMTP (`internal/smtpsend`), both to Proton Mail Bridge on
+loopback. That is the second implementation that makes the split worth
+doing; today each is called directly by its own commands.
+
 **Security constraint.** The recipient allowlist (`FLEET_ALLOW_TO`, `WAS_*`,
 `DOM_*`) lives in `cti-mailer` and **must stay above the interface**. A
 transport must never decide who may be mailed. It sends what the gate already
@@ -402,6 +409,8 @@ at almost no extra cost. Decide that when it is picked up.
 - **The agent runtime.** The orchestrator runs on the `claude` CLI and
   `internal/budget` rations a Claude subscription. This is the product, not a
   swappable tool. Abstracting it would add a layer with nothing behind it.
+  The personal mail rollup is the exception: its sorter is one call with no
+  tools, so it is already swappable behind `mailbrief.Judge`.
 - **The state store** (`state/memory.db`, the dated report and ticket files).
   Plain files and SQLite are the point: they are inspectable from an SSH
   session at 06:30.

@@ -67,7 +67,7 @@ The first lane to report is the web-application lane, after scans had quietly st
 Adding a lane for the next tedious chore is the point, not an afterthought.
 
 - **A lane is one manifest file plus its program.** The systemd units, the health list and the settings each lane may read are generated from the manifest, so they can't drift.
-- **Run only the lanes you want** with `FLEET_LANES`. A fleet without the registrar, mail gateway or endpoint tool runs every other lane cleanly.
+- **Lanes are opt-in.** A new box runs nothing and needs no settings until `FLEET_LANES` names its lanes; then it asks only for what those lanes need. A fleet without the registrar, mail gateway or endpoint tool runs every other lane cleanly. Updating an existing box keeps every lane it already ran.
 - **The org pack.** An organization's own notes for the analyst, its prompts and its extra skills live in one folder, outside the core. Every upstream release still merges cleanly, and a pack can only add, never replace.
 - **Vendors behind interfaces.** The scanner, registrar and ticketing system sit behind small Go interfaces, so another vendor plugs in without touching a lane.
 - **Set up a box in one sitting.** `cti-agent-onboard` asks only for what each chosen lane can't run without. `cti-agent-doctor` checks the box. Every update takes a snapshot first, puts it back by itself if the install fails, and `cti-agent-update --rollback` undoes it by hand.
@@ -80,7 +80,7 @@ The fleet started as one security team's junior analyst, and those lanes are the
 
 | Lane | When | What it does |
 |--|--|----------|
-| **Daily Brief** | 06:00 daily | Reads overnight advisories and vendor feeds, asks the vulnerability scanner which CVEs are **on your machines**, ranks them Sev5 to Sev1 with NVD, EPSS and CISA KEV deadlines, files and chases Jira tickets |
+| **Daily Brief** | 06:00 daily | Reads overnight advisories and vendor feeds (from the shared mailbox, and optionally a Proton Mail mailbox through Bridge), asks the vulnerability scanner which CVEs are **on your machines**, ranks them Sev5 to Sev1 with NVD, EPSS and CISA KEV deadlines, files and chases Jira tickets |
 | **Feed scout** | Every 4 hours | Polls government and vendor feeds for advisories that never reached the mailbox |
 | **Advisory triage** | With the brief | Reads advisories that name no CVE and checks their products, versions and indicators against CrowdStrike Falcon; code checks every verdict |
 | **Weekly Brief** | Weekly | The week rolled up, including the low-priority items and every day triage didn't report |
@@ -91,6 +91,8 @@ The fleet started as one security team's junior analyst, and those lanes are the
 | **Domains check** | Tuesday | Registration, websites, certificates and mail security; the exact DNS changes IT must make, as one ticket |
 | **Supplier requests** | Daily | Will this supplier touch our data or systems? Unsure is treated as critical until a person decides |
 | **Mailbox cleanup** | Daily | Archives what's handled; leaves everything a person should see |
+
+**NEW in 2.0: a second job, personal mail.** The same fleet runs as a personal mail assistant, to show the shape fits more than security. `run-mailbrief` reads a personal Proton Mail mailbox through Bridge every morning, sorts each new message into Needs you, Needs a reply, Worth a look, Routine or Junk, and mails its owner one rollup. The model reads one message at a time with no tools, through Claude or a local Ollama model so mail never leaves the box; code checks every answer and can only make it more careful. `cti-mailclean` moves what a rollup called Junk into one folder, and never deletes. Both lanes are off until named.
 
 **Loud when it breaks.** Any lane that fails emails the operator immediately. A quiet inbox means a quiet day, not a broken pipeline.
 
@@ -115,7 +117,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **Verdicts** | Every run ends with a structured report, checked against counts the AI cannot touch | *Is what it reports true?* |
 | **Shared rules** | One library of model-call controls for every AI lane | *Does every AI lane follow the same rules?* |
 
-**Baseline: 36 of 36 must-pass checks, no critical failures, at about $0.14 a run** (6 December, taken for 2.0: 12 invented fleets, 3 runs each). Every change to the analyst's instructions, permissions or model is measured against it. The supplier judge has its own suite of 53 invented requests.
+**Baseline: 36 of 36 must-pass checks, no critical failures, at about $0.15 a run** (7 December, taken for 2.0.1: 12 invented fleets, 3 runs each). Every change to the analyst's instructions, permissions or model is measured against it. The supplier judge has its own suite of 53 invented requests.
 
 **Every AI call is contained:** no tools for the judging models, no access to the fleet's secrets, an empty home directory, a vetted binary, and a budget gate that tells a rate limit from an empty account.
 
@@ -142,7 +144,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 - **One language for the runtime:** every lane, runner and analyst step is Go or shell, with **zero third-party dependencies**, enforced on every build, and a **CycloneDX SBOM** with every release.
 - **The box builds exactly what it installs.** The Go source is fetched at the installer's own commit and built offline, so nothing can be downloaded mid-build. A release is built and tested before it is published, and a tag that moves fails.
 - **Bounded against floods.** One outside email listing thousands of CVEs, or a burst of supplier requests, can't push a lane past its time limit.
-- **Independently reviewed:** every release is scanned by PrimeSec AI, and findings are fixed or dispositioned in the changelog. 2.0 also had its own pre-release review.
+- **Independently reviewed:** every release is scanned by PrimeSec AI, and findings are fixed or dispositioned in the changelog. 2.0 also had its own pre-release review, and its final candidate's 17 PrimeSec findings were all fixed before release.
 
 ---
 
@@ -153,7 +155,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 - **Standard \*IX locations:** code in `/opt`, settings in `/etc`, secrets in the systemd credential store, state in `/var/lib`, logs in `/var/log` and the journal. The installer prints the full list on every run.
 - **`fleet-config check`** reports missing settings, typos, duplicates and any secret still in a settings file, without printing a value.
 - **Ask the CLI, don't memorise it:** `sudo cti-agent` lists every command, `--help` works everywhere, and tab completion shows what each flag does and how risky it is.
-- **The manual.** One PDF, built from the repository's own documents so it can't drift, sized for a tablet: what the fleet is, diagrams of the architecture, guardrails, secrets and trust boundaries, security, installing, every lane, running it, and forking it. Plus 50 man pages and a one-page cheat sheet.
+- **The manual.** One PDF, built from the repository's own documents so it can't drift, sized for a tablet: what the fleet is, diagrams of the architecture, guardrails, secrets and trust boundaries, security, installing, every lane, running it, and forking it. Plus 54 man pages and a one-page cheat sheet.
 - **Test sends to the operator only** (`--to-dev`), so a new report is rehearsed before its real audience sees it.
 - **Releases on rails:** every push passes the `task ship` gate (tests, static analysis, security scans, SBOM). The test gate runs in parallel, about a minute where it took five. A pushed tag never moves.
 
@@ -166,10 +168,11 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **Qualys VMDR and WAS** | Vulnerability presence, scan schedules and history; web application findings and reports |
 | **CrowdStrike Falcon** | Installed software, indicator sightings, alerts |
 | **Microsoft 365** | The shared mailbox, sending reports, the network team's spreadsheet |
+| **Proton Mail Bridge** | A second mailbox for the brief; the personal mail lanes, read-only except one move-to-folder path |
 | **Jira Cloud** | Vulnerability, DNS and network tickets; the supplier Kanban |
 | **GoDaddy, Proofpoint** | Domain registrations; which domains really send mail |
 | **CISA KEV, NVD, FIRST EPSS, MSRC** | Exploitation status, severity, exploit likelihood, Patch Tuesday data |
-| **Anthropic Claude** | The analyst on duty, the supplier judge, advisory triage |
+| **Anthropic Claude, Ollama** | The analyst on duty, the supplier judge, advisory triage; the mail rollup, on Claude or a local model |
 | **systemd, any SIEM** | Scheduling, sandboxing, encrypted credentials; the audit trail over syslog |
 
 **Bring your own tools.** Each vendor sits behind an interface; each is optional where a lane can run without it.
@@ -180,9 +183,9 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 
 | | |
 |---|---|
-| **10** lane manifests, plus advisory triage | **27** purpose-built Go commands |
-| **36** releases in **9 weeks** (1.0 on 2 October 2026) | **~2,170** automated tests |
-| **0** third-party dependencies | **50** man pages |
+| **13** lane manifests, plus advisory triage | **30** purpose-built Go commands |
+| **37** releases in **9 weeks** (1.0 on 2 October 2026) | **~2,300** automated tests |
+| **0** third-party dependencies | **54** man pages |
 | **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
 
@@ -205,7 +208,8 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.0-rc8** | 30 Nov | **The pre-release review's fixes:** the guard fails closed; secrets never read from a settings file; the box builds the exact commit, offline; releases tested before publishing; the guarded 1.x update; report resends |
 | **2.0-rc9** | 1 Dec | PrimeSec fixes: flood limits for the brief and supplier lanes; a supplier "No" needs a staff thread; safer rollback |
 | **2.0-rc10** | 3 Dec | Contents line and ADV mark in the briefs; shared attribution code; the parallel test gate |
-| **2.0** | Dec 2026 | The 2.0-rc10 code, after a clean-box install, a fork install and a new analyst baseline |
+| **2.0** | 6 Dec | **Lanes are opt-in**, and a new box's core settings hold only what every box needs; 17 PrimeSec fixes from the last candidate; Proton Mail for the brief and the personal mail lanes; a new analyst baseline; tested by a clean-box and a fork install |
+| **2.0.1** | 7 Dec | The documents brought up to 2.0 as released; the analyst told which lanes a box does not run, and briefed on the three new ones; the eval fixed for opt-in lanes and a new baseline |
 
 ---
 

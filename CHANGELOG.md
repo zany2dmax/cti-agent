@@ -35,6 +35,56 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **The documents now describe 2.0 as released.** 2.0 shipped with documents
+  written for 2.0-rc10. They now cover opt-in lanes (`FLEET_LANES` unset or
+  empty runs none, and a new box needs no settings until it picks lanes), the
+  six-setting core file, the proton, mailbrief and mailclean lanes, and the
+  2.0 PrimeSec fixes. Updated: the 2.0 brochure and announcement, README,
+  INSTALL, CHEATSHEET, MANUAL, FORKING, SECURITY, ARCHITECTURE, HARNESS,
+  LANES, INTERFACES, CONTRIBUTING, AGENT-FLEET-PATTERN, the guides, the lane
+  guides, docs/lane-manifest.md, docs/org-pack.md, fleet-kit/README.md, the
+  repository skills and the cti-checkin-verdict, fleet-board and cti-agent man
+  pages. The 2.0 notes said the manual's Part I includes the 2.0 brochure; it
+  does not, and has not since 2026-11-30, on purpose.
+- **The analyst knows the three new lanes.** `fleet-kit/fleet/CLAUDE.md` has
+  "What to know about each" notes for proton, mailbrief and mailclean (a
+  personal mailbox's content never goes on the board; mailclean never
+  deletes), their commands in the operator table and their board handles. The
+  check-in skill says the proton and mailbrief rows apply only when those lanes
+  are in `FLEET_LANES`, as the mailclean row already did.
+- **The example core file's section headings say who needs them.** Microsoft
+  Graph and the send gate are "required by the lanes that" use them, not on
+  every box; the Proton Mail Bridge section names all three lanes that read it;
+  and the personal mail sender lists no longer reuse section 12's number.
+
+### Fixed
+
+- **The heartbeat is told which lanes the box does not run.** The verdict
+  must give every lane outside `FLEET_LANES` state off, and the beat learned
+  which only from the end of `fleet-timers --all`, which it can skip. In the
+  check-in eval 2 beats of 36 did, reported proton, mailbrief and mailclean as
+  unknown, and ended with an invalid verdict; a box upgraded to 2.0 runs none
+  of the three, so the same could happen there. `run-checkin` now adds a
+  `LANES OFF ON PURPOSE (not in FLEET_LANES): ...` line to the beat's prompt,
+  naming each off lane's units from the installed `lanes.list`, by the same
+  rule as `fleet-timers`. Tested in `fleet-kit/tests/test_lanes.py`.
+- **The check-in eval measures 2.0 again.** Since opt-in lanes its invented
+  box set no `FLEET_LANES`, so every beat that reported a lane as running had
+  an invalid verdict, and the seeded lane-health state was never saved, so
+  known gaps looked new; and its clock was the scenario's time today, so a run
+  in the US evening dated every seeded report hours in the future. The 2.0
+  baseline (36 of 36) ran in the afternoon and did not hit the first either,
+  so it was most likely built from a checkout before opt-in lanes; this one
+  replaces it. The invented box now runs the security lanes an upgraded box
+  runs, its `fleet-timers` lists the rest as off on purpose, it has the lane
+  list, its clock is never ahead of the real one, and its last Monday weekly
+  is recorded as sent, so a run on a Monday afternoon no longer sees a weekly
+  that ran today and never went out.
+
 ## 2.0 — 2026-12-06
 
 ### Added

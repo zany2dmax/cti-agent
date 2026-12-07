@@ -1294,7 +1294,7 @@ class TestFileShape(unittest.TestCase):
     def _checkin_box(self, overrides=None, plant=(), claude_json=None,
                      guard="#!/bin/sh\ncat >/dev/null\nexit 2\n", settings=None, extra_env=None,
                      trace=False, stream=None, claude_rc=0, verdict=None, home_files=None, health=None,
-                     claude_version="2.1.300"):
+                     claude_version="2.1.300", lanes_list=False):
         """A fake Linux box for run-checkin: a FLEET_CODE laid out the way
         install-fedora.sh lays it out, read-only to this test's user, and a
         fake stat(1) that reports root ownership unless told otherwise.
@@ -1321,6 +1321,8 @@ class TestFileShape(unittest.TestCase):
         shutil.copy(root / "fleet-kit" / "fleet" / "bin" / "run-checkin", code / "bin" / "run-checkin")
         if health is not None:
             (code / "bin" / "fleet-health").write_text(health.replace("RAN", str(ran)))
+        if lanes_list:
+            shutil.copy(root / "fleet-kit" / "fleet" / "lanes.list", code / "share" / "lanes.list")
         # Sourced by every runner that changes something (the "say how" rule).
         shutil.copy(root / "fleet-kit" / "fleet" / "share" / "fleet-mode.sh",
                     code / "share" / "fleet-mode.sh")
@@ -1497,6 +1499,35 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         r, ran = self._checkin_box()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("LANE HEALTH: not available", ran)
+
+    def test_the_beat_is_told_which_lanes_are_off(self):
+        """The verdict must give a lane this box does not run state off, and a
+        beat that skipped fleet-timers did not know which (2.0.1 eval: the
+        three new lanes reported unknown, the verdict invalid). run-checkin
+        puts their units in the prompt, from the installed lane list."""
+        r, ran = self._checkin_box(lanes_list=True, extra_env={
+            "FLEET_LANES": "checkin,digest,scout,patchtuesday,appscan,appowners,domains,vmscan,supplier,mailbox"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("LANES OFF ON PURPOSE (not in FLEET_LANES): proton mailbrief mailclean.", ran)
+
+        # A lane with two units names both, as the verdict lists them.
+        r, ran = self._checkin_box(lanes_list=True, extra_env={"FLEET_LANES": "checkin"})
+        line = [x for x in ran.splitlines() if "LANES OFF ON PURPOSE" in x][0]
+        for unit in ("digest", "weekly", "appscan", "appaudit", "proton"):
+            self.assertIn(f" {unit}", line)
+        self.assertNotIn(" credcheck", line, "checkin runs, so its units are not off")
+
+        # Every lane on: no line. No lane list installed: no line, no guess.
+        on = ",".join(l.split("\t")[0] for l in (pathlib.Path(__file__).resolve().parents[2] / "fleet-kit"
+                      / "fleet" / "lanes.list").read_text().splitlines() if l and not l.startswith("#"))
+        r, ran = self._checkin_box(lanes_list=True, extra_env={"FLEET_LANES": on})
+        self.assertNotIn("LANES OFF", ran)
+        r, ran = self._checkin_box(extra_env={"FLEET_LANES": "checkin"})
+        self.assertNotIn("LANES OFF", ran)
+
+        # A FLEET_LANES no lane name could be is not parsed.
+        r, ran = self._checkin_box(lanes_list=True, extra_env={"FLEET_LANES": "checkin;rm"})
+        self.assertIn("LANES OFF: FLEET_LANES has characters a lane name does not", ran)
 
     def test_the_heartbeat_starts_on_a_correct_layout(self):
         """The check must also let a correct box beat - a fail-closed check

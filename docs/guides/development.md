@@ -31,7 +31,7 @@ go run ./cmd/cti-agent
 Or with Task:
 
 ```bash
-task build               # all fourteen binaries into bin/
+task build               # all 30 binaries into bin/
 task run
 ```
 

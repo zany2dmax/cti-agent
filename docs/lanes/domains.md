@@ -68,6 +68,7 @@ DOM_ALLOW_TO=$DOM_TO
 
 sudo cti-agent cti-mailer --check      # lists DOM_TO / DOM_ALLOW_TO
 sudo cti-agent run-domains --dry-run   # renders, sends nothing, baseline untouched
+# add domains to FLEET_LANES in 00-core.env, then:
 sudo systemctl enable --now cti-agent-domains.timer
 ```
 

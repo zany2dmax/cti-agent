@@ -26,6 +26,8 @@ A dry run leaves the rendered report at
 `$FLEET_HOME/state/appscan-YYYY-MM-DD.html`, mode 0600. Open it before enabling
 the timer: it names which applications have open Urgent findings, so it is a
 map of where to look, and it is handled like the VM reports for that reason.
+To turn the lane on, add `appscan` to `FLEET_LANES` (the installer turns off
+the timer of a lane not named there), then enable `cti-agent-appscan.timer`.
 
 ### The weekly VM scan report (run-vmscan)
 
@@ -205,7 +207,13 @@ What it reads: the message text and the supplier request form, an `.xlsx`
 attachment read by its labels (so a second version of the form still works).
 It **never opens the W-9 or bank attachments**: only `.xlsx` files are read, and
 a name containing w9, bank, routing, void, tax, irs or ach is refused whatever
-its type. A form shared as a link in the message instead of attached is not
+its type. The name is checked after look-alike characters are folded to plain
+ASCII (Unicode dashes and spaces, fullwidth and accented letters), and a name
+with letters that can't be folded (Cyrillic or Greek, say) is not opened. A
+message's attachment list is read to at most 5 pages and 200 attachments, and
+at most 10 messages of one thread are listed in a run; past that the form
+counts as unreadable and the request is Unsure. Each answer on the form is cut
+at 1000 characters. A form shared as a link in the message instead of attached is not
 opened; that request is Unsure, with the reason on the item. It never replies to
 the requester, and it never moves mail itself.
 
@@ -224,8 +232,11 @@ supplier at all: staff changing an account number, merging duplicate vendor
 profiles, a customer's credit application. It files no item. Code accepts it only
 when the model quotes the request, no supplier form came with the thread, the
 thread was started by someone at your own domain (the one in `SUPPLIER_ADDRESS`,
-plus `SUPPLIER_INTERNAL_DOMAINS`), and nothing in it points to technology or
-tries to steer the reader; anything else stays Unsure. Set-aside threads are
+plus `SUPPLIER_INTERNAL_DOMAINS`), every reply the model saw was written by
+someone there too, the receiving server vouched for each of them (a signed-in
+sender, or DMARC passed), and nothing in it points to technology or tries to
+steer the reader; anything else stays Unsure. A No needs the same: a staff
+starter and staff replies the server vouched for. Set-aside threads are
 listed last in a digest that goes out for another reason, and a day with only
 set-aside threads sends no digest, so **read the lane's log (`journalctl -u
 cti-agent-supplier`) now and then** to see what was set aside. They are recorded as
@@ -235,6 +246,14 @@ An **Unsure** is not a failure: it says the lane could not determine a certain
 Yes, so a person decides. It is also what every request becomes when
 `SUPPLIER_MODEL` is unset, `claude` is missing, or the model's answer cannot be
 used, so a broken model means more to-dos, never a supplier waved through.
+
+A run takes on at most 20 requests, and 3 from one sender
+(`SUPPLIER_MAX_NEW_PER_RUN`, `SUPPLIER_MAX_PER_SENDER`). Replies on requests
+already reported and requests from your own staff go first, then first-time
+senders, oldest first in each group. The rest wait for the next run, and the
+operator is told. One that would leave the window before then is tagged
+LAST-CHANCE in that alert, so it can be forwarded to the request address the
+same day.
 
 ```bash
 sudo cti-agent run-supplier --dry-run   # judge and render into state/; file, send and record nothing
@@ -250,8 +269,8 @@ such as `sonnet`). In `fleet.d/00-core.env` set `SUPPLIER_JIRA_PROJECT` (also
 in `JIRA_ALLOW_CREATE`). Make sure `ANTHROPIC_API_KEY` or
 `CLAUDE_CODE_OAUTH_TOKEN` is stored (`sudo cti-agent-secrets status`). Then run `--dry-run` and read the digest and the items it says it would
 file (only the digest is kept, in `dryrun/supplier/`; the request text is
-removed when the dry run ends), then `--to-dev`, then enable the timer. The
-installer builds `cti-supplier` and puts the model's instructions at
+removed when the dry run ends), then `--to-dev`, then add `supplier` to
+`FLEET_LANES` and enable the timer. The installer builds `cti-supplier` and puts the model's instructions at
 `/opt/cti-agent/agents/supplier/CLAUDE.md`, root-owned.
 
 A request is reported once. `state/supplier-seen.json` remembers, per request, a
@@ -493,7 +512,8 @@ and a dry run record nothing, so the real run still sends.
 run end to end - search it for `Cookie`, `Authorization`, `sid=` and
 `token=`. The redaction was written against Qualys's API output, not a real
 HTML report, so check that the evidence sections came through redacted before
-any outside address gets one.
+any outside address gets one. Then add `appowners` to `FLEET_LANES` and
+enable the timer:
 
 ```bash
 sudo systemctl enable --now cti-agent-appowners.timer

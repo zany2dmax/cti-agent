@@ -40,7 +40,7 @@ Full detail: `man cti-agent`, `man <command>` for any command below, and
 
 | What | Where |
 |---|---|
-| Settings (root:ctiagent, 0640) | `/etc/cti-agent/fleet.d/00-core.env` and one `<lane>.env` per lane (10a) |
+| Settings (root:ctiagent, 0640) | `/etc/cti-agent/fleet.d/00-core.env` and one `<lane>.env` per lane the box runs (onboard copies it in; 10a) |
 | Secrets (root only) | `/etc/credstore.encrypted` (`sudo cti-agent-secrets status`) |
 | Installed version record | `/etc/cti-agent/version` |
 | Domain inventory (not in git) | `/etc/cti-agent/domains.txt` |
@@ -126,6 +126,9 @@ none of its settings, and the check-in treats it as off, not broken.
 | Domains weekly | `cti-agent-domains` | Tuesdays 08:00 | domains audience |
 | VM scan weekly | `cti-agent-vmscan` | Mondays 08:00 (`FLEET_VMSCAN_DAY`, `FLEET_VMSCAN_TIME`) | VM audience (`VMSCAN_TO`) |
 | Supplier requests (off until armed) | `cti-agent-supplier` | every day 07:45 | security team (`SUPPLIER_TO`) |
+| Proton intake | `cti-agent-proton` | every day 05:45 | nobody (feeds the digest) |
+| Personal mail cleanup | `cti-agent-mailclean` | every day 06:30 | nobody (moves Junk, never deletes) |
+| Personal mail rollup | `cti-agent-mailbrief` | every day 07:00 | the mailbox owner (`MAILBRIEF_TO`) |
 | Patch Tuesday (by hand for now, section 7a) | `cti-agent-patchtuesday` (disabled) | Wednesday after the 2nd Tuesday, 07:30 | digest audience |
 | Feed scout | `cti-agent-scout` | every 4 hours at :15 | nobody |
 | Orchestrator heartbeat | `cti-agent-checkin` | every 2 hours | escalations only |
@@ -175,6 +178,9 @@ sudo cti-agent run-domains --dry-run
 sudo cti-agent run-patchtuesday --dry-run
 sudo cti-agent run-patchtuesday --month 2026-09 --dry-run   # replay a past month, never sends
 sudo cti-agent run-mailbox-cleanup --dry-run           # plan only; moves nothing
+sudo cti-agent cti-proton --check                      # Bridge login, pinned cert, folder opened read-only
+sudo cti-agent run-mailbrief --dry-run                 # sort and render; rollup left in dryrun/mailbrief/
+sudo cti-agent cti-mailclean --dry-run                 # list what would be moved; connects to nothing
 sudo cti-agent cti-alert --unit cti-agent-digest.service --dry-run
 ```
 
@@ -211,6 +217,7 @@ sudo cti-agent fleet-owners check                                 # what would s
 sudo cti-agent run-domains --to-dev
 sudo cti-agent run-patchtuesday --to-dev
 sudo cti-agent run-patchtuesday --month 2026-09 --to-dev   # replay to yourself, no --for-real needed
+sudo cti-agent run-mailbrief --to-dev          # the rollup, through Bridge's SMTP, to FLEET_DEV_EMAIL only
 sudo cti-agent cti-alert --unit cti-agent-digest.service --to-dev
 ```
 
@@ -555,8 +562,8 @@ Rules:
   protection blocking the `SYNC_PAT` push) the job fails visibly in the
   Actions tab and `main` stays as it was; the tags are already copied.
 - **A pushed tag never moves.** A wrong tag that is only local:
-  `git tag -d 1.6.7`, then tag again. Once pushed, cut the next version (a new
-  rc, `2.0-rc5`) instead: a moved tag stops every box's update, since
+  `git tag -d 1.6.7`, then tag again. Once pushed, cut the next version (e.g.
+  `2.0.1`) instead: a moved tag stops every box's update, since
   `git fetch --tags` refuses to clobber it. RUNBOOK 11i has the ruleset that
   enforces this on GitHub.
 - Workflow secrets (company repo, Settings, Secrets and variables, Actions):

@@ -120,7 +120,10 @@ tracked.
 records which programs read it. `scripts/lanes --write` then moves it to the
 file `settings.manifest` names. Fill in
 the hand-kept fields (secret or not, when required, the default). A test
-fails when the code, the example and the manifest disagree.
+fails when the code, the example and the manifest disagree. In
+`00-core.env`, leave a new shared setting commented out with its default:
+only the six settings every box needs are set there, and `cti-agent-onboard`
+uncomments what the picked lanes need.
 
 **Every lane reports its health, or says why not.** A lane's manifest has a
 `[health]` table naming the unit that writes `reports/health/<lane>.json`
@@ -164,7 +167,8 @@ including the parts no generator writes:
 
 Without Claude Code, follow [INTERFACES.md §5](INTERFACES.md#5-how-to-put-a-new-tool-behind-an-interface)
 for a provider and [docs/lane-manifest.md](docs/lane-manifest.md) for a
-lane. In a fork, list what you added in the org pack's `recipe.md`
+lane. A new lane stays off until a box names it in `FLEET_LANES`; an
+upgrade never adds it. In a fork, list what you added in the org pack's `recipe.md`
 ([docs/org-pack.md](docs/org-pack.md)), so whoever pulls from upstream knows.
 
 ## Sending a change upstream

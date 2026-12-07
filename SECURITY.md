@@ -58,7 +58,7 @@ is welcome but not required.
 
 ## What this system handles
 
-Four things, each with a different worst case:
+Five things, each with a different worst case:
 
 | Asset | Worst case if it leaks or is abused |
 |---|---|
@@ -66,6 +66,7 @@ Four things, each with a different worst case:
 | Qualys API credentials | read access to the organisation's complete vulnerability posture |
 | Generated reports | a list pairing "this CVE is exploitable" with "these machines have it" |
 | The shared CTI mailbox | a security team's reporting inbox, read by several people |
+| Proton Mail Bridge login (`PROTON_BRIDGE_PASSWORD`), for the proton and personal mail lanes | read, move and send mail in one person's own mailbox |
 
 The reports are the asset people underestimate. They are not a summary of
 public advisories; they are the intersection of public exploitability with
@@ -167,17 +168,28 @@ stranger's personal and financial detail that redaction by pattern cannot remove
 What code does with the answer is the control. `cti-supplier` parses it
 strictly, requires every quoted line to appear in the request, and can **only
 move an answer toward Unsure**: a No is refused when the thread was not started
-by a member of staff (a sender at an internal domain), when no form was attached and
+by a member of staff (a sender at an internal domain), when the starter or any
+reply the model saw is not from staff the receiving server vouched for (a
+signed-in sender, or DMARC passed), when no form was attached and
 read, when the name, notes or message hold a technology word, or when the
 request tried to steer the reader; a quote shorter than 15 characters is not
 evidence; and output code cannot use is Unsure. An attacker who fully controls the
-request can therefore make the lane ask a person; they cannot make it say No.
+request can therefore make the lane ask a person; they cannot make it say No,
+or set the thread aside as not a request (held to the same staff rule).
 The attachments the lane may open are `.xlsx` forms only, by a policy that
 refuses names like w9, bank, routing, void, tax, irs and ach, so the scanned tax
-and bank files are never fetched. Anyone can mail the request address, so one
-run takes on at most 20 requests, and 3 from one sender, oldest first, and stops
-judging after 20 minutes; the rest wait for the next run, unfiled, and the
-operator is told. The mailbox read stops past 2,000 messages. The lane never replies to a requester and
+and bank files are never fetched. A name is checked after look-alike characters
+(Unicode dashes, fullwidth and accented letters) are folded to ASCII, and a
+name with letters that can't be folded is not opened. One message's attachment
+list is read to at most 5 pages of 4 MiB and 200 attachments, and at most 10
+messages of a thread are listed in a run; past that the thread is Unsure. Each
+answer on the form is cut at 1000 characters. Anyone can mail the request
+address, so one run takes on at most 20 requests, and 3 from one sender, and
+stops judging after 20 minutes. Replies on reported requests and requests from
+staff go first, then first-time senders, oldest first in each, so a flood of
+new senders can't push back a known request. The rest wait for the next run,
+unfiled, and the operator is told; one that would leave the window before then
+is tagged LAST-CHANCE. The mailbox read stops past 2,000 messages. The lane never replies to a requester and
 never moves mail itself. It records the messages of a request it has dealt with
 (judged not critical, or critical or unsure with its Kanban item filed) in its
 own log, and the daily mailbox cleanup files those in Archive after its usual
@@ -787,6 +799,13 @@ call itself is a control, not a detail.
   drops `Authorization` on a redirect to another host). `TestNoClientBypassesHTTPX`
   reads the code and fails when new code builds an `http.Client` or
   `http.Transport` by hand or uses the `net/http` defaults.
+- **Response bodies are capped.** No client reads a response body without a
+  limit, so a broken or hostile endpoint can't run the process out of memory
+  inside the client timeout. `httpx.ReadBody` is the one way to write it: a
+  body over its cap is an error, never a silently cut body. Graph's token and
+  sendMail answers are capped at 64 KiB and a Qualys answer at 1 GiB
+  (PrimeSec 14508212, 14508213); the other clients read through their own
+  fixed limits.
 - **Exceptions, each on purpose:** the domains website probe measures what
   other people's sites serve (plain http, bad certificates) and sends no
   credential; the domains certificate and mail-server probes dial directly
@@ -979,11 +998,13 @@ The runners' `--to-dev` (`run-digest`, `run-patchtuesday`, `run-appscan`,
 a dry run - no Jira writes, no sent record, no baseline, no board line - so a
 test cannot make the real send skip as "already sent". `cti-alert --to-dev`
 mails `FLEET_DEV_EMAIL` instead of the operator and posts nothing to the board
-the orchestrator reads. Unset `FLEET_DEV_EMAIL` is refused before any work in
+the orchestrator reads. `run-mailbrief --to-dev` sends its rollup to
+`FLEET_DEV_EMAIL` only, through Bridge's SMTP rather than the mailer, and
+records nothing. Unset `FLEET_DEV_EMAIL` is refused before any work in
 every case: there is no fallback to a real audience.
 
 A dry run or test send of `run-digest`, `run-appscan`, `run-domains`,
-`run-supplier`, `run-appowners`, `run-vmscan` or `run-patchtuesday` writes
+`run-supplier`, `run-appowners`, `run-vmscan`, `run-mailbrief` or `run-patchtuesday` writes
 nothing a real run reads. Its files go under
 `$FLEET_HOME/dryrun/<lane>/`; the digest's ingest writes its own
 processed-message log there (so a rehearsal never licenses mailbox cleanup to
@@ -994,11 +1015,17 @@ removed when it ends. Each lane also takes a lock (`state/locks/<lane>.lock`,
 and a real run waits up to `FLEET_LOCK_WAIT_SECONDS` (default 600), then fails
 rather than run beside another real one, or goes ahead past a rehearsal.
 
-### There are two outbound paths, and only one is gated
+### There are three outbound paths, and only two are gated
 
 `cti-mailer` is the path for every digest and report, and it is gated as above.
-No lane sends mail directly; the runners invoke the mailer rather than
-reimplementing it, and the orchestrator is not granted it.
+No work lane sends mail through Graph directly; the runners invoke the mailer
+rather than reimplementing it, and the orchestrator is not granted it.
+
+The personal mail rollup is the second gated path. `cti-mailbrief` sends one
+person's rollup through Proton Mail Bridge's SMTP on loopback
+(`internal/smtpsend`), never through `cti-mailer`, and only to addresses on
+`MAILBRIEF_ALLOW_TO` (or the operator), with no fallback. See "Personal
+mail" above.
 
 **`cti-alert` is the exception.** It calls Graph `sendMail` directly
 (`cmd/cti-alert/main.go`), because the thing it reports on may be the mailer
@@ -1151,8 +1178,8 @@ outside single quotes, `$` (any expansion), `*`, `?`, `[` or `~`, or starting
 with a `NAME=value` prefix. It finds the single-quoted spans by reading quotes
 the way bash does, so a `'` inside double quotes is not mistaken for one, and it
 refuses a backslash outside single quotes and an unbalanced quote, either of
-which moves where bash thinks a quote ends. It also exits 2 on any input it cannot read: it
-fails closed. `$` is refused even as plain `$NAME`, because a variable in the
+which moves where bash thinks a quote ends. It also exits 2 on any input it cannot read,
+and on hook input over 1 MiB (PrimeSec 14508206): it fails closed. `$` is refused even as plain `$NAME`, because a variable in the
 beat's environment (a model token, a path to its credentials) could then reach the
 board or a `cti-alert` mail. Single-quoted text is literal, so `'cti-agent-*'`
 is fine; the beat types absolute paths, never `$FLEET_CODE`. A hook that
@@ -1199,7 +1226,11 @@ tools, so nothing else is in its session at all. A blocked call appears in the b
   refuses calls past `CHECKIN_MAX_BASH` (20), `CHECKIN_MAX_ALERTS` (2),
   `CHECKIN_MAX_BOARD_WRITES` (4), `CHECKIN_MAX_BOARD_ARCHIVES` (6, `fleet-board
   resolve` and `expire`) and `CHECKIN_MAX_DB_WRITES` (6), logging a trip
-  as `checkin-bash-guard`. After the beat `run-checkin` itself also checks the
+  as `checkin-bash-guard`. The id must be a plain file name (letters, digits,
+  `.`, `_`, `-`), or the call is refused. The counter file is opened with
+  `O_NOFOLLOW` and must be a regular file with one link, so a planted
+  symlink, FIFO or hard link refuses the call (PrimeSec 14508207).
+  After the beat `run-checkin` itself also checks the
   board's growth (`CHECKIN_MAX_BOARD_GROWTH`, 8 lines). Any trip posts a board
   line and a journal line; the second trip in a day emails the operator once
   (`cti-alert --kind HOLD`) and a third sends nothing more that day.
@@ -1487,7 +1518,7 @@ dynamic import (`__import__`, `import_module`) cannot be checked and is refused.
 The SBOM lists each Go command as an application, the lanes as one, the Go
 standard library at the toolchain's version, the host's `python3` and `bash` as
 platform, and the Claude Code CLI as the third-party application the heartbeat,
-the supplier judge and advisory triage run (installed by the operator, version
+the supplier judge, advisory triage and the personal mail rollup run (installed by the operator, version
 unknown to the build). If the rule is broken the ship fails: a dependency added
 by accident turns the next ship red. The file is a build artifact (`dist/` is not
 committed) and is the same for a commit apart from its timestamp; a dirty tree
@@ -1555,7 +1586,7 @@ The code now matches that rule. Where each component stands:
 | `fleet-owners` | yes | Python | yes — and it puts Python on the owner lane's recipient data, see below |
 | `cti-brief` | no | Go | yes |
 | `cti-mailer` | no | Go | yes |
-| the other Go commands (23 more) | no | Go | yes |
+| the other Go commands (26 more) | no | Go | yes |
 
 **`fleet-owners` and the recipient list.** The application owners and the
 domains they may be at decide who outside the company receives a report of
@@ -1644,7 +1675,10 @@ any other Go file names one of them. Unset, every path is what it was.
 
 **A fork's box builds the fork.** The installer takes the Go source from the
 kit's own `origin`, or `LAYOUT_REPO`, never a hard-coded upstream URL, so a
-fork's box does not build upstream's code next to the fork's runners.
+fork's box does not build upstream's code next to the fork's runners. The
+kit's path is written into root-owned scripts, so the installer refuses a
+kit at a path with anything but letters, digits and `. _ - / + @`, and the
+updater line is quoted with `printf %q` as well (PrimeSec 14508221).
 
 **An update can be undone.** `cti-agent-update --for-real` snapshots what the
 installer replaces before it runs: the kit's and the Go source's commits,
@@ -1655,7 +1689,9 @@ puts the snapshot back whole and exits with the installer's status, so a
 half-applied update does not keep running. `cti-agent-update --rollback
 --dry-run|--for-real` puts back the latest snapshot by hand (not
 `memory.db`, which the lanes have written since), and refuses while a lane
-is running. `cti-agent-doctor`, read-only, runs at the end of every update
+is running. A restore refuses to write into a directory that is a symbolic
+link, and `CTI_UPDATE_ROOT` (a test hook) is refused when run as root, so a
+planted link can't point root's restore elsewhere (PrimeSec 14508222). `cti-agent-doctor`, read-only, runs at the end of every update
 and reports the version, the config check, failed units, timers, the
 credential report, the org pack and `run-checkin --audit`.
 
@@ -1825,6 +1861,12 @@ exposure reporting distinguishes four states — not attempted, not yet
 measurable, measured and clean, and a real finding — because a report that
 cannot tell them apart will print the reassuring one.
 
+**A flood can't silently push mail out of the brief.** When a flood of newer
+mail stops the digest's mailbox read at its limit, the brief still goes out
+from what was read, says PARTIAL WINDOW at its top, and posts an ERROR to the
+board. The next daily's read start is not moved past the unread mail, so it
+reads back over the same window (PrimeSec 14508218).
+
 **A failed unit is loud.** `cti-alert` emails the operator and posts to the
 message board. It exits 0 on every path systemd can reach, so the alerter's
 own unit never appears failed and makes `systemctl --failed` misleading. It
@@ -1983,25 +2025,29 @@ A short checklist, in order:
 
 1. Give the fleet its own box, for one organization only. Multi-tenant use is
    unsupported (Trust boundaries, above).
-2. Create the Entra app with **only** the permissions you will use.
-3. Apply an Application Access Policy confining it to the CTI mailbox, and
+2. Pick the lanes the box runs with `sudo cti-agent-onboard --for-real`. The
+   default is none, and a box with no lanes needs no settings. Steps 3 to 6
+   apply only if a lane you picked uses Graph or sends the digest.
+3. Create the Entra app with **only** the permissions you will use.
+4. Apply an Application Access Policy confining it to the CTI mailbox, and
    verify with `Test-ApplicationAccessPolicy`, **before** granting consent.
-4. Set `VM_ALLOW_TO` **and** `DIGEST_TO` before the first send. There is no
+5. Set `VM_ALLOW_TO` **and** `DIGEST_TO` before the first send. There is no
    default address anywhere, so an install with neither refuses rather than
    guesses — but note that leaving `VM_ALLOW_TO` unset does not refuse: it
    falls back to `DIGEST_TO`, and `FLEET_OPERATOR_EMAIL` is always allowed.
    The gate is only as narrow as those two variables.
-5. Set `FLEET_OPERATOR_EMAIL`, so alert mail never falls back to the whole
+6. Set `FLEET_OPERATOR_EMAIL`, so alert mail never falls back to the whole
    distribution list.
-6. Decide `REPORT_HOSTNAMES` deliberately, and set `REPORT_REDACTION_SALT` if
+7. Decide `REPORT_HOSTNAMES` deliberately, and set `REPORT_REDACTION_SALT` if
    you choose `redact` — without it the pseudonyms are not protective.
-7. Confirm each file in `/etc/cti-agent/fleet.d/` is `0640 root:ctiagent`,
+8. Confirm each file in `/etc/cti-agent/fleet.d/` is `0640 root:ctiagent`,
    so the service account can read it and not change it, holds no secret
    (those are in `/etc/credstore.encrypted`), and is correctly labelled if
    SELinux is enforcing.
-8. Run every lane with `--dry-run` and read the output before enabling a timer.
-9. For mailbox cleanup specifically, dry-run for several days and confirm the
-   archive list contains nothing but advisories before `--for-real` goes
-   anywhere near a timer.
+9. Run every lane you picked with `--dry-run` and read the output before
+   enabling a timer.
+10. For mailbox cleanup specifically, dry-run for several days and confirm the
+    archive list contains nothing but advisories before `--for-real` goes
+    anywhere near a timer.
 
 The operational detail for each step is in [RUNBOOK.md](RUNBOOK.md).

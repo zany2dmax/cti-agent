@@ -21,8 +21,11 @@ pointer still names it.
 
 ## 11b. The mailer
 
-`cti-mailer` is the fleet's only mailer. It is the Go port of the old
-`lanes/mailer.py`, and **since 1.6.6 every runner sends through it**. The
+`cti-mailer` is the fleet's only Microsoft Graph mailer. It is the Go port of
+the old `lanes/mailer.py`, and **since 1.6.6 every runner that sends through
+Microsoft Graph sends through it**. The mailbrief rollup is the one exception:
+it goes through Proton Mail Bridge's SMTP (`internal/smtpsend`, loopback,
+pinned certificate) to `MAILBRIEF_TO` only. The
 Python mailer was removed after 1.7.2, after dailies, weeklies and a Patch
 Tuesday had all gone through `cti-mailer`. The installer deletes the old
 `lanes/mailer.py` and its man page from the box on update, so `sudo cti-agent
@@ -34,7 +37,8 @@ install 1.7.2 or earlier.
 
 `run-checkin` and `run-mailbox-cleanup` do **not** call the mailer: they
 escalate through `cti-alert`, which talks to `internal/graph` directly and has
-its own recipient handling. (`cti-alert` bypassing `VM_ALLOW_TO` is a separate
+its own recipient handling. `run-mailbrief` does not call it either: it sends
+through Bridge's SMTP, as above. (`cti-alert` bypassing `VM_ALLOW_TO` is a separate
 known gap, recorded in SECURITY.md.)
 
 ### What the port changed on purpose

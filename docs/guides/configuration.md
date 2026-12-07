@@ -29,14 +29,20 @@ command reads it through `internal/fleetenv`. `export KEY=value` and
 credentials (11n). The secrets in the tables below are stored with
 `sudo cti-agent-secrets set NAME`.
 
-### Microsoft Graph — required
+On a new box `00-core.env` sets only six settings (`FLEET_HOME`,
+`CTI_AGENT_DIR`, `REPORT_PATH`, `FLEET_FEEDS`, `FLEET_ORG`,
+`FLEET_USER_AGENT`). The rest are commented out with their defaults, and
+`cti-agent-onboard` uncomments what the chosen lanes need. An existing box's
+file is not changed.
+
+### Microsoft Graph — required by the lanes that read or send M365 mail
 
 | Variable | Purpose |
 |---|---|
 | `TENANT_ID` | Entra tenant ID |
 | `CLIENT_ID` | App registration client ID |
 | `CLIENT_SECRET` | App registration client secret |
-| `GRAPH_MAILBOX` | Mailbox to read, e.g. `threatintel@example.com`. **Required, no default** |
+| `GRAPH_MAILBOX` | Mailbox to read, e.g. `threatintel@example.com`. **Required when such a lane runs; no default** |
 | `GRAPH_FOLDER` | Folder to read, default `inbox` |
 | `GRAPH_LOOKBACK_HOURS` | How far back to read messages, default 24 |
 | `DIGEST_SKIP_SUBJECTS` | Optional. Comma-separated, case-insensitive subject substrings the daily reads no CVEs from. Unset = Qualys's weekly "Latest Vulnerabilities Added to the Knowledge Base" (thousands of CVEs that describe the scanner, not our estate; it stalled the 2026-11-02 daily). Empty = skip nothing. Skipped mail is logged by subject and left in the mailbox |
@@ -53,7 +59,7 @@ unconfigured install read that mailbox instead of refusing to start.
 | `QUALYS_BASE_URL` | Qualys API base URL, required when `LOOKUP_PROVIDER=qualys` |
 | `QUALYS_USERNAME` | Qualys username, same condition |
 | `QUALYS_PASSWORD` | Qualys password, same condition |
-| `QUALYS_KB_CACHE` | Local JSON cache path for the CVE→QID map. QID titles live beside it in `<path>.titles.json` |
+| `QUALYS_KB_CACHE` | Local JSON cache path for the CVE→QID map. QID titles live beside it in `<path>.titles.json`. Unset: `$FLEET_HOME/state/qualys_kb_cache.json` |
 | `QUALYS_KB_MAX_AGE_HOURS` | Hours before the cache refreshes, default 168 |
 
 A command only fails on the credentials it actually uses: `cti-mailbox` never
@@ -73,7 +79,7 @@ regression test.
 | `WAS_TO` | Application-security report recipients — the people who own application code, not the people who patch servers. No default |
 | `WAS_ALLOW_TO` | Allowlist for `WAS_TO`. **Fail-closed and separate from `VM_ALLOW_TO`:** with either variable unset, `cti-mailer --lane was` refuses and names the one that is missing. `--approve` does not override an empty list. An allowlist may reference another by name (`PT_ALLOW_TO=$VM_ALLOW_TO,extra@example.com`); wildcards are refused |
 | `FLEET_OPERATOR_EMAIL` | Where the orchestrator escalates and where failure alerts go. Pre-approved. Comma-separated for more than one operator (people, not a distribution list); a typo is not caught by the allowlist, because the operator is always allowed |
-| `FLEET_DEV_EMAIL` | Development only: where `--to-dev` sends a test (never CC'd, subject `[DEV TEST] ...`). Accepted by `cti-mailer`, `cti-alert` and the `run-digest`, `run-patchtuesday`, `run-appscan` and `run-domains` runners; a runner test send records nothing, files no tickets and advances no baseline. Nothing scheduled uses it |
+| `FLEET_DEV_EMAIL` | Development only: where `--to-dev` sends a test (never CC'd, subject `[DEV TEST] ...`). Accepted by `cti-mailer`, `cti-alert` and the `run-digest`, `run-patchtuesday`, `run-appscan`, `run-domains` and `run-mailbrief` runners; a runner test send records nothing, files no tickets and advances no baseline. Nothing scheduled uses it |
 | `CTI_REPLY_MAILBOX` | Mailbox you reply into; defaults to `GRAPH_MAILBOX` |
 | `REPORT_HOSTNAMES` | Hostname disclosure: `full` (default), `redact`, `count`. [Section 13](operations.md#13-report-sensitivity) |
 | `REPORT_REDACTION_SALT` | Private, stable salt for hostname pseudonyms |
@@ -88,7 +94,7 @@ regression test.
 | `NVD_API_KEY` | Free NVD key. Without it enrichment is 10x slower |
 | `FLEET_USER_AGENT` | User-Agent sent to NVD, EPSS, CISA, advisory feeds, Microsoft and the domains web check. `GRAPH_MAILBOX` is appended as the contact unless the value has its own `(...)` comment |
 | `FLEET_PROCESSED_LOG` | Where the agent records which messages it read. Defaults to `$FLEET_HOME/state/processed-messages.json`. **This file is mailbox cleanup's entire authority to move anything** — no entry, no move. A `run-digest` dry run or test send sets its own, under `dryrun/digest-<kind>/` |
-| `FLEET_LOCK_WAIT_SECONDS` | How long a real `run-digest`, `run-appscan`, `run-domains`, `run-supplier`, `run-appowners`, `run-vmscan` or `run-patchtuesday` waits for another run of its lane (the lane lock, `state/locks/<lane>.lock`) before failing (or, past a rehearsal still running, going ahead with a warning). Default 600. A dry run or test send never waits: it refuses with exit 75 |
+| `FLEET_LOCK_WAIT_SECONDS` | How long a real `run-digest`, `run-appscan`, `run-domains`, `run-supplier`, `run-appowners`, `run-vmscan`, `run-patchtuesday` or `run-mailbrief` waits for another run of its lane (the lane lock, `state/locks/<lane>.lock`) before failing (or, past a rehearsal still running, going ahead with a warning). Default 600. A dry run or test send never waits: it refuses with exit 75 |
 | `MAILBOX_SELF_MIN_AGE_HOURS` | How long the fleet's own reports stay in the inbox before cleanup archives them. Default 168 (a week); 0 archives on sight; must be less than `MAILBOX_LOOKBACK_HOURS` |
 | `MAILBOX_DIGEST_SENDERS` | The quarantine digest's sending address(es), exactly. A digest holding nothing the fleet reads goes to Deleted Items; one holding mail from Qualys or `MAILBOX_FEED_SENDERS` stays a week and the operator is alerted to release it. Blank: rule off |
 | `MAILBOX_FEED_SENDERS` | The senders the fleet reads besides Qualys (newsletters, advisory lists): `name@example.com` exactly or `@example.com` for a domain |
@@ -101,8 +107,26 @@ regression test.
 | `AUDIT_RETAIN_DAYS` | Audit files older than this many days are deleted by the daily mailbox cleanup. Default 120 |
 | `AUDIT_SYSLOG_ADDR` | `host:port` of a syslog collector to forward each audit line to, as well as the file. Unset: no forwarding |
 | `AUDIT_SYSLOG_PROTO` | `tls` (default; verifies certificate and host name), `tcp` or `udp`. The last two are unencrypted and allowed only to a collector on this host |
-| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Only for the orchestrator heartbeat |
+| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | For the orchestrator heartbeat, advisory triage, and mailbrief when `MAILBRIEF_PROVIDER=claude` |
 | `FLEET_BUDGET_*` | Quota ceilings for the heartbeat. See [fleet-kit/README.md → Quota ceilings](../../fleet-kit/README.md#8-quota-ceilings) |
+
+### Proton Mail Bridge (proton, mailbrief, mailclean)
+
+These live in `00-core.env`, because three lanes read them. Bridge runs on the
+box as its own service; [docs/lanes/proton.md](../lanes/proton.md) has the
+setup.
+
+| Variable | Purpose |
+|---|---|
+| `PROTON_BRIDGE_ADDR` | Bridge's IMAP address. A loopback IP only, e.g. `127.0.0.1:1143` |
+| `PROTON_BRIDGE_SECURITY` | `starttls` (default) or `ssl`, as Bridge's IMAP setting says |
+| `PROTON_BRIDGE_CERT` | Bridge's own certificate, pinned. Default `/etc/cti-agent/proton-bridge.pem` |
+| `PROTON_FOLDER` | The folder to read, as Bridge names it (`INBOX`, `Folders/<name>`, `Labels/<name>`). ASCII only |
+| `PROTON_AUTHSERV_ID` | Whose Authentication-Results headers are believed. Default `mail.protonmail.ch` |
+| `PROTON_SMTP_ADDR` | Bridge's SMTP address, which the mailbrief rollup is sent through. Loopback only. Default `127.0.0.1:1025` |
+| `PROTON_SMTP_SECURITY` | `starttls` (default) or `ssl` |
+| `PROTON_BRIDGE_USER` | Secret. Bridge's IMAP user name for the account |
+| `PROTON_BRIDGE_PASSWORD` | Secret. The mailbox password Bridge shows, never the Proton account password |
 
 The full annotated reference, including every fleet-only setting, is
 [fleet-kit/README.md → Configuration reference](../../fleet-kit/README.md#configuration-reference).
@@ -113,7 +137,7 @@ one per lane, as a box keeps them.
 
 ## 11m. Checking the settings
 
-The fleet has about 165 settings. `fleet-config` shows what the files hold,
+The fleet has about 200 settings. `fleet-config` shows what the files hold,
 which program reads each setting, and what is wrong. It never prints a value:
 
 ```bash
@@ -246,8 +270,9 @@ from the code:
 - **The check:** a setting stays in its lane's file only if no program outside
   that lane could read it. Otherwise it goes to core, and `file-why:` says why.
 
-Core is large, because programs that every lane runs read many settings. The
-lane files hold what truly belongs to one lane. The shared ones, such as
+Core is large, because programs that every lane runs read many settings (a
+new box's example sets only six of them; the rest are commented out until
+onboard needs them). The lane files hold what truly belongs to one lane. The shared ones, such as
 `FLEET_OPERATOR_EMAIL`, `FLEET_DEV_EMAIL`, the mailbox and the paths, are in
 core.
 
@@ -291,7 +316,7 @@ cti-agent-secrets(1) and cti-agent-settings(1) have the details.
 
 ## 11p. The org pack
 
-What this organization adds to the orchestrator's instructions, the three
+What this organization adds to the orchestrator's instructions, the four
 agent prompts and the skills goes in an org pack, not in edits to the
 installed files. The installer adds the pack's notes after the core text on
 every install and update, so the notes survive updates and the core rules

@@ -50,14 +50,20 @@ The installer builds from source, so the box needs outbound HTTPS to the
 repository it clones.
 
 **Accounts for the lanes you'll run.** Each lane reads from your tools. Get
-these ready before onboarding:
+these ready before onboarding. The first three are for the digest and the
+other Microsoft 365 lanes:
 
 - Microsoft Graph: an Entra app registration and a shared mailbox, for every
-  lane that reads or sends mail ([RUNBOOK 1](docs/guides/setup.md#1-microsoft-entra-app-registration)).
+  lane that reads or sends Microsoft 365 mail ([RUNBOOK 1](docs/guides/setup.md#1-microsoft-entra-app-registration)).
 - A vulnerability scanner for exposure ([RUNBOOK 2](docs/guides/setup.md#2-qualys-api-access)),
   or `LOOKUP_PROVIDER=none` to skip it.
 - An NVD API key ([RUNBOOK 3](docs/guides/setup.md#3-the-nvd-api-key)).
-- A Claude credential, for the check-in only ([step 7](#7-claude-code-for-the-check-in)).
+- Proton Mail Bridge on the box, for `proton`, `mailbrief` and `mailclean`
+  ([docs/lanes/proton.md](docs/lanes/proton.md)).
+- A Claude credential, for the check-in ([step 7](#7-claude-code-for-the-check-in)),
+  and for `mailbrief` unless it uses a local Ollama model.
+
+A box with no lanes needs none of these.
 
 [docs/lanes.md](docs/lanes.md) lists what each other lane needs.
 
@@ -122,12 +128,13 @@ installed. Fix the cause and run it again: it's safe to re-run. More in
 
 `cti-agent-onboard` asks three things, in order:
 
-1. **Which lanes this box runs.** The answer becomes `FLEET_LANES`. Leave out
-   any lane whose tools you don't have: the installer turns its timer off, and
-   the check-in treats it as off, not broken.
+1. **Which lanes this box runs.** The answer becomes `FLEET_LANES`. Name only
+   the lanes this box should run; a new box's default is `none`, and a box
+   with no lanes runs nothing and needs no settings. A lane left out has its timer
+   turned off, and the check-in treats it as off, not broken.
 2. **Each empty setting those lanes can't run without.** That means the
-   required ones (the mailbox, the operator, the digest's recipients) and
-   each lane's recipients and their allowlist. A setting with a default isn't
+   settings the chosen lanes require (for the digest: the mailbox, the
+   operator, its recipients) and each lane's recipients and their allowlist. A setting with a default isn't
    asked; set it later in its `fleet.d` file if you want another value. It
    shows the example's comment first. Enter leaves a setting as it is.
 3. **Each secret those lanes read that isn't stored yet.** It offers one
@@ -221,13 +228,14 @@ Store exactly one: the check-in refuses to start when more than one is set.
 
 Nothing here sends, moves or files anything.
 
-Confirm Graph can see the mailbox, and which permissions it has:
+If the box runs the digest (or another lane that uses Microsoft Graph),
+confirm Graph can see the mailbox, and which permissions it has:
 
 ```bash
 sudo cti-agent cti-mailer --check
 ```
 
-Rehearse the daily digest:
+If it runs the digest, rehearse it:
 
 ```bash
 sudo cti-agent run-digest daily --dry-run
@@ -265,7 +273,7 @@ One lane at a time, each after its gate. The order and the gate for every
 timer are in [RUNBOOK 9: Every timer, and its gate](docs/guides/setup.md#every-timer-and-its-gate),
 and the steps for a new box are in
 [On a new deployment](docs/guides/setup.md#on-a-new-deployment-the-steps-after-the-installer).
-Start with the digest alone:
+If the box runs the digest, start with the digest alone:
 
 ```bash
 sudo systemctl enable --now cti-agent-digest.timer

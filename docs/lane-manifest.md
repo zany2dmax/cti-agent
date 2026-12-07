@@ -28,9 +28,9 @@ handles = ["@scout"]            # board handles the lane answers to ([] for none
 summary = "One line: what the lane does."
 setting_prefixes = ["SCOUT_"]   # settings named like this go in fleet.d/scout.env
 all_settings = false            # true for the one lane that loads every lane's file
-beat_grants = [                 # what this lane adds to the check-in beat's grant
-  "Bash(cti-vmscan --check)",   # Bash(x) is $FLEET_CODE/bin/x, exactly as granted
-]                               # Read(d/**) is $FLEET_HOME/d
+credential_checks = []          # logins run-credcheck checks daily, e.g. ["cti-vmscan"]
+# beat_grants = [...]           # checkin only: the check-in beat's grant
+                                # Bash(x) is $FLEET_CODE/bin/x, Read(d/**) is $FLEET_HOME/d
 
 [orchestrator]                  # the lane's row in the orchestrator's lane table
 order = 2                       # where the row goes; unique
@@ -118,9 +118,11 @@ key would otherwise be silently ignored. `exec` must run something under
   - a declared grant that isn't given fails too
   - widening a grant (`--check` to `--check:*`) shows as one of each
 
-  checkin declares the fleet-wide tools, and each lane declares its own
-  check. A test also holds the checkin skill's credential-check list to the
-  declared `--check` grants. Each granted command still needs its row in
+  Only checkin declares `beat_grants`: the fleet-wide tools. A lane's login
+  check goes in its `credential_checks` instead, a list of commands that
+  `run-credcheck` runs with `--check` every day. Each one must exist and
+  list `--check` in `commands.manifest`, and a test holds `run-credcheck` to
+  exactly the declared checks. Each granted command still needs its row in
   the bash guard's policy table (`test_lanes.py` checks that).
 - **`fleet-kit/fleet/health.list`**: each lane's health contract (its
   report's unit, freshness and gap kinds), installed in
@@ -132,8 +134,11 @@ key would otherwise be silently ignored. `exec` must run something under
   TOML: the installer, `fleet-timers` and `fleet-config`, which use it for
   `FLEET_LANES`. `internal/checkin/lanes_gen.go` also maps each unit to its
   lane, for the verdict.
-- **`fleet-kit/fleet/fleet.d.example/`**: the files a box keeps, one per
-  lane plus `00-core.env`, each setting with its comment. The lane generator
+- **`fleet-kit/fleet/fleet.d.example/`**: the example settings files, one
+  per lane plus `00-core.env`, each setting with its comment. They are
+  installed in `/opt/cti-agent/share/fleet.d.example`. A new box gets only
+  `00-core.env`; `cti-agent-onboard` copies in the file of each lane you
+  pick. The lane generator
   keeps each setting in the file `settings.manifest`'s `file:` names. Secrets and logins are left out. `cti-agent-onboard` takes
   each setting's comment and file from here, and `task lane:write` runs the
   lane generator again after the settings one, because these follow
@@ -210,6 +215,9 @@ The rest of a new lane is still done by hand for now:
 
 The tests in `fleet-kit/tests/test_lane_manifests.py` and `test_lanes.py` name
 anything missed.
+
+A new lane is off until a box names it in `FLEET_LANES`. An upgrade never
+adds it.
 
 ```bash
 scripts/lanes --list

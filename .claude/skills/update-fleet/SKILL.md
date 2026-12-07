@@ -38,6 +38,10 @@ Two jobs share this skill. Ask which one, or tell from what the person says:
    - a new timer to turn on, or one the installer turns on for you
    - a box command to run once
    - anything marked **Upgrade**
+   - a new lane: a lane a release adds is never added to `FLEET_LANES`;
+     name it there to run it. Upgrading a box set up before lanes were
+     opt-in writes the lanes it ran into `00-core.env` once (marker
+     `/etc/cti-agent/lanes-opt-in`)
 
    List those for the person before step 3, in the order to do them.
 

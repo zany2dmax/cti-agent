@@ -27,9 +27,9 @@ nobody watching. Treat the rollout accordingly.
    advisories. If a colleague's phishing report, a Defender alert or an
    ordinary email from a person appears there, stop and work out why — that is
    the failure this lane is most able to cause.
-4. **Then enable the timer.** The unit passes `--for-real` explicitly, so the
-   decision to modify mail is visible in the unit file rather than buried in a
-   default.
+4. **Then add `mailbox` to `FLEET_LANES` and enable the timer.** The unit
+   passes `--for-real` explicitly, so the decision to modify mail is visible
+   in the unit file rather than buried in a default.
 
 ### What may move, and nothing else
 

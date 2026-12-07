@@ -1,8 +1,8 @@
 # Forking the fleet
 
 How to make the fleet your organization's without editing the core, so every
-upstream release merges cleanly. A fork can keep the security lanes it ships
-with, drop them, or add lanes for its own team's recurring chores: anything
+upstream release merges cleanly. A fork can keep the security and mail lanes it
+ships with, drop them, or add lanes for its own team's recurring chores: anything
 with a daily, weekly or monthly rhythm that ends in a report or a ticket. Install the box with [INSTALL.md](INSTALL.md);
 this guide is about the fork you install it from.
 
@@ -73,7 +73,7 @@ conflicts with every upstream release.
 ## The org pack
 
 The org pack is what your organization adds to the fleet's prompts: notes for
-the orchestrator and the three agents, and extra skills. In a fork it's the
+the orchestrator and the four agents, and extra skills. In a fork it's the
 `org/` folder at the top of the repository. Upstream never has an `org/`
 folder, so it never conflicts with a pull.
 
@@ -141,6 +141,9 @@ What each lane needs is in [docs/lanes.md](docs/lanes.md). In short:
 - `vmscan` needs Qualys VM and a network spreadsheet in SharePoint.
 - `domains` needs a domain list in `/etc/cti-agent/domains.txt`.
 - `supplier` needs a supplier mailbox and a Jira board.
+- `proton`, `mailbrief` and `mailclean` need Proton Mail Bridge on the box
+  (its pinned certificate and login); `mailbrief` also needs a Claude login
+  or a local Ollama model, and `mailclean` a Proton folder to move Junk into.
 
 To drop a lane later, run onboard again without it, then
 `sudo cti-agent-update --for-real`, which turns its timer off.
@@ -270,7 +273,7 @@ Merge the release tag, not `main`, unless you want unreleased work. For
 example:
 
 ```bash
-git merge 2.0-rc4
+git merge 2.0
 ```
 
 Conflicts can only come from core files your fork changed: the selection lines

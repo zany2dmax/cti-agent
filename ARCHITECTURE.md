@@ -53,7 +53,8 @@ each get only the mail meant for them.
 Most people assume an "AI agent" means the model runs the show. Here it is the
 opposite, deliberately. The diagram follows the threat-intel lane; every other
 lane has the same shape — a timer, a deterministic program, an allowlisted
-email — and none of them involves the model:
+email. Most involve no model, and the few that ask one (supplier, triage,
+the personal mail rollup) still deliver without it:
 
 <!-- manual-image: docs/diagrams/delivery-and-judgment.svg | The delivery path and the judgment path -->
 ```mermaid
@@ -146,6 +147,7 @@ flowchart TB
         FALCON["CrowdStrike Falcon<br/>installed apps, indicators, alerts"]
         SHEET["Network team's subnet sheet<br/>+ Qualys scans and schedules"]
         SUPMAIL["Supplier requests<br/>shared mailbox"]
+        PROTON["Proton Mail (Bridge)<br/>one person's mailbox, loopback"]
     end
 
     subgraph LANES["Executor lanes — on timers, deterministic, cannot talk to a human"]
@@ -158,6 +160,9 @@ flowchart TB
         APPSEC["AppSec report<br/>Friday 07:30"]
         DOMS["domains check<br/>Tuesday 08:00"]
         VMSCAN["VM scan report<br/>Monday 08:00"]
+        PINTAKE["Proton intake<br/>05:45"]
+        MAILBRIEF["personal mail rollup<br/>07:00"]
+        MAILCLEAN["personal mail cleanup<br/>06:30"]
     end
 
     subgraph GO["Shared Go packages — the lanes' toolbox"]
@@ -179,6 +184,7 @@ flowchart TB
         TICKET["Jira<br/>one ticket per confirmed exposure<br/>+ DNS lock-down + network sheet tickets<br/>+ supplier Kanban items"]
         APPDEV["App Dev<br/>the AppSec report"]
         APPOWN["Application owners<br/>their scanner report, by email"]
+        PERSONAL["Mailbox owner<br/>personal rollup"]
     end
 
     ORCH2["ORCHESTRATOR<br/>Claude, every 2h<br/>no mailbox · no shell · no send"]
@@ -195,6 +201,11 @@ flowchart TB
     SHEET --> VMSCAN
     SUPMAIL --> SUPP
     DAST --> OWNERS
+    PROTON --> PINTAKE
+    PINTAKE --> DIGEST
+    PROTON --> MAILBRIEF
+    PROTON --> MAILCLEAN
+    MAILBRIEF --> PERSONAL
     LANES --> GO
     DIGEST --> EMAIL
     DIGEST --> TICKET
@@ -218,10 +229,10 @@ flowchart TB
     classDef out    fill:#e0d6f2,stroke:#4e2f85,stroke-width:2px,color:#1d1133
     classDef orch   fill:#fadfc0,stroke:#9a4a08,stroke-width:3px,color:#3a1c02
     classDef store  fill:#e7e1cf,stroke:#6f6134,stroke-width:2px,color:#2a2410
-    class MBX,FEEDS,NVD,QUALYS,DAST,DNSREG,MSRC,FALCON,SHEET,SUPMAIL source
-    class DIGEST,SCOUT,PT,CLEAN,OWNERS,SUPP,APPSEC,DOMS,VMSCAN lane
+    class MBX,FEEDS,NVD,QUALYS,DAST,DNSREG,MSRC,FALCON,SHEET,SUPMAIL,PROTON source
+    class DIGEST,SCOUT,PT,CLEAN,OWNERS,SUPP,APPSEC,DOMS,VMSCAN,PINTAKE,MAILBRIEF,MAILCLEAN lane
     class P1,P2,P3,P4,P5,P6,P7,P8,P9,P10 pkg
-    class EMAIL,TICKET,APPDEV,APPOWN out
+    class EMAIL,TICKET,APPDEV,APPOWN,PERSONAL out
     class ORCH2 orch
     class STATE store
     style SRC   fill:#f1f6fb,stroke:#1f4b7a,stroke-width:2px,color:#0d1f33
@@ -235,7 +246,7 @@ flowchart TB
 | Primitive | Here | Why it exists |
 |---|---|---|
 | **Orchestrator** | A Claude session every 2 hours | Judgment. Decides what to chase and what to say nothing about |
-| **Executor lanes** | Ten systemd timers, plus the heartbeat's and the daily credential checks' (Patch Tuesday's is off for now; the operator runs that lane by hand). Advisory triage runs inside the daily digest's unit. A box may run only some lanes (`FLEET_LANES`) | Deterministic work. Each does one thing and cannot reach a human |
+| **Executor lanes** | Fourteen systemd timers for twelve lanes (appscan and the digest have two each), plus the heartbeat's and the daily credential checks' (Patch Tuesday's is off for now; the operator runs that lane by hand). Advisory triage runs inside the daily digest's unit. A box runs only the lanes `FLEET_LANES` names, none by default | Deterministic work. Each does one thing and cannot reach a human |
 | **Heartbeat** | `cti-agent-checkin.timer` | Turns a program into a presence. It wakes whether or not you asked |
 | **Message board** | Append-only markdown | How parts that never run at the same time talk to each other |
 | **Persistent memory** | SQLite | Continuity. Without it every beat is a stranger starting over |
@@ -254,7 +265,7 @@ and `task lane:check` (in `task ship`) fails when one disagrees with its
 manifest. [docs/lane-manifest.md](docs/lane-manifest.md) has the schema.
 
 Three things a fork changes live outside core files. Settings say who you are
-and what you run; `FLEET_LANES` says which lanes this box runs. The **org
+and what you run; `FLEET_LANES` says which lanes this box runs (unset, none). The **org
 pack** (`org/` in a fork, `/etc/cti-agent/org/` on a box installed from
 upstream) holds what one organization adds to the prompts; the installer
 appends it to the core text on every install
@@ -349,8 +360,8 @@ everything its instructions tell it to run is on that list, and that nothing
 they forbid is.
 
 Separately, the components that read hostile input — advisory text, which
-arrives at a published address anyone can write to, and supplier requests from
-outside senders — run with **no tools at all**, no fleet secrets in their
+arrives at a published address anyone can write to, supplier requests from
+outside senders, and the personal mail the rollup sorts — run with **no tools at all**, no fleet secrets in their
 environment and an empty home directory. Each is handed one file and writes one
 JSON object, and code checks it before it reaches anyone: triage's reader is
 checked back against the advisory, and triage's judge never sees the advisory,
@@ -459,7 +470,7 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 | `cti-budget` | `run-checkin`, before each beat | Rations the orchestrator's share of a shared Claude subscription: window and daily ceilings, exponential backoff after a rate limit |
 | `cti-kev` | by hand, or a quiet heartbeat | CISA KEV remediation deadlines for CVEs the scanner actually found |
 | `cti-patchtuesday` | `run-patchtuesday`, monthly (by hand for now) | The Patch Tuesday synopsis from Microsoft's release data (MSRC API), cross-checked against BleepingComputer: correlates the release against Host Detection using both the KnowledgeBase CVE→QID mapping **and** the QIDs Qualys publishes in the review's own QQL. One row per QID. Writes the release manifest the daily digest reads |
-| `cti-mailer` | every lane, and by hand | The **single outbound channel**. Holds the recipient gate: one allowlist per lane (`--lane`; `VM_ALLOW_TO`, `WAS_ALLOW_TO`, `DOM_ALLOW_TO`, `SUPPLIER_ALLOW_TO` and the rest; the owner lane's allowed domains from `owners.db`), covering Cc as well as To, with no default and no fallback to another lane's list. Every send is written to the audit trail. `--check` decodes the token and reports the roles the tenant actually consented to. `--to-dev` sends a preview to `FLEET_DEV_EMAIL` only, subject prefixed `[DEV TEST]`. A port of `mailer.py`; see [SECURITY.md](SECURITY.md#why-two-languages-and-why-that-is-the-security-decision) |
+| `cti-mailer` | every lane but mailbrief, and by hand | The **single outbound channel** for every lane's mail but the personal rollup, which `cti-mailbrief` sends through Bridge's SMTP. Holds the recipient gate: one allowlist per lane (`--lane`; `VM_ALLOW_TO`, `WAS_ALLOW_TO`, `DOM_ALLOW_TO`, `SUPPLIER_ALLOW_TO` and the rest; the owner lane's allowed domains from `owners.db`), covering Cc as well as To, with no default and no fallback to another lane's list. Every send is written to the audit trail. `--check` decodes the token and reports the roles the tenant actually consented to. `--to-dev` sends a preview to `FLEET_DEV_EMAIL` only, subject prefixed `[DEV TEST]`. A port of `mailer.py`; see [SECURITY.md](SECURITY.md#why-two-languages-and-why-that-is-the-security-decision) |
 | `cti-mailbox` | `run-mailbox-cleanup`, daily | The only binary that **modifies** the mailbox. Dry-run unless `--for-real`. Needs `Mail.ReadWrite`; cannot permanently delete. Archives the fleet's own reports only when their `X-CTI-Agent-Sent` header carries a valid signature, and the mail a lane owns once that lane has recorded it (`state/processed-<lane>.json`: the AppSec and VM scan notices, and the supplier requests the supplier lane dismissed or filed an item for) |
 | `cti-jira` | `run-digest`, between enrich and brief; `run-domains`, before the send (the email names the lock-down ticket) | Files one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ or QDS 91+ CVE, with every QID and host, and tracks it by a label on the ticket so the same CVE is never ticketed twice. `--domains-actions` files the domains lane's DNS changes as one lock-down ticket, commenting on the open one only when the list changed. Writes nothing — no ticket, comment or attachment — without `--for-real` and a project in `JIRA_ALLOW_CREATE`. `--vmscan-fixes` does the same for the VM scan lane's spreadsheet corrections (one help-desk ticket for the network team). `--from-enriched --follow-up` re-checks every open ticket against the scanner each morning and writes the FLEET TICKETS map the digest lists. `--appscan-tickets` files one ticket per web application, only when `WAS_TICKETS=1`, and `--appscan-test <id>` files one unassigned, untracked `[TEST]` ticket to rehearse it. Optional `JIRA_CLOUD_ID` routes API calls through the Atlassian gateway for a scoped service-account token; `--check` also reports each Jira permission the fleet uses |
 | `cti-triage` | `run-digest`, daily, when `TRIAGE_ENABLED=1` (`--batch`); by hand | Advisory triage. A no-tools reader model lists each advisory's vendors, products, versions and ATT&CK techniques (`cti-subjects/2`); code removes what the advisory does not support; the rest is looked up in Falcon (installed apps and how many hosts are below the fixed version, hosts that saw each indicator, alerts naming each technique in 30 days). A no-tools judge rates each subject likely, possible, unlikely or unknown from those facts alone, citing them; code drops invented facts, corrects unsupported verdicts and prints sightings first. Writes the FLEET ADVISORIES section and the day's model cost; a failure costs the section, never the digest. `--facts-file`, `--judgement-file` and `--show-judge-input` replay a run without paying |
@@ -502,12 +513,15 @@ saying what it covers. Only appscan has a report in 2.0; the rest follow in
 2.1.
 
 Two root tools in `fleet-kit/bin/` (Python, installed in `/usr/local/sbin`)
-set up and check a box: `cti-agent-onboard` asks which lanes the box runs,
-fills the settings they need and stores their secrets through
+set up and check a box: `cti-agent-onboard` asks which lanes the box runs
+(default none), writes them to `FLEET_LANES`, copies each chosen lane's file
+from `/opt/cti-agent/share/fleet.d.example`, uncomments the `00-core.env`
+settings they need, fills them in and stores their secrets through
 `cti-agent-secrets set`; `cti-agent-doctor` is read-only and prints one line
 per check (version, `fleet-config check`, failed units, timers, today's
-credential report, the org pack, `run-checkin --audit`). `cti-agent-update`
-runs it at the end of every update.
+credential report, the org pack, `run-checkin --audit`), and is all OK on a
+box with no lanes picked. `cti-agent-update` runs it at the end of every
+update.
 
 `fleet-owners` (Python, beside `fleet-db`) keeps the application owners in
 `/etc/cti-agent/owners.db` and writes the `owners.json` snapshot `cti-appscan`
@@ -679,7 +693,7 @@ fleet-kit/fleet/lanes.list     generated: each lane, its units, checks and progr
 fleet-kit/fleet/fleet.d.example/  every setting with its comment: 00-core.env + one file per lane
 fleet-kit/fleet/lane-settings.list  generated: each lane's settings and secrets, for onboard
 fleet-kit/fleet/checkin-settings.json  root-owned settings for the beat
-fleet-kit/fleet/agents/        triage-reader, triage-judge (advisory triage), supplier: no-tools agents' instructions
+fleet-kit/fleet/agents/        triage-reader, triage-judge (advisory triage), supplier, mailbrief: no-tools agents' instructions
 fleet-kit/fleet/skills/        /checkin, /cti-digest, /scout-sweep, /patch-tuesday
 fleet-kit/fleet/systemd-fedora/ service + timer pairs, FHS layout for Fedora/RHEL;
                                each .service generated from its manifest, each .timer

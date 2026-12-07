@@ -121,8 +121,11 @@ are not in the NVD cache yet.
 ### Restarting the timers after a deliberate stop
 
 If the timers were stopped on purpose — a quota problem, a maintenance window
-— restart the ones that need no model first. **Only the heartbeat spends
-tokens:**
+— restart the ones that need no model first. Restart only lanes this box
+names in `FLEET_LANES`: the installer turns other lanes' timers off. Of
+these four, only the digest can call a model, for advisory triage when
+`TRIAGE_ENABLED=1`, and a triage failure costs that section, never the
+brief:
 
 ```bash
 sudo systemctl enable --now cti-agent-digest.timer cti-agent-weekly.timer \
@@ -130,9 +133,12 @@ sudo systemctl enable --now cti-agent-digest.timer cti-agent-weekly.timer \
 systemctl list-timers 'cti-agent-*' --all
 ```
 
-`cti-agent-checkin.timer` is the only one that calls Claude Code. Leaving the
-other four off because the heartbeat is failing takes out the lanes that were
-working, and the daily digest is the one that carries KEV deadlines.
+`cti-agent-checkin.timer` calls Claude Code every two hours, so it is the
+one a quota problem hits first. The supplier and personal mail rollup lanes
+also call a model, once a day; restart them once the model works again.
+Leaving the other four off because the heartbeat is failing takes out the
+lanes that were working, and the daily digest is the one that carries KEV
+deadlines.
 
 Read the `LAST` column in that listing, not just `NEXT`. A timer that has
 never fired shows an empty `LAST`, and a lane that has never run once is a

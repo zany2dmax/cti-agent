@@ -54,6 +54,7 @@ org/                         (or /etc/cti-agent/org/ on a box)
   recipe.md                  what this fork added to the core, one line each; not installed
   expected-gaps.txt          the gaps this organization chose (lane health); installed for the lanes
   orchestrator.md            added after the orchestrator's CLAUDE.md
+  agents/mailbrief.md        added after agents/mailbrief/CLAUDE.md
   agents/supplier.md         added after agents/supplier/CLAUDE.md
   agents/triage-reader.md    added after agents/triage-reader/CLAUDE.md
   agents/triage-judge.md     added after agents/triage-judge/CLAUDE.md

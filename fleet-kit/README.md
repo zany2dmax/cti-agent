@@ -6,7 +6,8 @@ recurring chore. The first and largest is the threat-intel lane, which wraps
 `cti-agent`, adds exploitability context to every CVE, and mails a prioritized
 digest to a security distribution list on a schedule; the others follow up
 Jira tickets, write up Patch Tuesday, report application scans, check the
-domains and keep the mailbox tidy.
+domains and keep the mailbox tidy. On a box that runs them, three more read
+a Proton mailbox for the digest and sort and tidy a personal one.
 
 The fleet pattern — orchestrator, executors, heartbeat, message board,
 persistent memory — comes from [Build Your Own Claude Code Agent
@@ -85,6 +86,12 @@ LINUX SERVER · your Claude subscription · user: ctiagent
                                             ↓
                    each lane's own audience (DIGEST_TO, WAS_TO, DOM_TO)
 ```
+
+The diagram leaves out appowners, vmscan, supplier, mailbox, proton,
+mailbrief and mailclean; the lane table in [fleet/CLAUDE.md](fleet/CLAUDE.md)
+has every lane. The
+personal mail rollup (mailbrief) is the one lane that sends through Proton
+Mail Bridge rather than `cti-mailer`.
 
 Two things are worth calling out because they're where most fleets go wrong.
 
@@ -274,9 +281,12 @@ Via the `cti-agent` wrapper the installer writes:
 | `sudo cti-agent run-domains --dry-run` | The weekly domains check, rendered to `dryrun/domains/`, sent nowhere, baseline not advanced, Jira lock-down ticket only previewed |
 | `sudo cti-agent run-vmscan --dry-run` | The weekly VM scan report (every scheduled scan Qualys lists, plus the network spreadsheet coverage check), rendered to `dryrun/vmscan/`, sent nowhere, with the network team's spreadsheet ticket previewed. `run-vmscan --to-dev` mails it to `FLEET_DEV_EMAIL` only |
 | `sudo cti-agent run-supplier --dry-run` | The supplier-request lane: judges each new request and renders the digest into `dryrun/supplier/` (the request text is not kept); files nothing, sends nothing, records nothing. `run-supplier --to-dev` mails the digest to `FLEET_DEV_EMAIL` only |
+| `sudo cti-agent cti-proton --check` | Log in to Bridge, check its pinned certificate and open the folder read-only. Reads no mail, writes nothing. `cti-proton` has no dry run: a run only writes `state/proton-latest.json` |
+| `sudo cti-agent run-mailbrief --dry-run` | The personal mail rollup, sorted and rendered to `dryrun/mailbrief/`, sent nowhere, nothing recorded |
+| `sudo cti-agent cti-mailclean --dry-run` | What the cleanup would move; connects to nothing. `cti-mailclean --check` logs in and asks whether Bridge offers MOVE, moving nothing |
 | `sudo cti-agent cti-vmscan --subnets-file FILE.xlsx --out F.html --text-out F.txt --csv-out F.csv` | The same report and coverage check by hand against a downloaded copy of the spreadsheet. Sends nothing; the files land in `/var/lib/cti-agent/` |
 | `sudo cti-agent run-patchtuesday --dry-run` | The monthly synopsis, sent nowhere, manifest untouched. **Run by hand for now** - see [The monthly Patch Tuesday synopsis](#the-monthly-patch-tuesday-synopsis) |
-| `sudo cti-agent run-<lane> --to-dev` | Test send for `run-digest`, `run-patchtuesday`, `run-appscan`, `run-vmscan`, `run-supplier` and `run-domains`: the real lane, mailed to `FLEET_DEV_EMAIL` only (subject `[DEV TEST] ...`), with everything else a dry run - nothing recorded, no tickets, no baseline. `cti-alert --to-dev` likewise |
+| `sudo cti-agent run-<lane> --to-dev` | Test send for `run-digest`, `run-patchtuesday`, `run-appscan`, `run-vmscan`, `run-supplier`, `run-mailbrief` and `run-domains`: the real lane, mailed to `FLEET_DEV_EMAIL` only (subject `[DEV TEST] ...`), with everything else a dry run - nothing recorded, no tickets, no baseline. `cti-alert --to-dev` likewise |
 | `sudo cti-agent cti-mailer --to-dev --html FILE --subject S` | Send any rendered file to `FLEET_DEV_EMAIL` only, subject `[DEV TEST] ...`, to see it in a real mail client without mailing the team |
 | `sudo cti-agent cti-mailer --check` | Decode the token, list granted app roles |
 | `sudo cti-agent cti-audit --check` | Is the audit trail directory writable and, if forwarding is set, is the collector reachable. Exit 1 if not. `cti-audit --prune --days N --dry-run` lists what retention would delete; see `man cti-audit` |
@@ -484,6 +494,8 @@ sudo cti-agent run-patchtuesday --dry-run --month 2026-08
 sudo cti-agent cti-mailbox --dry-run             # moves nothing
 sudo cti-agent run-appscan --dry-run             # needs WAS_TO and WAS_ALLOW_TO
 sudo cti-agent run-domains --dry-run             # needs domains.txt, DOM_TO, DOM_ALLOW_TO
+# proton, mailbrief, mailclean: only once Proton Mail Bridge is set up
+# (see "9. Proton Mail Bridge" under Configuration reference)
 
 # ── 5. enable timers ONE AT A TIME, oldest and least surprising first ────────
 sudo systemctl enable --now cti-agent-digest.timer
@@ -497,7 +509,9 @@ sudo systemctl enable --now cti-agent-domains.timer
 sudo systemctl enable --now cti-agent-mailbox.timer      # last: see below
 # Later installs turn cti-agent-credcheck.timer on whenever the check-in's is.
 # A lane left out of FLEET_LANES has its timer turned off by the installer;
-# fleet-timers lists those under "Off on purpose".
+# fleet-timers lists those under "Off on purpose". Enable only the timers of
+# lanes in FLEET_LANES. The proton, mailclean and mailbrief timers come after
+# Bridge is set up and their dry runs are clean.
 
 # ── 6. watch it ──────────────────────────────────────────────────────────────
 systemctl list-timers 'cti-agent-*'
@@ -625,22 +639,25 @@ sudo /root/cti-agent-kit/fleet-kit/install-fedora.sh --for-real
 sudo cti-agent-onboard --dry-run
 sudo cti-agent-onboard --for-real
 
-# 4. Confirm the box, and Graph permissions, BEFORE trusting the morning timer
+# 4. Confirm the box BEFORE trusting any timer. cti-mailer --check only if
+#    a chosen lane uses Graph (the digest does).
 sudo cti-agent-doctor
 sudo cti-agent cti-mailer --check
 
-# 5. Dry run the whole pipeline - renders and validates, sends nothing
+# 5. Dry run each chosen lane - renders and validates, sends nothing.
+#    For the digest:
 sudo cti-agent run-digest daily --dry-run
 
-# 6. Enable ONE timer first - the digest - not all of them.
+# 6. Enable ONE timer first - the digest, if you chose it - not all of them.
 sudo systemctl enable --now cti-agent-digest.timer
 systemctl list-timers 'cti-agent-*'
 ```
 
 The full walk-through, from the clone to the first timer, is
-[../INSTALL.md](../INSTALL.md). On a new box `cti-agent-doctor` warns about
-the timers not yet enabled and the credential report not yet written; that is
-expected until step 6 and the check-in's timer.
+[../INSTALL.md](../INSTALL.md). Until lanes are picked, `cti-agent-doctor` is
+all OK: a box with no lanes needs no settings. Once onboard names lanes, it
+warns about their timers not yet enabled and the credential report not yet
+written; that is expected until step 6 and the check-in's timer.
 
 Step 6 is deliberately one timer. Enabling all of them on day one means
 untested lanes failing at once at 06:00, and no way to tell which caused what.
@@ -900,6 +917,12 @@ for editing. Which file a setting goes in is `file:` in
 `fleet/settings.manifest`. Secrets and logins are systemd credentials, never
 in a settings file (`sudo cti-agent-secrets set NAME`).
 
+The example `00-core.env` sets only six settings: `FLEET_HOME`,
+`CTI_AGENT_DIR`, `REPORT_PATH`, `FLEET_FEEDS`, `FLEET_ORG` and
+`FLEET_USER_AGENT`. Every other shared setting is there commented out, with
+its default; `cti-agent-onboard` uncomments what the chosen lanes need. A
+box's existing file is not changed.
+
 | Where it lives | Mode |
 |---|---|
 | `install-fedora.sh` → `/etc/cti-agent/fleet.d/*.env` | `0640 root:ctiagent` |
@@ -926,7 +949,7 @@ the empty settings and unstored secrets of the lanes this box runs, and
 
 | Variable | Notes |
 |---|---|
-| `FLEET_LANES` | The lanes this box runs, comma-separated, by the names in `/opt/cti-agent/share/lanes.list`: `checkin`, `digest`, `scout`, `patchtuesday`, `appscan`, `appowners`, `domains`, `vmscan`, `supplier`, `mailbox`. **Unset or empty: no lanes** (a new box starts there; an upgrade from before opt-in lanes writes the box's lanes out). A name that is no lane stops the install |
+| `FLEET_LANES` | The lanes this box runs, comma-separated, by the names in `/opt/cti-agent/share/lanes.list`: `checkin`, `digest`, `scout`, `patchtuesday`, `appscan`, `appowners`, `domains`, `vmscan`, `supplier`, `mailbox`, `proton`, `mailbrief`, `mailclean`. **Unset or empty: no lanes** (a new box starts there; an upgrade from before opt-in lanes writes the box's lanes out). A name that is no lane stops the install |
 
 For each lane left out: the installer turns its timer off, `fleet-config check`
 no longer requires its settings, `fleet-timers` ends with an "Off on purpose"
@@ -938,7 +961,10 @@ Values are read literally — don't quote unless the value contains a space. A
 later duplicate of a key wins, which is the failure mode when you paste a
 block onto the end of an existing file.
 
-### 1. Microsoft Graph — required
+### 1. Microsoft Graph — required by the lanes that use it
+
+A new box's `00-core.env` leaves these commented out. `cti-agent-onboard`
+uncomments the ones the chosen lanes need.
 
 An Entra app registration with **application** permissions `Mail.Read` and
 `Mail.Send`, both admin-consented. Delegated permissions cannot work: there's
@@ -1004,7 +1030,7 @@ into a run rather than at startup.
 |---|---|
 | `FLEET_HOME` | `/var/lib/cti-agent` |
 | `CTI_AGENT_DIR` | `/opt/cti-agent/agent` |
-| `QUALYS_KB_CACHE` | `/var/lib/cti-agent/state/qualys_kb_cache.json` |
+| `QUALYS_KB_CACHE` | unset (commented out in the example): defaults to `$FLEET_HOME/state/qualys_kb_cache.json`, which is `/var/lib/cti-agent/state/qualys_kb_cache.json` |
 | `REPORT_PATH` | `/var/lib/cti-agent/reports/raw-latest.md` |
 | `FLEET_FEEDS` | `/etc/cti-agent/feeds.txt` |
 | `QUALYS_KB_MAX_AGE_HOURS` | `168` |
@@ -1022,7 +1048,10 @@ full rebuild, and if both fail it uses the stale cache while marking every
 wrapper. Set them by hand only when invoking a lane directly with neither in
 play.
 
-### 4. Recipients and the send gate — required
+### 4. Recipients and the send gate — required by the lanes that send
+
+The shared ones are commented out in a new box's `00-core.env`.
+`cti-agent-onboard` uncomments the ones the chosen lanes need.
 
 | Variable | Notes |
 |---|---|
@@ -1380,6 +1409,29 @@ Covered in full under [Rationing the quota](#rationing-the-quota).
 `FLEET_BUDGET_DAILY_BEATS`, `FLEET_BUDGET_BACKOFF_BASE_HOURS`,
 `FLEET_BUDGET_BACKOFF_MAX_HOURS`, `FLEET_BUDGET_FILE`.
 
+### 9. Proton Mail Bridge (proton, mailbrief, mailclean)
+
+Only a box that runs one of these three lanes needs these. Proton Mail
+Bridge runs on the box as its own service; the fleet does not install it.
+The Bridge settings live in `00-core.env`, because three lanes read them
+(sections 11 and 12 of the example), all commented out with their defaults.
+
+| Variable | Notes |
+|---|---|
+| `PROTON_BRIDGE_ADDR` | Bridge's IMAP address. A loopback IP only. Default `127.0.0.1:1143` |
+| `PROTON_BRIDGE_SECURITY` | `starttls` (Bridge's default) or `ssl`, as Bridge says. Default `starttls` |
+| `PROTON_BRIDGE_CERT` | Bridge's own `cert.pem`, copied here `root:ctiagent 0640`. Only this certificate is accepted; copy it again when Bridge makes a new one. Default `/etc/cti-agent/proton-bridge.pem` |
+| `PROTON_FOLDER` | the folder to read, as Bridge names it: `INBOX`, `Folders/<name>` or `Labels/<name>`. ASCII only. Default `INBOX` |
+| `PROTON_AUTHSERV_ID` | whose Authentication-Results headers to believe. Default `mail.protonmail.ch` |
+| `PROTON_SMTP_ADDR` / `PROTON_SMTP_SECURITY` | Bridge's SMTP side, which the rollup is sent through (mailbrief only). Loopback only, same pinned certificate. Default `127.0.0.1:1025`, `starttls` |
+
+The login is two credentials, never in a settings file:
+`sudo cti-agent-secrets set PROTON_BRIDGE_USER` (Bridge's IMAP user name) and
+`sudo cti-agent-secrets set PROTON_BRIDGE_PASSWORD` (the mailbox password
+Bridge shows, never the Proton account password). Setting up Bridge, and
+each lane's own settings: [The proton lane](../docs/lanes/proton.md) and
+[The personal mail lanes](../docs/lanes/mailbrief.md).
+
 ### Starting from existing files
 
 Settings copied in from the Go agent's own `.env` carry only the agent's
@@ -1388,13 +1440,14 @@ debugging lane by lane:
 
 ```bash
 sudo cti-agent fleet-config check          # MISSING lists each required setting not set
-diff <(sudo cat /etc/cti-agent/fleet.d/*.env | grep -oE '^[A-Z_]+=' | sort -u) \
-     <(cat fleet-kit/fleet/fleet.d.example/*.env | grep -oE '^[A-Z_]+=' | sort -u)
+sudo cti-agent-onboard --dry-run           # the empty settings and unstored secrets of this box's lanes
 ```
 
-Lines marked `>` are settings the examples set and your files lack. Add them
-with `sudo cti-agent-onboard --for-real`, or by hand in the file the example
-puts them in. Secrets never go in these files: `sudo cti-agent-secrets set
+Both look only at the lanes in `FLEET_LANES`. A diff against the example
+files would not: most shared settings are commented out there, and it would
+list the settings of lanes the box doesn't run. Add what is missing with
+`sudo cti-agent-onboard --for-real`, or by hand in the file the example puts
+it in. Secrets never go in these files: `sudo cti-agent-secrets set
 NAME`. A box still holding a 1.x settings file: see
 [Coming from 1.x](../docs/guides/configuration.md#coming-from-1x).
 
@@ -1937,6 +1990,10 @@ sudo cti-agent cti-mailer --to-operator --board-id q17 --for-real \
 | 07:15 daily | application scan reports to their owners | `cti-agent-appowners.timer` |
 | 07:45 daily | supplier requests judged, Kanban items, digest to `SUPPLIER_TO` | `cti-agent-supplier.timer` |
 | Mon 08:00 | VM scan report to `VMSCAN_TO`, with the network sheet's coverage check | `cti-agent-vmscan.timer` |
+| 08:30 daily | application-security audit: was every web app scanned and reported? Read-only, for the heartbeat | `cti-agent-appaudit.timer` |
+| 05:45 daily | Proton intake for the digest: one Proton folder through Bridge, read-only | `cti-agent-proton.timer` |
+| 06:30 daily | personal mail cleanup: yesterday's rollup Junk moved to one folder, never deleted | `cti-agent-mailclean.timer` |
+| 07:00 daily | personal mail rollup to `MAILBRIEF_TO`, sent through Bridge | `cti-agent-mailbrief.timer` |
 | Sun 02:00 | scanner KB refresh, vacuum, log rotate | orchestrator, on its beat |
 
 Change the times by editing `OnCalendar=` in the relevant timer, then
@@ -2059,7 +2116,7 @@ fleet-kit/
 ├── bin/org-pack                   find, check and apply the org pack (docs/org-pack.md); the installer runs it
 └── fleet/
     ├── CLAUDE.md                  orchestrator standing instructions + autonomy gate (lane table generated)
-    ├── agents/                    supplier, triage-reader, triage-judge prompts
+    ├── agents/                    supplier, triage-reader, triage-judge, mailbrief prompts
     ├── fleet.d.example/           every setting with its notes: 00-core.env + one file per lane, what a box installs
     ├── lanes.list                 generated: each lane, its units, its credential checks, its programs
     │                              (installed in /opt/cti-agent/share/; FLEET_LANES names lanes from it)

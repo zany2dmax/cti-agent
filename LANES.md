@@ -35,9 +35,10 @@ sorted).
 | **Analyst on duty** | Wakes up, reads what every job did, and chases what nobody resolved: a critical finding still open after a week, a vulnerability the scanner can't check, a schedule that was switched off. Asks the operator when it needs a decision. The operator picks its model (`CHECKIN_MODEL`), it hands anything needing judgement or a person back to the operator, and each run is recorded in a trace the operator can read (`fleet-trace`) | Every 2 hours | **Y** | Operator only |
 | **Advisory triage** *(part of the daily)* | Reads the day's threat-intel mail, whoever sent it (a colleague's forward counts), and answers "does this affect us?" for the advisories the CVE report can't: items with no CVE. A reader model lists each advisory's vendors, products, versions and attack techniques, and code removes every claim the advisory doesn't support. The rest are looked up in CrowdStrike Falcon: installed software and roughly how many hosts are below the fixed version, hosts that saw the advisory's indicators, and alerts naming its techniques in the last 30 days. A second model sees only those facts, never the advisory, and says likely, possible, unlikely or unknown, citing the facts it used; code checks every verdict against those facts and corrects one they don't support (a "likely" with no affected host becomes "possible"; software installed and not known to be fixed is never below "possible"). Any host that saw an indicator is listed first, from code, whatever the model says. Results are the Daily Brief's FLEET ADVISORIES section, with the day's model cost. The Weekly Brief rolls up the 7 days up to yesterday: sightings, then likely and possible, each with its day, and a count of the rest, with no model run. Supplier requests, W-9 and bank threads and auto-replies never reach a model; a failure costs the section, never the brief. On with `TRIAGE_ENABLED=1` | Daily, 06:00 | **Y** | Security, Infrastructure and M&A teams, in the Daily Brief |
 
-Times are the server's local time. A box can run only some of these lanes
-(`FLEET_LANES`); the rest are off on purpose, and the analyst on duty treats
-them that way. [docs/lanes.md](docs/lanes.md) is the generated reference for
+Times are the server's local time. A box runs only the lanes `FLEET_LANES`
+names; unset or empty, it runs none. A new box runs nothing until lanes are
+picked with `cti-agent-onboard`. The rest are off on purpose, and the analyst
+on duty treats them that way. [docs/lanes.md](docs/lanes.md) is the generated reference for
 each lane: its units, schedule, settings file and credential checks.
 
 ## The AI, in one paragraph

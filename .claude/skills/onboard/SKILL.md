@@ -45,8 +45,15 @@ the fleet's own check-in agent, which never runs it.
    - **digest, scout, mailbox and checkin** need only Microsoft Graph, a
      scanner for exposure (or `LOOKUP_PROVIDER=none`), and a Claude
      credential for the check-in.
+   - **patchtuesday** needs Microsoft Graph and Qualys (Host Detection); it
+     is run by hand for now.
+   - **proton, mailbrief and mailclean** need Proton Mail Bridge running on
+     the box (its pinned certificate and Bridge login); mailbrief also needs
+     a Claude credential or a local Ollama model.
 
-   A lane they don't have stays out. Dry-run their choice:
+   A lane they don't have stays out. Onboard's default answer on a new box
+   is `none`, and a box with no lanes needs no settings. Dry-run their
+   choice:
 
    ```bash
    sudo cti-agent-onboard --dry-run --lanes LANE,LANE
@@ -76,6 +83,8 @@ the fleet's own check-in agent, which never runs it.
    ```bash
    sudo cti-agent fleet-config check
    ```
+
+   If a chosen lane uses Microsoft Graph:
 
    ```bash
    sudo cti-agent cti-mailer --check

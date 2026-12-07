@@ -67,8 +67,9 @@ deliverable (a brief), a clear rhythm (mornings), and a clear failure mode
 (something important got buried). All three suit a fleet. So do the other
 chores the fleet now carries — Patch Tuesday monthly; the application scans,
 the domain portfolio and the scan coverage weekly; the ticket follow-up, the
-owner reports and the supplier requests every morning: each has a deliverable,
-a rhythm, and a way of quietly going wrong when nobody does it.
+owner reports and the supplier requests every morning, and, since 2.0, one
+person's own mail sorted into a rollup: each has a deliverable, a rhythm, and
+a way of quietly going wrong when nobody does it.
 
 ---
 
@@ -144,6 +145,10 @@ The mailbox is reactive: it tells you what a vendor decided to tell you, when
 they got around to it. This lane widens the input without widening the trust
 boundary, because scout findings still have to pass the scanner to become
 findings at all.
+
+`proton` widens it the same way: a second mailbox, one Proton Mail folder read
+through Proton Mail Bridge, read-only, which the digest reads beside the
+first. Its mail goes through the same sender and triage checks.
 
 ### Axis 5 — obligation: *has someone external set a deadline?*
 
@@ -425,6 +430,15 @@ These feel like plumbing. They're the difference between a demo and something
 you leave running: a fleet that can say what it did, prove the AI part told
 the truth about it, and show it to an auditor.
 
+### Axis 14 -- one person's inbox: *what in my own mail needs me?*
+
+`mailbrief` and `mailclean` -- the same pattern pointed at one person's own
+Proton mailbox. Each morning a model with no tools sorts the new mail into
+Needs you, Needs a reply, Worth a look, Routine and Junk, code checks each
+answer, and the owner gets one rollup. A day later the cleanup moves what the
+rollup called Junk into one folder; it never deletes. Off until a box names
+them in `FLEET_LANES`.
+
 ---
 
 ## The two decisions that make it survivable
@@ -445,13 +459,15 @@ The orchestrator's heartbeat does the work that actually needs judgment:
 chasing an `UNKNOWN` nobody resolved, noticing a Sev5 that's been open eleven
 days, correlating scout backlog, spotting that a timer got disabled.
 
-Two lanes now ask a model for a judgement inside their report: the supplier
-lane (is this supplier critical?) and advisory triage (does this advisory
-concern us?). Neither breaks the rule, because in both the model's absence has
-a defined, safe result and the report goes out without it. A supplier digest
+Three lanes now ask a model for a judgement inside their report: the supplier
+lane (is this supplier critical?), advisory triage (does this advisory
+concern us?) and the personal mail rollup (which of these needs me?). None
+breaks the rule, because in each the model's absence has a defined, safe
+result and the report goes out without it. A supplier digest
 with the model down marks every request Unsure and sends them all to a person;
 a Daily Brief with triage down says FLEET ADVISORIES did not run and carries
-everything else. The model can add to a report. It can never be the reason one
+everything else; a rollup with the model down lists every message as Not
+sorted and still goes out. The model can add to a report. It can never be the reason one
 does not arrive.
 
 This split is the single most important thing in the architecture, and it is a
@@ -623,6 +639,9 @@ are the same whatever writes the files:
    here run offline and deterministically, which is why they can be trusted to
    fail for real reasons.
 
+A new lane is off until a box names it in `FLEET_LANES`, and an upgrade never
+adds it, so shipping one changes nothing on a box that didn't ask for it.
+
 A worked example of step 3, from this fleet's own backlog: Proofpoint TAP
 exposes both a *Very Attacked People* list and *clicks permitted* events. The
 first is slow-moving and belongs in the weekly. The second means somebody
@@ -641,9 +660,10 @@ any other single chore.
 **The pattern is not about AI. It's about where you put the AI.**
 
 This fleet is mostly deterministic Go, shell and Python. The language model is
-invoked in three places — a heartbeat that does judgment work, the supplier
-judgement, and advisory triage's reader and judge — the last two with no tools
-at all, and code checking every answer. Everything with a guaranteed
+invoked in four places — a heartbeat that does judgment work, the supplier
+judgement, advisory triage's reader and judge, and the personal mail rollup's
+sorter (Claude or a local Ollama model) — the last three with no tools at all,
+and code checking every answer. Everything with a guaranteed
 deliverable is written so it works when the model doesn't. Around that, five boring primitives do the structural work: something
 to wake it up, something to remember, something to pass messages, something to
 do the work, and something to shout when the work fails.

@@ -39,7 +39,13 @@ From Bridge, note three things:
 |---|---|
 | The account's IMAP user name | `sudo cti-agent-secrets set PROTON_BRIDGE_USER` |
 | The mailbox password Bridge shows for the account (not the Proton password) | `sudo cti-agent-secrets set PROTON_BRIDGE_PASSWORD` |
-| Its IMAP port and connection security (STARTTLS by default) | `PROTON_BRIDGE_ADDR`, `PROTON_BRIDGE_SECURITY` in `fleet.d/proton.env` |
+| Its IMAP port and connection security (STARTTLS by default) | `PROTON_BRIDGE_ADDR`, `PROTON_BRIDGE_SECURITY` in `fleet.d/00-core.env` |
+
+The proton settings (`PROTON_BRIDGE_ADDR`, `PROTON_BRIDGE_SECURITY`,
+`PROTON_BRIDGE_CERT`, `PROTON_FOLDER`, `PROTON_AUTHSERV_ID`) are in
+`00-core.env`, commented out with their defaults, because three lanes read
+them. Uncomment the ones you change, or let `cti-agent-onboard` do it when
+you pick the lane. The lane has no `proton.env` settings of its own.
 
 Then copy Bridge's certificate, `cert.pem` in Bridge's settings folder, to
 where the lane reads it. The lane's unit can't read anyone's home folder, so

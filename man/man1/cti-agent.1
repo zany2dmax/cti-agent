@@ -265,7 +265,12 @@ That directory holds the runners
 .BR run\-patchtuesday ,
 .BR run\-appscan ,
 .BR run\-domains ,
-.BR run\-mailbox\-cleanup ),
+.BR run\-vmscan ,
+.BR run\-supplier ,
+.BR run\-appowners ,
+.BR run\-credcheck ,
+.BR run\-mailbox\-cleanup ,
+.BR run\-mailbrief ),
 the board and database tools
 .RB ( fleet\-db ,
 .BR fleet\-board ),
@@ -280,7 +285,15 @@ and the Go commands, every lane among them
 .BR cti\-jira ,
 .BR cti\-appscan ,
 .BR cti\-appreport ,
-.BR cti\-domains ).
+.BR cti\-domains ,
+.BR cti\-vmscan ,
+.BR cti\-supplier ,
+.BR cti\-proton ,
+.BR cti\-mailbrief ,
+.BR cti\-mailclean ,
+and others;
+.B ls /opt/cti\-agent/bin
+lists them all).
 .SH OPTIONS
 These are the ingest binary's. The wrapper has none of its own; anything
 after the command name belongs to that command.

@@ -48,6 +48,9 @@ broke. Read them as reference, not as a recipe.
      REPORT_PATH=$FLEET_HOME/reports/raw-$(date +%F).md ./cti-agent
    ```
    It loads the settings files `$FLEET_ENV_FILES` names itself.
+   If the proton lane has written `$FLEET_HOME/state/proton-latest.json`, add
+   `--proton-in` with that path, as `run-digest` does. cti-agent reads that
+   mail beside the Graph mailbox; a stale file is skipped, and it says so.
    If Graph auth fails, stop and post to the board — do not send a digest built
    on stale data without labeling it stale.
 

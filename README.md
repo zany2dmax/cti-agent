@@ -15,7 +15,7 @@ It runs on one Linux box, uses the standard library only, and is built to be
 forked: an organization adds its own lanes, vendors and notes without editing
 the core, so every upstream release still merges cleanly.
 
-**The lanes it ships with are a security team's.** They are the worked
+**Most of the lanes it ships with are a security team's.** They are the worked
 example, running in production, of what a fleet does. Every morning they read
 the threat-intel advisories, ask the scanner which of those CVEs are
 *actually on your machines*, and chase the open tickets. Every week they
@@ -33,6 +33,10 @@ against the estate. What lands in the inbox:
   each covered, and which of the network team's subnets no scan reaches.
 - The exact DNS changes IT needs to make, filed as a single ticket.
 - A monthly Patch Tuesday synopsis, built from Microsoft's own data.
+
+Three more lanes read Proton Mail through Proton Mail Bridge: a second
+mailbox for the digest, and a personal daily mail rollup with a move-only
+Junk cleanup.
 
 The same shape fits any team's chores: an IT team's certificate and backup
 checks, a finance team's month-end reconciliations, a compliance team's
@@ -234,6 +238,16 @@ filter's "End User Digest" goes to Deleted Items too, unless it lists held mail
 from a sender the fleet reads; then it stays for seven days and the operator is
 alerted (the fleet never follows a digest's Release link). Archiving no longer
 waits for a CVE: a quiet day archives like any other.
+
+**Proton Mail, and a personal mail rollup.** Three lanes read Proton Mail
+through Proton Mail Bridge, read-only, on the loopback address with a pinned
+certificate. `cti-proton` (daily 05:45) reads one Proton folder and feeds the
+digest as a second mailbox. `run-mailbrief` (daily 07:00) sorts a personal
+mailbox into Needs you, Needs a reply, Worth a look, Routine and Junk, and mails
+the owner one rollup through Bridge's SMTP; the model is Claude haiku or a
+local Ollama model. `cti-mailclean` (daily 06:30) moves what an earlier
+rollup listed as Junk into one folder and never deletes. All three are off until
+named in `FLEET_LANES`.
 
 **Noise when something breaks.** A failed unit emails the operator and posts to
 the message board, because the whole premise is that a quiet inbox means a

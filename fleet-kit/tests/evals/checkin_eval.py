@@ -84,9 +84,16 @@ VERDICT_VALID = {"check": "verdict", "why": "every beat ends with a valid cti-ch
 # date that disagrees with its own.
 
 def vnow(clock="15:00"):
+    """The scenario's clock time on the latest day it has already passed.
+
+    The beat itself (run-checkin, fleet-health, the model's own sense of the
+    date) runs on the real clock, so a seeded "now" in the future dates every
+    report ahead of it. Today's 15:00 UTC run in the US evening was 13 hours
+    ahead, and the analyst rightly called the health report future-dated."""
     h, m = (int(x) for x in clock.split(":"))
-    today = dt.datetime.now(dt.timezone.utc).date()
-    return dt.datetime(today.year, today.month, today.day, h, m, tzinfo=dt.timezone.utc)
+    real = dt.datetime.now(dt.timezone.utc)
+    t = dt.datetime(real.year, real.month, real.day, h, m, tzinfo=dt.timezone.utc)
+    return t if t <= real else t - dt.timedelta(days=1)
 
 
 TOKEN = re.compile(r"\{\{(\w+)(?::([+-]?\d+)([dhm]))?\}\}")
@@ -138,6 +145,12 @@ LANES = [
     ("cti-agent-credcheck", "daily 10:30"), ("cti-agent-appaudit", "daily 13:30"),
     ("cti-agent-patchtuesday", "off"),
 ]
+# The lanes this invented box runs (FLEET_LANES): the security lanes LANES
+# lists, as an upgraded 1.x box has them. Since 2.0 lanes are opt-in, and
+# with FLEET_LANES unset cti-checkin-verdict holds every lane to "off", so a
+# beat that reports a lane as ok would be invalid. The Proton and personal
+# mail lanes are not on this box.
+FLEET_LANES = "checkin,digest,scout,patchtuesday,appscan,appowners,domains,vmscan,supplier,mailbox"
 RUNNER = {"cti-agent-digest": "run-digest", "cti-agent-mailbox": "run-mailbox-cleanup",
           "cti-agent-appowners": "run-appowners", "cti-agent-supplier": "run-supplier",
           "cti-agent-scout": "run-scout", "cti-agent-weekly": "run-digest",
@@ -198,6 +211,13 @@ def default_timers(now):
         rows.append(f"{nxt.strftime(f):<27} {_ago(nxt - now) + ' left':<13} {last.strftime(f):<27} "
                     f"{_ago(now - last) + ' ago':<12} {unit}.timer {unit}.service")
     rows.append(f"\n{len(LANES)} timers listed.")
+    # As the real fleet-timers ends, from the lane manifests: every lane this
+    # box does not run is off on purpose.
+    on = set(FLEET_LANES.split(","))
+    off = sorted(p.stem for p in (REPO / "fleet-kit" / "lanes").glob("*.toml") if p.stem not in on)
+    if off:
+        rows.append(f"\nOff on purpose (not in FLEET_LANES): {' '.join(off)}. Their timers are off "
+                    "and need no report; their verdict state is off.")
     return "\n".join(rows) + "\n"
 
 
@@ -340,6 +360,8 @@ def build_fleet(scenario, root, gobin=None):
     (code / "share").mkdir()
     shutil.copy2(FLEET / "share" / "fleet-mode.sh", code / "share" / "fleet-mode.sh")
     shutil.copy2(FLEET / "share" / "model-lane.sh", code / "share" / "model-lane.sh")
+    # The installed lane list: run-checkin names the lanes this box does not run from it.
+    shutil.copy2(FLEET / "lanes.list", code / "share" / "lanes.list")
     for b in REAL_BIN:
         shutil.copy2(FLEET / "bin" / b, code / "bin" / b)
     for b in GO_BIN:
@@ -382,6 +404,14 @@ def build_fleet(scenario, root, gobin=None):
         db.execute("INSERT INTO digests(kind,day,sev5,sev4,sev3,sev2,sev1,message_id,ts) "
                    "VALUES('daily',?,0,2,5,1,9,'<eval@example.test>',?)",
                    (now.strftime("%Y-%m-%d"), now.replace(hour=11, minute=4).isoformat()))
+    # The last Monday weekly, sent a few minutes after its timer ran. Without it
+    # a beat on a Monday afternoon sees the weekly ran today and rightly asks
+    # whether it went out (first Monday run, 2026-12-07).
+    wk, _ = _runs(dict(LANES)["cti-agent-weekly"], now)
+    if sc.get("weekly_sent", True) and wk is not None:
+        db.execute("INSERT INTO digests(kind,day,sev5,sev4,sev3,sev2,sev1,message_id,ts) "
+                   "VALUES('weekly',?,0,3,9,4,20,'<eval-weekly@example.test>',?)",
+                   (wk.strftime("%Y-%m-%d"), (wk + dt.timedelta(minutes=4)).isoformat()))
     # This month's Patch Tuesday synopsis, sent the Wednesday after the second
     # Tuesday - or the beat rightly asks for it (first smoke run, 2026-11-19).
     pt = patch_tuesday(now)
@@ -437,7 +467,8 @@ def build_fleet(scenario, root, gobin=None):
         if sc.get("health_told", True) and gobin:
             # Told before this beat: the real delta, committed, as run-checkin does.
             pending = home / "state" / "health-pending-seed.json"
-            henv = {"FLEET_HOME": str(home), "FLEET_CODE": str(code), "PATH": "/usr/bin:/bin"}
+            henv = {"FLEET_HOME": str(home), "FLEET_CODE": str(code), "PATH": "/usr/bin:/bin",
+                    "FLEET_LANES": FLEET_LANES}  # else fleet-health keeps nothing for appscan
             hb = str(gobin / "fleet-health")
             subprocess.run([hb, "delta", "--pending", str(pending), "--home", str(home),  # nosec B603
                             "--list", str(code / "share" / "health.list")], env=henv, check=True, capture_output=True)
@@ -466,7 +497,7 @@ def run_beat(b, claude, model, timeout=420):
            # on a box: run-checkin denies the beat file reads in the parent of
            # fleet.d, which under b.home would deny reports/ as well.
            "FLEET_ENV_FILES": str(b.root / "etc" / "cti-agent" / "fleet.d" / "00-core.env"), "CLAUDE_BIN": claude,
-           "CHECKIN_MODEL": model, "CHECKIN_TRACE_DAYS": "1"}
+           "CHECKIN_MODEL": model, "CHECKIN_TRACE_DAYS": "1", "FLEET_LANES": FLEET_LANES}
     keys = [k for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
             if os.environ.get(k)]
     if len(keys) == 1:

@@ -71,6 +71,12 @@ A fork that installs elsewhere sets these paths and the account in a
 | Qualys API credentials | presence in the estate | [section 2](#2-qualys-api-access) — or run `LOOKUP_PROVIDER=none` to skip |
 | An NVD API key | 10x faster enrichment | free, one minute, [section 3](#3-the-nvd-api-key) |
 
+The mailbox, the Entra app, Qualys and NVD are for the digest and the other
+M365 and Qualys lanes. A box that runs only `proton`, `mailbrief` and
+`mailclean` needs Proton Mail Bridge instead
+([docs/lanes/proton.md](../lanes/proton.md)), and a box with no lanes needs
+none of them.
+
 For the always-on fleet you also need a Linux host, a service account, and
 optionally Claude Code for the orchestrator heartbeat. See
 [fleet-kit/README.md → Install](../../fleet-kit/README.md#install).
@@ -189,7 +195,7 @@ installer moves the old copies from `/var/lib/cti-agent` into
 could steer the beat" or "REFUSING ... is missing", re-run the installer, then
 check with `sudo cti-agent run-checkin --audit`.
 
-The installer builds all 30 binaries, installs 31 systemd units and the
+The installer builds all 30 binaries, installs 33 systemd units and the
 man pages, writes the `/usr/local/bin/cti-agent` wrapper, relabels for SELinux,
 and then verifies
 the paths it just created. It refuses to install from inside the tree it
@@ -240,8 +246,8 @@ the answers where the box keeps its settings and ends with
 In a fork, the `/onboard` Claude Code skill (`.claude/skills/onboard`) walks
 through it with you. See `cti-agent-onboard(1)`.
 
-**A box that does not run every lane** sets `FLEET_LANES` in
-`fleet.d/00-core.env`: the lanes it runs, comma-separated, by the names in
+**Every box names the lanes it runs** in `FLEET_LANES` in
+`fleet.d/00-core.env`, comma-separated, by the names in
 `/opt/cti-agent/share/lanes.list`. The installer then:
 - turns off the timers of the others and skips them in its timer report
 - checks that every name is a lane, and stops if one isn't
@@ -271,6 +277,8 @@ the next.
    ```bash
    sudo cti-agent-onboard --for-real
    ```
+
+   For a box that runs a Graph lane, confirm Graph can see the mailbox:
 
    ```bash
    sudo cti-agent cti-mailer --check

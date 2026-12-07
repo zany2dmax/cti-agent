@@ -88,7 +88,7 @@ order, and run `task ship` at the end.
      "did it run" row in the Scheduled work table (usually
      `fleet-journal -u cti-agent-<unit>.service --since today --no-pager`,
      and the runner's `done` line). Also add its entry to the example verdict,
-     and update the lane count ("all ten").
+     and update the lane count (the "all N, every beat" line).
    - **RUNBOOK section 9** (`docs/guides/setup.md`): a row in the timer
      table, with its gate. If the lane needs an operating guide, it goes in
      `docs/lanes/<lane>.md`, with its own RUNBOOK number and a pointer in

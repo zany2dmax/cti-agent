@@ -36,19 +36,19 @@ readers: cti-agent cti-mailbrief cti-mailclean cti-triage installer model-lane.s
 secret: yes
 
 key: APPSCAN_OWNERS_FILE
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
 file-why: wanted appscan, also read by the appowners, digest, domains, vmscan lane(s)
 
 key: APPSCAN_REPORT_PROVIDER
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
 file-why: wanted appscan, also read by the appowners, digest, domains, vmscan lane(s)
 
 key: APPSCAN_WEBSITES_FILE
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
 file-why: wanted appscan, also read by the appowners, digest, domains, vmscan lane(s)
@@ -169,46 +169,46 @@ readers: installer run-digest
 file: core
 
 key: CTI_REPLY_MAILBOX
-section: 1. MICROSOFT GRAPH - required
+section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-mailer
 file: core
 
 key: DIGEST_CC
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-mailer
 file: core
 lane: core
 note: cti-mailer reads it on its default path, which run-patchtuesday uses as well as the digest
 
 key: DIGEST_CC_FROM_ALLOW_TO
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-mailer
 file: core
 lane: core
 note: cti-mailer reads it on its default path, which run-patchtuesday uses as well as the digest
 
 key: DIGEST_SKIP_SUBJECTS
-section: 1. MICROSOFT GRAPH - required
+section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 empty-differs: yes
 file: core
 file-why: wanted digest, also read by the appowners, appscan, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: DIGEST_TO
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-alert cti-mailer dev-run run-patchtuesday
 file: core
 required: always
 note: the daily digest has no recipient without it
 
 key: DOMAINS_ALLOW_PRIVATE
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
 file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
 
 key: DOMAINS_DKIM_SELECTORS
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
 file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
@@ -245,7 +245,7 @@ file: domains
 default: godaddy
 
 key: DOMAINS_SMTP
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
 file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
@@ -256,7 +256,7 @@ readers: cti-domains
 file: domains
 
 key: DOMAINS_SPF_VENDORS
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
 file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
@@ -306,7 +306,7 @@ readers: installer
 file: core
 
 key: FLEET_ATTRIBUTION
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-alert cti-appreport cti-appscan cti-brief cti-domains cti-jira cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-supplier cti-vmscan
 file: core
 
@@ -346,7 +346,7 @@ readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudi
 file: core
 
 key: FLEET_DEV_EMAIL
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-alert cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-supplier fleet-mode.sh run-appowners run-appscan run-digest run-domains run-mailbrief run-patchtuesday run-supplier run-vmscan
 file: core
 
@@ -376,12 +376,12 @@ readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudi
 file: core
 
 key: FLEET_LANES
-section: 4. RECIPIENTS AND THE SEND GATE - required
-readers: cti-agent-doctor cti-agent-onboard cti-checkin-check cti-checkin-verdict cti-mailbrief fleet-config fleet-health fleet-timers installer run-credcheck
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
+readers: cti-agent-doctor cti-agent-onboard cti-checkin-check cti-checkin-verdict cti-mailbrief fleet-config fleet-health fleet-timers installer run-checkin run-credcheck
 file: core
 
 key: FLEET_LOCK_WAIT_SECONDS
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: fleet-mode.sh
 code-default: 600
 file: core
@@ -397,14 +397,14 @@ readers: cti-agent-mailbox.timer installer
 file: mailbox
 
 key: FLEET_OPERATOR_EMAIL
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-podprobe cti-proton cti-scout cti-supplier cti-triage cti-vmscan dev-run run-checkin
 file: core
 required: always
 note: cti-alert refuses to run without it
 
 key: FLEET_ORG
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-alert cti-appreport cti-appscan cti-brief cti-domains cti-jira cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-supplier cti-vmscan
 empty-differs: yes
 file: core
@@ -427,12 +427,12 @@ readers: installer
 file: core
 
 key: FLEET_PROCESSED_LOG
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-appscan cti-mailbox cti-supplier cti-vmscan run-digest
 file: core
 
 key: FLEET_REPO_URL
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-alert cti-appreport cti-appscan cti-brief cti-domains cti-jira cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-supplier cti-vmscan
 file: core
 
@@ -447,7 +447,7 @@ readers: cti-agent-mailbox.timer cti-agent-supplier.timer cti-agent-vmscan.timer
 file: core
 
 key: FLEET_UNAUTHENTICATED_SENDERS
-section: 1. MICROSOFT GRAPH - required
+section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-agent cti-alert cti-appscan cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-proton cti-supplier cti-vmscan
 file: core
 
@@ -477,19 +477,19 @@ readers: cti-domains installer
 secret: yes
 
 key: GRAPH_FOLDER
-section: 1. MICROSOFT GRAPH - required
+section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-agent cti-alert cti-appreport cti-appscan cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-proton cti-supplier cti-vmscan dev-run
 code-default: inbox
 file: core
 
 key: GRAPH_LOOKBACK_HOURS
-section: 1. MICROSOFT GRAPH - required
+section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan dev-run fleet-db run-digest
 code-default: 24
 file: core
 
 key: GRAPH_MAILBOX
-section: 1. MICROSOFT GRAPH - required
+section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-agent cti-alert cti-appreport cti-appscan cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-proton cti-scout cti-supplier cti-triage cti-vmscan dev-run run-appscan run-digest
 file: core
 required: always
@@ -664,7 +664,7 @@ readers: cti-mailbrief
 file: mailbrief
 
 key: MAILBRIEF_KNOWN
-section: 12. PERSONAL MAIL - the mailbrief and mailclean lanes
+section: 10b. PERSONAL MAIL SENDER LISTS - the mailbrief and mailclean lanes
 readers: cti-mailbrief cti-mailclean
 file: core
 file-why: wanted mailbrief, also read by the mailclean lane(s)
@@ -712,7 +712,7 @@ ask: yes
 note: who gets the personal mail rollup, usually the owner
 
 key: MAILBRIEF_VIP
-section: 12. PERSONAL MAIL - the mailbrief and mailclean lanes
+section: 10b. PERSONAL MAIL SENDER LISTS - the mailbrief and mailclean lanes
 readers: cti-mailbrief cti-mailclean
 file: core
 file-why: wanted mailbrief, also read by the mailclean lane(s)
@@ -753,7 +753,7 @@ readers: cti-enrich cti-mailer dev-run
 secret: yes
 
 key: OWNER_ALLOW_DOMAINS
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan fleet-owners run-appowners
 file: core
 file-why: wanted appowners, also read by the appscan, digest, domains, vmscan lane(s)
@@ -770,32 +770,32 @@ readers: cti-domains cti-podprobe installer
 credential: yes
 
 key: PROOFPOINT_POD_IPS
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
 file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
 
 key: PROOFPOINT_POD_TENANT
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
 file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
 
 key: PROTON_AUTHSERV_ID
-section: 11. PROTON MAIL BRIDGE - the proton lane only
+section: 11. PROTON MAIL BRIDGE - the proton, mailbrief and mailclean lanes
 readers: cti-proton
 file: core
 file-why: wanted proton, also read by the mailbrief lane(s)
 default: mail.protonmail.ch
 
 key: PROTON_BRIDGE_ADDR
-section: 11. PROTON MAIL BRIDGE - the proton lane only
+section: 11. PROTON MAIL BRIDGE - the proton, mailbrief and mailclean lanes
 readers: cti-mailbrief cti-mailclean cti-proton
 file: core
 file-why: wanted proton, also read by the mailbrief, mailclean lane(s)
 
 key: PROTON_BRIDGE_CERT
-section: 11. PROTON MAIL BRIDGE - the proton lane only
+section: 11. PROTON MAIL BRIDGE - the proton, mailbrief and mailclean lanes
 readers: cti-mailbrief cti-mailclean cti-proton
 file: core
 file-why: wanted proton, also read by the mailbrief, mailclean lane(s)
@@ -808,7 +808,7 @@ secret: yes
 note: Bridge's mailbox password for the account (shown in Bridge), never the Proton account password
 
 key: PROTON_BRIDGE_SECURITY
-section: 11. PROTON MAIL BRIDGE - the proton lane only
+section: 11. PROTON MAIL BRIDGE - the proton, mailbrief and mailclean lanes
 readers: cti-mailbrief cti-mailclean cti-proton
 file: core
 file-why: wanted proton, also read by the mailbrief, mailclean lane(s)
@@ -821,7 +821,7 @@ credential: yes
 note: Bridge's IMAP user name for the account (shown in Bridge)
 
 key: PROTON_FOLDER
-section: 11. PROTON MAIL BRIDGE - the proton lane only
+section: 11. PROTON MAIL BRIDGE - the proton, mailbrief and mailclean lanes
 readers: cti-mailbrief cti-mailclean cti-proton
 file: core
 file-why: wanted proton, also read by the mailbrief, mailclean lane(s)
@@ -869,12 +869,12 @@ readers: cti-appreport cti-appscan cti-vmscan
 file: core
 
 key: QUALYS_RL_MAX_WAIT
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-vmscan
 file: core
 
 key: QUALYS_RL_RESERVE
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-vmscan
 file: core
 
@@ -961,7 +961,7 @@ readers: cti-supplier
 file: supplier
 
 key: SUPPLIER_JIRA_PROJECT
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan run-supplier
 file: core
 file-why: wanted supplier, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, vmscan lane(s)
@@ -1108,7 +1108,7 @@ readers: cti-vmscan
 file: vmscan
 
 key: VMSCAN_SCANS
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-jira cti-vmscan
 file: core
 file-why: wanted vmscan, also read by the appscan, digest, domains lane(s)
@@ -1126,13 +1126,13 @@ file: vmscan
 default: 30
 
 key: VM_ALLOW_TO
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-supplier cti-vmscan dev-run run-vmscan
 file: core
 file-why: wanted digest, also read by the appowners, appscan, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: WAS_ALLOW_TO
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appscan cti-mailer installer run-appscan
 file: core
 file-why: wanted appscan, also read by the appowners lane(s)
@@ -1156,7 +1156,7 @@ code-default: 0
 file: appscan
 
 key: WAS_TO
-section: 4. RECIPIENTS AND THE SEND GATE - required
+section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appscan cti-mailer installer run-appscan
 file: core
 file-why: wanted appscan, also read by the appowners lane(s)

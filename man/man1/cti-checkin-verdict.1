@@ -19,7 +19,8 @@ cti-checkin-verdict \- check the verdict a check-in beat ended with
 Every orchestrator check-in beat ends its final message with one JSON object,
 schema
 .BR cti-checkin/1 :
-an overall status, the state of each of the ten lanes, the alerts it sent, how
+an overall status, the state of each of the fourteen lanes (units) the beat
+accounts for, the alerts it sent, how
 many board and memory writes it made, what it deferred, and whether it saw
 injected instructions.
 .B run\-checkin

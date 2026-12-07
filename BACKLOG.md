@@ -187,6 +187,10 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   - vmscan: scan schedules that didn't launch, networks no scan reaches
   - supplier: requests whose form couldn't be read
   - mailbox: mail left with no processing record
+  - proton: Bridge unreachable, and Proton mail left out over `--max`
+  - mailbrief: messages the model could not sort, and mail over
+    `MAILBRIEF_MAX`
+  - mailclean: messages kept back, and moves that failed
 
   Each one adds a `[health]` table in place of `health_exempt`, and
   a report written with `internal/health`. When a lane's report covers what

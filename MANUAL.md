@@ -1,6 +1,6 @@
 ---
 title: "Agent Fleet: the manual"
-subtitle: "Scheduled lanes for a team's recurring chores, and the security lanes it ships with"
+subtitle: "Scheduled lanes for a team's recurring chores, and the security and mail lanes it ships with"
 ---
 
 # Agent Fleet: the manual
@@ -8,7 +8,8 @@ subtitle: "Scheduled lanes for a team's recurring chores, and the security lanes
 Everything about the fleet, in one place: what it is, how it is built and
 kept safe, how to install and run it, each lane, the day-to-day commands, and
 how to make it your own team's. The lanes described here are the security
-lanes the fleet ships with: the worked example of what a fleet does. On GitHub this page is the table of contents. `task
+lanes the fleet ships with (the worked example of what a fleet does), plus the
+Proton and personal mail lanes. On GitHub this page is the table of contents. `task
 manual:pdf` builds the whole manual into `MANUAL.pdf`, sized to read on a
 tablet.
 

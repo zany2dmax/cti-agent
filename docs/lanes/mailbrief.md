@@ -59,16 +59,17 @@ a loopback address; anything else is refused.
 
 ### Turning it on
 
-1. Set up Bridge and the proton lane's settings first
+1. Set up Bridge and the proton lane's settings (in `00-core.env`) first
    ([11q](proton.md#11q-the-proton-lane)): Bridge running as its own service,
    its certificate in `PROTON_BRIDGE_CERT`, and `PROTON_BRIDGE_USER` and
    `PROTON_BRIDGE_PASSWORD` stored. The rollup is sent from
    `PROTON_BRIDGE_USER`, through Bridge's SMTP server (`PROTON_SMTP_ADDR`,
    `127.0.0.1:1025` by default, with the same pinned certificate).
 2. In `/etc/cti-agent/fleet.d/mailbrief.env`, set `MAILBRIEF_TO` and
-   `MAILBRIEF_ALLOW_TO`, usually both your own address. Add your lists to
-   `00-core.env`: `MAILBRIEF_VIP` (always Needs you) and `MAILBRIEF_KNOWN`
-   (never Junk), as addresses or `@domain`s, and `MAILBRIEF_INTERESTS`.
+   `MAILBRIEF_ALLOW_TO`, usually both your own address, and
+   `MAILBRIEF_INTERESTS`. In `00-core.env`, uncomment and fill in your
+   lists: `MAILBRIEF_VIP` (always Needs you) and `MAILBRIEF_KNOWN` (never
+   Junk), as addresses or `@domain`s. The cleanup reads them too.
 3. Check it: `sudo cti-agent cti-mailbrief --check`.
 4. Rehearse: `sudo cti-agent run-mailbrief --dry-run` leaves the rollup in
    `/var/lib/cti-agent/dryrun/mailbrief/`. Then `--to-dev` sends it to
@@ -79,7 +80,8 @@ a loopback address; anything else is refused.
 Then, after a week of rollups you trust, turn on the cleanup:
 
 1. Create the folder in Proton (`Fleet-Junk` under Folders, or set
-   `MAILCLEAN_FOLDER`).
+   `MAILCLEAN_FOLDER` in `00-core.env`, where `MAILCLEAN_WAIT_HOURS` is
+   too).
 2. `sudo cti-agent cti-mailclean --check` (Bridge must offer IMAP MOVE).
 3. `sudo cti-agent cti-mailclean --dry-run` lists what it would move.
 4. Add `mailclean` to `FLEET_LANES`, then

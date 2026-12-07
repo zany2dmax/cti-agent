@@ -103,7 +103,9 @@ Default:\~\fB200\fR.
 loads the settings files
 .B FLEET_ENV_FILES
 names, as the other Go lanes do. The settings are in
-.IR fleet.d/proton.env .
+.I fleet.d/00\-core.env
+(commented out there with their defaults), because three lanes read them;
+the lane has no settings file of its own.
 .TP
 .B PROTON_BRIDGE_ADDR
 Bridge's IMAP address, a loopback IP and port.

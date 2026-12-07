@@ -51,7 +51,10 @@ conversation, not this skill.
 4. **Settings.**
    - Add the tool's settings to `fleet-kit/fleet/fleet.d.example/`, in its
      lane's file (`00-core.env` if several lanes read them), with a comment
-     saying what each is and that empty or `none` means off.
+     saying what each is and that empty or `none` means off. In `00-core.env`
+     write it commented out, with its default (`#NAME=default`): a new box's
+     copy sets only six settings, and `task lane:write` keeps the line as you
+     wrote it.
    - Add any secret to `settings.manifest` by hand as `secret: yes`, and a
      login as `credential: yes`.
    - Then run, and review the diff:
