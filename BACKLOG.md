@@ -196,6 +196,38 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   (`NAMES_ONLY` in `scripts/settings-manifest`); counting only real reads
   drops dozens of readers and moves 77 lines out of the example core file, so
   it needs an installer step that moves those settings on existing boxes.
+- **Split the repo: a base fleet, and lanes you pick (2026-12-07).** One repo
+  holds the base and all 13 lanes, so a box that wants one or two lanes
+  downloads, builds and installs every lane's code, and each new lane makes
+  that bigger. Instead: a base repo with the orchestrator, the wrappers,
+  `cti-mailer`, the installer, doctor, onboard, `fleet-config`, the shared
+  libraries and the generators, plus a repo (or directory) per lane holding
+  its manifest, runner, Go commands, agent prompt, units and tests. Picking a
+  lane downloads and enables only that lane: something like
+  `sudo cti-agent-lane add mailbrief --dry-run` / `--for-real`, then onboard
+  for its settings. What has to be solved first:
+  - Go's `internal/` rule: a lane in another module can't import
+    `cti-agent/internal/...`. The shared packages (graph, mailer, audit,
+    modelcall, health, ...) need a public, versioned API, and lane-only
+    packages (mailbrief, protonintake, supplier, ...) move out with their
+    lane. The no-dependency rule (`scripts/sbom.py`) has to allow first-party
+    lane modules.
+  - The generated files (`lanes.list`, `settings.manifest`,
+    `lane-settings.list`, `credentials.map`, the orchestrator notes in
+    `fleet/CLAUDE.md`) are made from every lane at build time. They'd be made
+    on the box from the lanes it has.
+  - Supply chain: today the box builds one exact, pinned commit, offline, as
+    root. Each lane needs the same: a pinned commit or signed tag, verified
+    before it is built, root-owned once installed, and a statement of the
+    base versions it works with.
+  - Releases and tests: a base release needs every published lane tested
+    against it, and the check-in eval needs the lanes a box runs. The company
+    mirror and the Prime scan each cover more than one repo.
+  - Upgrade: existing boxes move to the split layout with no change in which
+    lanes run (`FLEET_LANES` already says which).
+  Large, and a 3.0 (the upgrade needs the operator to act). The plan needs
+  designing before any of it is built, and "Settings files per system"
+  should land first: each lane then owns its own settings file.
 - **A health report for every other lane (2.1).** The contract shipped in
   2.0 (`internal/health`, the manifest's `[health]`, `fleet-health`, the org
   pack's `expected-gaps.txt`), and appscan has a report. The rest carry
