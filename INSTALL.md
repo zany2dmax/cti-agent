@@ -188,9 +188,10 @@ What each setting means: [RUNBOOK 11m](docs/guides/configuration.md#11m-checking
 
 ## 7. Claude Code for the check-in
 
-Three lanes call Claude: the check-in, supplier and mailbrief. Skip this
-step if `FLEET_LANES` names none of them. Without it, mailbrief lists every
-message as Not sorted, and supplier marks every request Unsure.
+Three lanes call Claude: the check-in, supplier and mailbrief. So does the
+digest when `TRIAGE_ENABLED=1` (advisory triage). Skip this step if
+`FLEET_LANES` names none of them. Without it, mailbrief lists every message
+as Not sorted, and supplier marks every request Unsure.
 
 **Install Claude Code system-wide**, from the signed dnf repository, version
 2.1.295 or later: the check-in refuses an older one, which would ignore the

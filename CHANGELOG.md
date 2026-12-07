@@ -42,7 +42,8 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 - **INSTALL says which lanes need Claude Code.** Step 7 said only the
   check-in calls Claude and could be skipped without it, so a box running
   only the Proton lanes had no `claude`, and its first rollup listed every
-  message as Not sorted. The supplier and mailbrief lanes call it too.
+  message as Not sorted. The supplier and mailbrief lanes call it too, and
+  so does the digest when `TRIAGE_ENABLED=1`.
 - **The installer checks outbound connectivity only for the lanes this box
   runs.** It dialled Microsoft, NVD, FIRST, CISA, MSRC and the two Patch
   Tuesday write-ups on every box, and Qualys, Jira, CrowdStrike, GoDaddy and
