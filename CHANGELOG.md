@@ -35,6 +35,24 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **The installer checks outbound connectivity only for the lanes this box
+  runs.** It dialled Microsoft, NVD, FIRST, CISA, MSRC and the two Patch
+  Tuesday write-ups on every box, and Qualys, Jira, CrowdStrike, GoDaddy and
+  Proofpoint whenever a setting named them, whatever `FLEET_LANES` said, so a
+  box running only the Proton lanes got warnings for hosts it never uses, and
+  a "QUALYS_BASE_URL is neither set nor stored" it did not need. Each host is
+  now checked only when a lane in `FLEET_LANES` reads the setting that uses
+  it (`lane-settings.list`), and the Patch Tuesday hosts only with that lane;
+  a box with no lanes dials nothing and says so. The port 25 note is shown
+  only with the domains lane. Tested in `fleet-kit/tests/test_fleet_lanes.py`,
+  with the dial stubbed so nothing leaves the machine.
+
+**Upgrade:** `sudo cti-agent-update --for-real`. Nothing else is required.
+
 ## 2.0.2 — 2026-12-07
 
 ### Fixed

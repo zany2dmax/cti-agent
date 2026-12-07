@@ -1106,14 +1106,42 @@ reach() {
     warn "$1:${2:-443} unreachable - check the Azure NSG or proxy"
   fi
 }
+# lane_reads KEY - a lane in FLEET_LANES reads KEY, as lane-settings.list
+# says. A host is checked only for a lane this box runs: a box with only the
+# Proton lanes has no use for Microsoft, Qualys or the CVE sources, and a
+# warning for one it cannot reach is noise. Without the list every lane in
+# use counts.
+LANE_SETTINGS_LIST="$SRC/fleet/lane-settings.list"
+lane_reads() {
+  local lane
+  [ -r "$LANE_SETTINGS_LIST" ] || { [ -n "$LANES_IN_USE" ]; return; }
+  for lane in ${LANES_IN_USE//,/ }; do
+    awk -F'\t' -v l="$lane" -v k="$1" '
+      !/^#/ && $1 == l { n = split($2 "," $3, a, ","); for (i = 1; i <= n; i++) if (a[i] == k) f = 1 }
+      END { exit !f }' "$LANE_SETTINGS_LIST" && return 0
+  done
+  return 1
+}
 bold "Outbound connectivity"
-# The fixed hosts every install needs: Microsoft (mail), NVD, FIRST (EPSS),
-# CISA (KEV), MSRC and the two Patch Tuesday write-ups.
-for host in login.microsoftonline.com graph.microsoft.com \
-            services.nvd.nist.gov api.first.org www.cisa.gov \
-            api.msrc.microsoft.com www.bleepingcomputer.com blog.qualys.com; do
-  reach "$host"
-done
+if [ -z "$LANES_IN_USE" ]; then
+  info "no lanes in use yet (FLEET_LANES unset): no outbound host checked"
+fi
+# The fixed hosts, each for the lanes that use it: Microsoft (Graph mail),
+# NVD, FIRST (EPSS) and CISA (KEV) for CVE enrichment, and MSRC and the two
+# write-ups for Patch Tuesday.
+if lane_reads CLIENT_ID; then
+  reach login.microsoftonline.com; reach graph.microsoft.com
+fi
+if lane_reads NVD_API_KEY; then
+  reach services.nvd.nist.gov; reach api.first.org; reach www.cisa.gov
+elif lane_in_use scout; then
+  reach www.cisa.gov
+fi
+if lane_in_use patchtuesday; then
+  for host in api.msrc.microsoft.com www.bleepingcomputer.com blog.qualys.com; do
+    reach "$host"
+  done
+fi
 # Then the hosts that depend on settings: the Qualys pod, Jira, and the
 # optional services, each only when its setting is filled in. A value that is
 # not a plain host name (an edit gone wrong, or a template placeholder) is
@@ -1150,9 +1178,9 @@ hostof() {
   fi
   urlhost "$v"
 }
-if [ -n "$(settings_files)" ]; then
+if [ -n "$(settings_files)" ] && [ -n "$LANES_IN_USE" ]; then
   checked=0
-  if [ "$(cfgval LOOKUP_PROVIDER)" != none ]; then
+  if [ "$(cfgval LOOKUP_PROVIDER)" != none ] && lane_reads QUALYS_BASE_URL; then
     if have QUALYS_BASE_URL; then
       reach_cfg "Qualys pod" "$(hostof QUALYS_BASE_URL)"; checked=1
     else
@@ -1160,25 +1188,30 @@ if [ -n "$(settings_files)" ]; then
     fi
   fi
   # Scoped tokens go through api.atlassian.com whatever JIRA_BASE_URL says.
-  if have JIRA_CLOUD_ID; then
+  if ! lane_reads JIRA_API_TOKEN; then
+    :
+  elif have JIRA_CLOUD_ID; then
     reach_cfg "Jira" api.atlassian.com; checked=1
   elif have JIRA_API_TOKEN; then
     reach_cfg "Jira" "$(hostof JIRA_BASE_URL)"; checked=1
   fi
-  if have FALCON_BASE_URL; then
+  if lane_reads FALCON_BASE_URL && have FALCON_BASE_URL; then
     reach_cfg "CrowdStrike" "$(hostof FALCON_BASE_URL)"; checked=1
   fi
-  if have GODADDY_PAT; then
+  if lane_reads GODADDY_PAT && have GODADDY_PAT; then
     reach_cfg "GoDaddy" api.godaddy.com; checked=1
   fi
-  if have POD_CLUSTER_ID; then
+  if lane_reads POD_CLUSTER_ID && have POD_CLUSTER_ID; then
     reach_cfg "Proofpoint on Demand log" logstream.proofpoint.com; checked=1
   fi
-  if have ANTHROPIC_API_KEY || have ANTHROPIC_AUTH_TOKEN || have CLAUDE_CODE_OAUTH_TOKEN; then
-    reach_cfg "Claude (check-in)" api.anthropic.com; checked=1
+  if { lane_reads CLAUDE_CODE_OAUTH_TOKEN || lane_reads ANTHROPIC_API_KEY; } &&
+     { have ANTHROPIC_API_KEY || have ANTHROPIC_AUTH_TOKEN || have CLAUDE_CODE_OAUTH_TOKEN; }; then
+    reach_cfg "Claude" api.anthropic.com; checked=1
   fi
-  [ "$checked" = 1 ] || info "nothing in the settings names a further host to check yet"
-  info "port 25 for the domains lane's SMTP probe: RUNBOOK section 4b"
+  [ "$checked" = 1 ] || info "nothing in the settings names a further host for these lanes"
+  if lane_in_use domains; then info "port 25 for the domains lane's SMTP probe: RUNBOOK section 4b"; fi
+elif [ -z "$LANES_IN_USE" ]; then
+  :
 else
   info "no readable $CONF_DIR/fleet.d - the hosts the settings name were not checked"
 fi

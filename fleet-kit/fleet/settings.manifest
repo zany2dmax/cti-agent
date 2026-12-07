@@ -153,7 +153,7 @@ file: core
 
 key: CLIENT_ID
 section: 1. MICROSOFT GRAPH - required
-readers: cti-agent cti-alert cti-appreport cti-appscan cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-supplier cti-vmscan dev-run run-appscan
+readers: cti-agent cti-alert cti-appreport cti-appscan cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-supplier cti-vmscan dev-run installer run-appscan
 credential: yes
 required: always
 
@@ -749,7 +749,7 @@ file: vmscan
 
 key: NVD_API_KEY
 section: 6. ENRICHMENT
-readers: cti-enrich cti-mailer dev-run
+readers: cti-enrich cti-mailer dev-run installer
 secret: yes
 
 key: OWNER_ALLOW_DOMAINS

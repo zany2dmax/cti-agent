@@ -322,13 +322,74 @@ class FleetConfig(unittest.TestCase):
         self.assertEqual(missing(self.check("", m)), set())
         self.assertIn("SUBNETS_SHEET", missing(self.check("FLEET_LANES=digest,vmscan\n", m)))
         self.assertNotIn("SUBNETS_SHEET", missing(self.check("FLEET_LANES=digest, scout\n", m)))
-        # Core settings are required whatever the lanes, once there is one.
+        # A core setting is required by the lanes that read it (2.0.2): scout
+        # reads GRAPH_MAILBOX, the Proton lanes do not.
         self.assertIn("GRAPH_MAILBOX", missing(self.check("FLEET_LANES=scout\n", m)))
+        self.assertNotIn("GRAPH_MAILBOX", missing(self.check("FLEET_LANES=proton,mailbrief,mailclean\n", m)))
 
     def test_a_name_that_is_no_lane_is_a_problem(self):
         r = self.check("FLEET_LANES=digest,nosuch\n", self.manifest())
         self.assertEqual(r["unknown_lanes"], ["nosuch"])
         self.assertEqual(self.check("FLEET_LANES=digest\n", self.manifest())["unknown_lanes"], [])
+
+
+def connectivity_block():
+    """The installer's outbound connectivity section, to run on its own."""
+    text = INSTALLER.read_text(encoding="utf-8")
+    return text[text.index("# reach HOST [PORT] - one TCP connect"):text.index("# ────────────────────────────────────────────────────────── the Go agent")]
+
+
+class OutboundConnectivity(unittest.TestCase):
+    """The installer dials a host only for a lane this box runs. timeout is
+    stubbed: it records the host it was asked to dial and fails, so nothing
+    leaves the machine."""
+
+    def dialled(self, lanes, settings=""):
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = tmp / "00-core.env"
+        env.write_text(settings)
+        stubs = f"""
+SRC={FLEET.parent}
+CONF_DIR={tmp}
+CREDSTORE_DIR={tmp}/none
+LANES_IN_USE={lanes!r}
+lane_in_use() {{ case ",$LANES_IN_USE," in *",$1,"*) return 0 ;; esac; return 1; }}
+settings_files() {{ echo {str(env)!r}; }}
+cfgval() {{ sed -n "s/^$1=//p" {str(env)!r} | tail -1; }}
+timeout() {{ echo "DIAL $6"; return 1; }}
+bold() {{ :; }}; ok() {{ :; }}; warn() {{ echo "WARN $*"; }}; info() {{ echo "INFO $*"; }}
+"""
+        r = subprocess.run(["bash", "-c", stubs + connectivity_block()], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {ln.split()[1] for ln in r.stdout.splitlines() if ln.startswith("DIAL ")}, r.stdout
+
+    def test_no_lanes_dials_nothing(self):
+        hosts, out = self.dialled("", "QUALYS_BASE_URL=https://qualysapi.qg2.apps.qualys.com\n")
+        self.assertEqual(hosts, set())
+        self.assertIn("no outbound host checked", out)
+        self.assertNotIn("WARN", out)
+
+    def test_the_proton_lanes_dial_only_claude(self):
+        hosts, out = self.dialled("proton,mailbrief,mailclean",
+                                  "LOOKUP_PROVIDER=qualys\nGODADDY_PAT=x\nCLAUDE_CODE_OAUTH_TOKEN=x\n")
+        self.assertEqual(hosts, {"api.anthropic.com"})
+        self.assertNotIn("QUALYS_BASE_URL", out)
+        self.assertNotIn("port 25", out)
+
+    def test_the_digest_and_patch_tuesday_lanes_dial_their_hosts(self):
+        hosts, out = self.dialled("digest,patchtuesday", "QUALYS_BASE_URL=https://qualysapi.qg2.apps.qualys.com\n")
+        for h in ("login.microsoftonline.com", "graph.microsoft.com", "services.nvd.nist.gov", "api.first.org",
+                  "www.cisa.gov", "api.msrc.microsoft.com", "www.bleepingcomputer.com", "blog.qualys.com",
+                  "qualysapi.qg2.apps.qualys.com"):
+            self.assertIn(h, hosts)
+        self.assertNotIn("api.godaddy.com", hosts)
+
+    def test_the_domains_lane_dials_its_registrar(self):
+        hosts, out = self.dialled("domains", "GODADDY_PAT=x\nLOOKUP_PROVIDER=none\n")
+        self.assertIn("api.godaddy.com", hosts)
+        self.assertNotIn("api.msrc.microsoft.com", hosts)
+        self.assertIn("port 25", out)
 
 
 if __name__ == "__main__":
