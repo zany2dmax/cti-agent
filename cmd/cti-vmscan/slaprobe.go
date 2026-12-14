@@ -62,11 +62,18 @@ func doSLAProbe(cfg config.Config, sevFlag string, kbN int) int {
 	now := time.Now().UTC()
 	w := os.Stdout
 	failed := false
+	include := vmscan.ParseTagList(os.Getenv("VMSCAN_SLA_TAGS_INCLUDE"))
+	exclude := vmscan.ParseTagList(os.Getenv("VMSCAN_SLA_TAGS_EXCLUDE"))
+	scope := "every asset (VMSCAN_SLA_TAGS_INCLUDE and _EXCLUDE are not set)"
+	if len(include)+len(exclude) > 0 {
+		scope = fmt.Sprintf("assets tagged %s, not %s", tagWords(include, "all of"), tagWords(exclude, "any of"))
+	}
 
 	pass := func(superseded bool) (*vmscan.SLAProbe, string) {
 		p := vmscan.NewSLAProbe(now)
 		pages, complete, err := fetchDets(ctx, cfg.QualysBaseURL, cfg.QualysUsername, cfg.QualysPassword,
-			vmscan.DetectionQuery{Severities: sevs, FilterSuperseded: superseded}, p.Add)
+			vmscan.DetectionQuery{Severities: sevs, FilterSuperseded: superseded,
+				TagsInclude: include, TagsExclude: exclude}, p.Add)
 		switch {
 		case err != nil:
 			failed = true
@@ -83,6 +90,7 @@ func doSLAProbe(cfg config.Config, sevFlag string, kbN int) int {
 	all, status := pass(false)
 	_, _ = fmt.Fprintf(w, "SLA probe %s: confirmed detections, status New/Active/Re-Opened, severities %s\n",
 		now.Format("2006-01-02"), joinInts(sevs))
+	_, _ = fmt.Fprintf(w, "scope: %s\n", scope)
 	_, _ = fmt.Fprintf(w, "detections read: %s\n", status)
 	if all == nil {
 		return exitErr
@@ -161,19 +169,16 @@ func writeKB(w io.Writer, top []vmscan.QIDCount, vulns []vmscan.KBVuln, paths ma
 	for _, v := range vulns {
 		byQID[v.QID] = v
 	}
-	_, _ = fmt.Fprintf(w, "  %-8s %3s %6s %-5s %-6s %-24s %s\n", "QID", "sev", "hosts", "patch", "latest", "vendor refs", "title")
+	_, _ = fmt.Fprintf(w, "  %-8s %3s %6s %-5s %-28s %-24s %s\n", "QID", "sev", "hosts", "patch", "software", "vendor refs", "title")
 	for _, t := range top {
 		v, ok := byQID[t.QID]
 		if !ok {
 			_, _ = fmt.Fprintf(w, "  %-8d %3d %6d (not in the KnowledgeBase answer)\n", t.QID, t.Severity, t.Hosts)
 			continue
 		}
-		latest := "no"
-		if v.Latest {
-			latest = "yes"
-		}
-		_, _ = fmt.Fprintf(w, "  %-8d %3d %6d %-5s %-6s %-24s %s\n", t.QID, t.Severity, t.Hosts,
-			v.Patchable, latest, clip(strings.Join(v.VendorRefs, ","), 24), clip(safelog.Line(v.Title), 70))
+		_, _ = fmt.Fprintf(w, "  %-8d %3d %6d %-5s %-28s %-24s %s\n", t.QID, t.Severity, t.Hosts,
+			v.Patchable, clip(safelog.Line(strings.Join(v.Software, ",")), 28),
+			clip(strings.Join(v.VendorRefs, ","), 24), clip(safelog.Line(v.Title), 70))
 		if len(v.Superseded) > 0 {
 			_, _ = fmt.Fprintf(w, "  %-8s supersedence: %s\n", "", clip(safelog.Line(strings.Join(v.Superseded, "; ")), 100))
 		}
@@ -220,4 +225,12 @@ func clip(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// tagWords names a tag list for the scope line: "none" when empty.
+func tagWords(tags []string, how string) string {
+	if len(tags) == 0 {
+		return "none"
+	}
+	return how + " " + strings.Join(tags, ", ")
 }

@@ -45,9 +45,13 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   most widespread QIDs in the KnowledgeBase to show which fields could group
   QIDs that one patch fixes. It prints QIDs and titles, never a host.
   `--sla-severities` (default 3,4,5) and `--sla-kb` (default 25) shape it.
+  `VMSCAN_SLA_TAGS_INCLUDE` / `VMSCAN_SLA_TAGS_EXCLUDE` (vmscan.env) limit it
+  to the assets your VMDR dashboard counts, for example the agent tag, so an
+  asset seen by both a scan and its agent is not counted twice.
   Nothing files tickets yet; the probe's output decides how they are grouped.
 
-  **Upgrade:** nothing. After updating, run
+  **Upgrade:** set `VMSCAN_SLA_TAGS_INCLUDE` (and `_EXCLUDE` if your
+  dashboard excludes a tag) in `/etc/cti-agent/fleet.d/vmscan.env`, then run
   `sudo cti-agent cti-vmscan --sla-probe` once and keep the output.
 
 ### Fixed

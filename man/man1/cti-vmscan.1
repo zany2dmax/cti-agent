@@ -169,6 +169,11 @@ all of it works, 1 otherwise.
 Read-only groundwork for the out-of-SLA tickets: read every confirmed open
 detection (status New, Active or Re-Opened) for the
 .B \-\-sla\-severities
+on the assets
+.B VMSCAN_SLA_TAGS_INCLUDE
+and
+.B VMSCAN_SLA_TAGS_EXCLUDE
+select (every asset when both are unset; the output's scope line says which)
 from the Qualys Host Detection API, and print counts by severity and by days
 since first found (0\-30, 31\-60, 61\-90, 91\-180, 181\-365, over 365). It reads
 them a second time with Qualys's
@@ -177,9 +182,8 @@ and prints how many detections and QIDs that filter removes. Then it looks up
 the
 .B \-\-sla\-kb
 most widespread QIDs in the KnowledgeBase and prints, for each, its title,
-whether Qualys marks it patchable, its vendor references, any supersedence
-information, and whether the solution says to move to the latest version,
-followed by a census of every KnowledgeBase field those entries carry. It
+whether Qualys marks it patchable, the software (vendor/product) it names, its
+vendor references and any supersedence information, followed by a census of every KnowledgeBase field those entries carry. It
 prints QIDs and titles but never a host name, address or Qualys host id, so
 the output can be shared. It changes nothing. It can take several minutes on
 a large estate; the Qualys rate limiter paces it. Exits 1 if either pass or the
@@ -317,6 +321,15 @@ Optional notes from cross-checks, for the network team. Default
 .TP
 .B VMSCAN_GAP_TEAMS
 Who the report asks why a network is not scanned. Default: the network team.
+.TP
+.B VMSCAN_SLA_TAGS_INCLUDE
+Qualys tag names, comma-separated: the out-of-SLA work counts only assets
+carrying every one of them. Use the scope your VMDR dashboard uses (the agent
+tag, typically), so an asset found by both a scan and its agent is not counted
+twice. Unset: every asset.
+.TP
+.B VMSCAN_SLA_TAGS_EXCLUDE
+Qualys tag names, comma-separated: an asset carrying any of them is left out.
 .TP
 .B VMSCAN_USER_OCTET
 The third octet that marks a location's user network: its 10.X.<octet>

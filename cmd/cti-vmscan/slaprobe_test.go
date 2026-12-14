@@ -48,13 +48,15 @@ func stubProbe(t *testing.T, complete bool) *[]vmscan.DetectionQuery {
 	}
 	fetchKB = func(_ context.Context, _, _, _ string, qids []int) ([]vmscan.KBVuln, map[string]int, error) {
 		return []vmscan.KBVuln{{QID: 90001, Title: "Example Browser Multiple Vulnerabilities", Patchable: "1",
-			Latest: true, VendorRefs: []string{"EXB-2026-01"}}}, map[string]int{"QID": 1}, nil
+			Software: []string{"example/browser"}, VendorRefs: []string{"EXB-2026-01"}}}, map[string]int{"QID": 1}, nil
 	}
 	return &asked
 }
 
 func TestSLAProbePrintsCountsNeverHosts(t *testing.T) {
 	asked := stubProbe(t, true)
+	t.Setenv("VMSCAN_SLA_TAGS_INCLUDE", "Agent Tag")
+	t.Setenv("VMSCAN_SLA_TAGS_EXCLUDE", "Skip A, Skip B")
 	cfg := config.Config{QualysBaseURL: "https://qualysapi.example.com", QualysUsername: "u"}
 	code, out, _ := probeOut(t, cfg, "5,4", 25)
 	if code != exitOK {
@@ -66,14 +68,31 @@ func TestSLAProbePrintsCountsNeverHosts(t *testing.T) {
 	if got := (*asked)[0].Severities; len(got) != 2 || got[0] != 4 || got[1] != 5 {
 		t.Errorf("severities = %v", got)
 	}
+	for _, dq := range *asked {
+		if len(dq.TagsInclude) != 1 || dq.TagsInclude[0] != "Agent Tag" || len(dq.TagsExclude) != 2 {
+			t.Errorf("both passes must carry the scope: %+v", dq)
+		}
+	}
 	for _, want := range []string{"hosts 2, detections 3, distinct QIDs 2", "1 fewer, 33.3%",
-		"EXB-2026-01", "Example Browser", "181-365"} {
+		"EXB-2026-01", "Example Browser", "181-365", "example/browser",
+		"scope: assets tagged all of Agent Tag, not any of Skip A, Skip B"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "host-secret") {
 		t.Errorf("output names a host:\n%s", out)
+	}
+}
+
+func TestSLAProbeSaysWhenItIsUnscoped(t *testing.T) {
+	asked := stubProbe(t, true)
+	t.Setenv("VMSCAN_SLA_TAGS_INCLUDE", "")
+	t.Setenv("VMSCAN_SLA_TAGS_EXCLUDE", "")
+	cfg := config.Config{QualysBaseURL: "https://qualysapi.example.com", QualysUsername: "u"}
+	_, out, _ := probeOut(t, cfg, "5", 0)
+	if !strings.Contains(out, "scope: every asset") || len((*asked)[0].TagsInclude) != 0 {
+		t.Errorf("unscoped run:\n%s", out)
 	}
 }
 

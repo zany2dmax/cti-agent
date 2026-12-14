@@ -39,10 +39,12 @@ type Detection struct {
 
 // DetectionQuery is what FetchDetections asks Qualys for.
 type DetectionQuery struct {
-	Severities       []int // 1-5; required
-	FilterSuperseded bool  // filter_superseded_qids=1
-	PageHosts        int   // truncation_limit; default 500
-	MaxPages         int   // stop after this many pages; default 1000
+	Severities       []int    // 1-5; required
+	FilterSuperseded bool     // filter_superseded_qids=1
+	TagsInclude      []string // only assets carrying every one of these tags (by name)
+	TagsExclude      []string // and none of these
+	PageHosts        int      // truncation_limit; default 500
+	MaxPages         int      // stop after this many pages; default 1000
 }
 
 type xmlDetectionPage struct {
@@ -153,6 +155,21 @@ func FetchDetections(ctx context.Context, baseURL, username, password string, dq
 	q.Set("truncation_limit", strconv.Itoa(dq.PageHosts))
 	if dq.FilterSuperseded {
 		q.Set("filter_superseded_qids", "1")
+	}
+	// The asset scope the VMDR dashboard uses (agent assets, less an excluded
+	// tag). Without it, an asset found by both a scan and its agent is
+	// counted twice.
+	if len(dq.TagsInclude) > 0 || len(dq.TagsExclude) > 0 {
+		q.Set("use_tags", "1")
+		q.Set("tag_set_by", "name")
+		if len(dq.TagsInclude) > 0 {
+			q.Set("tag_include_selector", "all")
+			q.Set("tag_set_include", strings.Join(dq.TagsInclude, ","))
+		}
+		if len(dq.TagsExclude) > 0 {
+			q.Set("tag_exclude_selector", "any")
+			q.Set("tag_set_exclude", strings.Join(dq.TagsExclude, ","))
+		}
 	}
 	for {
 		if pages == dq.MaxPages {
@@ -279,8 +296,8 @@ type KBVuln struct {
 	Category   string
 	Patchable  string
 	VendorRefs []string
+	Software   []string // "vendor/product" from SOFTWARE_LIST, lower case
 	Superseded []string // text of any element whose name mentions SUPERSED
-	Latest     bool     // the solution says to move to the latest version
 }
 
 // ParseKB reads the KnowledgeBase list API. paths counts, for each element
@@ -293,7 +310,7 @@ func ParseKB(body []byte) (vulns []KBVuln, paths map[string]int, err error) {
 	var cur *KBVuln
 	var seen map[string]bool
 	var text strings.Builder
-	var code, msg string
+	var code, msg, swVendor, swProduct string
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -335,8 +352,15 @@ func ParseKB(body []byte) (vulns []KBVuln, paths map[string]int, err error) {
 					cur.Patchable = v
 				case p == "VENDOR_REFERENCE_LIST/VENDOR_REFERENCE/ID":
 					cur.VendorRefs = append(cur.VendorRefs, v)
-				case p == "SOLUTION":
-					cur.Latest = mentionsLatest(v)
+				case p == "SOFTWARE_LIST/SOFTWARE/VENDOR":
+					swVendor = strings.ToLower(v)
+				case p == "SOFTWARE_LIST/SOFTWARE/PRODUCT":
+					swProduct = strings.ToLower(v)
+				case p == "SOFTWARE_LIST/SOFTWARE":
+					if swVendor != "" || swProduct != "" {
+						cur.Software = append(cur.Software, swVendor+"/"+swProduct)
+					}
+					swVendor, swProduct = "", ""
 				case strings.Contains(p, "SUPERSED") && v != "":
 					cur.Superseded = append(cur.Superseded, v)
 				}
@@ -365,12 +389,6 @@ func kbPath(stack []string) string {
 	return ""
 }
 
-func mentionsLatest(solution string) bool {
-	s := strings.ToLower(solution)
-	return strings.Contains(s, "latest version") || strings.Contains(s, "latest release") ||
-		strings.Contains(s, "most recent version")
-}
-
 // FetchKB reads the KnowledgeBase entries for qids, with every detail.
 func FetchKB(ctx context.Context, baseURL, username, password string, qids []int) ([]KBVuln, map[string]int, error) {
 	ids := make([]string, len(qids))
@@ -386,4 +404,17 @@ func FetchKB(ctx context.Context, baseURL, username, password string, qids []int
 		return nil, nil, err
 	}
 	return ParseKB(body)
+}
+
+// ParseTagList reads a comma-separated list of Qualys tag names, as the
+// VMSCAN_SLA_TAGS_* settings hold them. The API takes the list
+// comma-separated, so a name cannot itself hold a comma.
+func ParseTagList(v string) []string {
+	var out []string
+	for _, f := range strings.Split(v, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }

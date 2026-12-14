@@ -96,13 +96,17 @@ func TestFetchDetectionsFollowsPagesAndAsksForConfirmedOpen(t *testing.T) {
 	defer srv.Close()
 	var got []Detection
 	pages, complete, err := FetchDetections(context.Background(), srv.URL, "u", "p",
-		DetectionQuery{Severities: []int{4, 5}, FilterSuperseded: true}, func(d []Detection) { got = append(got, d...) })
+		DetectionQuery{Severities: []int{4, 5}, FilterSuperseded: true,
+			TagsInclude: []string{"Agent Tag"}, TagsExclude: []string{"Skip A", "Skip B"}},
+		func(d []Detection) { got = append(got, d...) })
 	if err != nil || !complete || pages != 2 || len(got) != 2 {
 		t.Fatalf("pages=%d complete=%v err=%v got=%d", pages, complete, err, len(got))
 	}
 	first := queries[0]
 	for _, want := range []string{"include_vuln_type=confirmed", "severities=4%2C5", "filter_superseded_qids=1",
-		"status=New%2CActive%2CRe-Opened", "show_results=0"} {
+		"status=New%2CActive%2CRe-Opened", "show_results=0", "use_tags=1", "tag_set_by=name",
+		"tag_include_selector=all", "tag_set_include=Agent+Tag", "tag_exclude_selector=any",
+		"tag_set_exclude=Skip+A%2CSkip+B"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("first query %q lacks %s", first, want)
 		}
@@ -167,6 +171,8 @@ func TestParseKB(t *testing.T) {
 	body := `<KNOWLEDGE_BASE_VULN_LIST_OUTPUT><RESPONSE><VULN_LIST>
 <VULN><QID>90001</QID><TITLE><![CDATA[Example Browser Prior to 1.2 Multiple Vulnerabilities]]></TITLE>
 <CATEGORY>Local</CATEGORY><PATCHABLE>1</PATCHABLE>
+<SOFTWARE_LIST><SOFTWARE><PRODUCT><![CDATA[Browser]]></PRODUCT><VENDOR><![CDATA[Example]]></VENDOR></SOFTWARE>
+<SOFTWARE><VENDOR>example</VENDOR><PRODUCT>browser_esr</PRODUCT></SOFTWARE></SOFTWARE_LIST>
 <VENDOR_REFERENCE_LIST><VENDOR_REFERENCE><ID><![CDATA[EXB-2026-01]]></ID><URL>https://vendor.example/a</URL></VENDOR_REFERENCE></VENDOR_REFERENCE_LIST>
 <SOLUTION><![CDATA[Customers are advised to upgrade to the latest version.]]></SOLUTION>
 <SUPERSEDED_BY><QID>90009</QID></SUPERSEDED_BY></VULN>
@@ -180,19 +186,42 @@ func TestParseKB(t *testing.T) {
 		t.Fatalf("got %d vulns", len(vulns))
 	}
 	v := vulns[0]
-	if v.QID != 90001 || v.Patchable != "1" || !v.Latest || len(v.VendorRefs) != 1 || v.VendorRefs[0] != "EXB-2026-01" {
+	if v.QID != 90001 || v.Patchable != "1" || len(v.VendorRefs) != 1 || v.VendorRefs[0] != "EXB-2026-01" {
 		t.Errorf("first = %+v", v)
+	}
+	// Either element order, lower-cased, one entry per SOFTWARE.
+	if strings.Join(v.Software, " ") != "example/browser example/browser_esr" {
+		t.Errorf("software = %q", v.Software)
 	}
 	if len(v.Superseded) != 1 || v.Superseded[0] != "90009" {
 		t.Errorf("supersedence = %v", v.Superseded)
 	}
-	if vulns[1].Latest {
-		t.Error("'Apply the fix' read as latest version")
+	if len(vulns[1].Software) != 0 {
+		t.Errorf("no SOFTWARE_LIST read as %q", vulns[1].Software)
 	}
 	if paths["QID"] != 2 || paths["VENDOR_REFERENCE_LIST/VENDOR_REFERENCE/ID"] != 1 || paths["SUPERSEDED_BY/QID"] != 1 {
 		t.Errorf("paths = %v", paths)
 	}
 	if _, _, err := ParseKB([]byte(`<SIMPLE_RETURN><RESPONSE><CODE>1960</CODE><TEXT>rate</TEXT></RESPONSE></SIMPLE_RETURN>`)); err == nil {
 		t.Error("a refusal was not an error")
+	}
+}
+
+func TestNoTagsMeansNoTagParameters(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		_, _ = fmt.Fprint(w, detPage(""))
+	}))
+	defer srv.Close()
+	if _, _, err := FetchDetections(context.Background(), srv.URL, "u", "p",
+		DetectionQuery{Severities: []int{5}}, func([]Detection) {}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(query, "tag") {
+		t.Errorf("tag parameters without tags: %s", query)
+	}
+	if got := ParseTagList(" Agent Tag ,, Other "); len(got) != 2 || got[0] != "Agent Tag" || got[1] != "Other" {
+		t.Errorf("ParseTagList = %q", got)
 	}
 }
