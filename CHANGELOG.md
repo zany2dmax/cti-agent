@@ -37,6 +37,19 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ## Unreleased
 
+### Added
+
+- **`cti-vmscan --sla-probe`, groundwork for out-of-SLA tickets.** Read-only.
+  It counts every confirmed open detection by severity and by days since
+  first found, again with Qualys's superseded-QID filter, and looks up the
+  most widespread QIDs in the KnowledgeBase to show which fields could group
+  QIDs that one patch fixes. It prints QIDs and titles, never a host.
+  `--sla-severities` (default 3,4,5) and `--sla-kb` (default 25) shape it.
+  Nothing files tickets yet; the probe's output decides how they are grouped.
+
+  **Upgrade:** nothing. After updating, run
+  `sudo cti-agent cti-vmscan --sla-probe` once and keep the output.
+
 ### Fixed
 
 - **INSTALL says which lanes need Claude Code.** Step 7 said only the

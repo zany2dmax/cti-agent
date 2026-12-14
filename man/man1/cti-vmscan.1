@@ -34,6 +34,12 @@ cti-vmscan \- combine the week's Qualys VM scan-result notices into one report
 .B cti-vmscan \-\-commit\-seen
 .I FILE
 .PP
+.B cti-vmscan \-\-sla\-probe
+.RB [ \-\-sla\-severities
+.IR LIST ]
+.RB [ \-\-sla\-kb
+.IR N ]
+.PP
 .B sudo cti\-agent cti\-vmscan
 .RI [ options ]
 .SH DESCRIPTION
@@ -158,6 +164,37 @@ writes nothing, and prints counts only, never a network, group or scan name,
 because the heartbeat runs it. A coverage input that is not configured is a
 failure, since that check is what holds this lane's timer off. Exits 0 when
 all of it works, 1 otherwise.
+.TP
+.B \-\-sla\-probe
+Read-only groundwork for the out-of-SLA tickets: read every confirmed open
+detection (status New, Active or Re-Opened) for the
+.B \-\-sla\-severities
+from the Qualys Host Detection API, and print counts by severity and by days
+since first found (0\-30, 31\-60, 61\-90, 91\-180, 181\-365, over 365). It reads
+them a second time with Qualys's
+.B filter_superseded_qids
+and prints how many detections and QIDs that filter removes. Then it looks up
+the
+.B \-\-sla\-kb
+most widespread QIDs in the KnowledgeBase and prints, for each, its title,
+whether Qualys marks it patchable, its vendor references, any supersedence
+information, and whether the solution says to move to the latest version,
+followed by a census of every KnowledgeBase field those entries carry. It
+prints QIDs and titles but never a host name, address or Qualys host id, so
+the output can be shared. It changes nothing. It can take several minutes on
+a large estate; the Qualys rate limiter paces it. Exits 1 if either pass or the
+KnowledgeBase lookup could not be read in full (the counts are then floors).
+.TP
+.BI \-\-sla\-severities " LIST"
+With
+.BR \-\-sla\-probe :
+the severities to read, comma-separated, 1\-5. Default 3,4,5.
+.TP
+.BI \-\-sla\-kb " N"
+With
+.BR \-\-sla\-probe :
+how many of the most widespread QIDs to look up in the KnowledgeBase, 0\-200;
+0 skips the lookup. Default 25.
 .TP
 .BI \-\-since " DURATION"
 How far back to look for scan-result notices. Default 168h.
@@ -347,12 +384,29 @@ error.
 The mailbox could not be read, a file could not be written, or the processed
 log does not parse. With
 .BR \-\-check :
-any of its checks failed.
+any of its checks failed. With
+.BR \-\-sla\-probe :
+a pass or the KnowledgeBase lookup was not read in full.
+.TP
+.B 2
+With
+.BR \-\-sla\-probe :
+a bad
+.B \-\-sla\-severities
+or
+.B \-\-sla\-kb
+value.
 .SH EXAMPLES
 Render this week's report without sending it:
 .PP
 .EX
 sudo cti\-agent cti\-vmscan \-\-out /tmp/vm.html \-\-text\-out /tmp/vm.txt
+.EE
+.PP
+Count what the out-of-SLA tickets would work from, Sev 3 to 5:
+.PP
+.EX
+sudo cti\-agent cti\-vmscan \-\-sla\-probe | tee /tmp/sla\-probe.txt
 .EE
 .SH SEE ALSO
 .BR run\-vmscan (1),

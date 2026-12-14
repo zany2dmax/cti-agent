@@ -47,8 +47,9 @@ import (
 )
 
 const (
-	exitOK  = 0
-	exitErr = 1
+	exitOK    = 0
+	exitErr   = 1
+	exitUsage = 2
 )
 
 func main() { os.Exit(run()) }
@@ -91,6 +92,14 @@ func run() int {
 	stampTicket := flag.String("stamp-ticket", "",
 		"fill the ticket slot in the --out and --text-out reports already written, from this "+
 			"cti-jira --vmscan-fixes --ref-out file (missing or unreadable: the line says the status is unavailable); then exit")
+	slaProbe := flag.Bool("sla-probe", false,
+		"read-only: count every confirmed open detection by severity and age since first found, "+
+			"with and without Qualys's superseded-QID filter, and show which KnowledgeBase fields could "+
+			"group QIDs one patch fixes; prints counts, QIDs and titles, never a host; then exit")
+	slaSeverities := flag.String("sla-severities", "3,4,5",
+		"with --sla-probe: the severities to read, comma-separated, 1-5")
+	slaKB := flag.Int("sla-kb", 25,
+		"with --sla-probe: how many of the most widespread QIDs to look up in the KnowledgeBase (0 skips it)")
 	flag.Parse()
 
 	if *commitSeen != "" {
@@ -115,6 +124,9 @@ func run() int {
 	}
 	if *check {
 		return doCheck(cfg, *scansFlag)
+	}
+	if *slaProbe {
+		return doSLAProbe(cfg, *slaSeverities, *slaKB)
 	}
 	expected := expectedScans(*scansFlag)
 
@@ -254,6 +266,8 @@ var (
 	fetchGroups    = netmap.FetchGroups
 	fetchScans     = vmscan.FetchScans
 	fetchSchedules = vmscan.FetchSchedules
+	fetchDets      = vmscan.FetchDetections
+	fetchKB        = vmscan.FetchKB
 )
 
 // doCheck answers "would the weekly get its inputs?" without reading the

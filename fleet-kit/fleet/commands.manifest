@@ -366,6 +366,9 @@ flag: --fixes-out STRING | write the spreadsheet rows the network team has to co
 flag: --commit-seen FILE | record a --seen-out file in the processed log the mailbox cleanup reads, then exit
 flag: --ticket-slot | leave a slot after the network team's sections for --stamp-ticket to fill with the spreadsheet ticket
 flag: --stamp-ticket FILE | fill the ticket slot in the --out and --text-out reports already written, from this cti-jira --vmscan-fixes --ref-out file (missing or unreadable: the line says the status is unavailable); then exit
+flag: --sla-probe | read-only: count every confirmed open detection by severity and age since first found, with and without Qualys's superseded-QID filter, and show which KnowledgeBase fields could group QIDs one patch fixes; prints counts, QIDs and titles, never a host; then exit
+flag: --sla-severities STRING | with --sla-probe: the severities to read, comma-separated, 1-5
+flag: --sla-kb INT | with --sla-probe: how many of the most widespread QIDs to look up in the KnowledgeBase (0 skips it)
 
 
 command: fleet-board
