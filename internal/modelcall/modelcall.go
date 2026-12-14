@@ -42,6 +42,39 @@ type ModelCall struct {
 	MaxInput     int           // refuse inputs larger than this many bytes; 0 = 64 KiB
 }
 
+// ErrCredential means the CLI was refused at login: the token or key is
+// missing, invalid, expired or revoked. Every later call in the same run will
+// be refused the same way, so a caller with a list to work through stops
+// calling instead of logging the same 401 once per item (a mailbrief run on a
+// box with a bad token printed it for every message in the intake).
+// Wrapped, so the message still says what the CLI said.
+var ErrCredential = errors.New("the Claude credential was refused")
+
+// refusedMarks are the CLI's words for a refused login, lower-cased. What a
+// real 401 printed: "Failed to authenticate. API Error: 401 OAuth access
+// token is invalid." A 403 is left out on purpose: it can mean one model is
+// not allowed while another is.
+var refusedMarks = []string{
+	"failed to authenticate",
+	"api error: 401",
+	"authentication_error",
+	"invalid api key",
+	"please run /login",
+}
+
+// refused reports whether the CLI's answer or stderr says the login failed.
+func refused(texts ...string) bool {
+	for _, t := range texts {
+		t = strings.ToLower(t)
+		for _, m := range refusedMarks {
+			if strings.Contains(t, m) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Usage is what one call cost.
 type Usage struct {
 	InputTokens  int     `json:"input_tokens"`
@@ -148,6 +181,12 @@ func (m ModelCall) Run(ctx context.Context, input string) (string, Usage, error)
 		return "", u, errors.New("the run timed out while the model was answering")
 	case ctx.Err() != nil:
 		return "", u, fmt.Errorf("the model did not answer within %s", timeout)
+	case (runErr != nil || env.IsError) && refused(env.Result, errb.String()):
+		detail := env.Result
+		if strings.TrimSpace(detail) == "" {
+			detail = errb.String()
+		}
+		return "", u, fmt.Errorf("%w: %s", ErrCredential, safelog.LineMax(detail, 200))
 	case runErr != nil && env.Result == "":
 		return "", u, fmt.Errorf("claude failed: %v: %s", runErr, safelog.LineMax(errb.String(), 200))
 	case env.IsError:

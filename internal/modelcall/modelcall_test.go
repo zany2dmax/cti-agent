@@ -3,6 +3,7 @@ package modelcall
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,5 +143,50 @@ func TestAModelTokenCredentialReachesOnlyTheCLI(t *testing.T) {
 	}
 	if strings.Contains(env, "CREDENTIALS_DIRECTORY") {
 		t.Fatalf("the credentials folder reached the CLI: %s", env)
+	}
+}
+
+// A refused login is ErrCredential, so a caller with a list stops calling. The
+// reply is the CLI's own words from a real run with a revoked token.
+func TestARefusedLoginIsACredentialError(t *testing.T) {
+	bin, _, _ := fakeClaude(t, `{"is_error":true,"result":"Failed to authenticate. API Error: 401 OAuth access token is invalid.","total_cost_usd":0,"usage":{}}`, "")
+	_, _, err := ModelCall{Bin: bin, Model: "m", Instructions: "S"}.Run(context.Background(), "x")
+	if !errors.Is(err, ErrCredential) {
+		t.Fatalf("a 401 was not ErrCredential: %v", err)
+	}
+	if !strings.Contains(err.Error(), "401") {
+		t.Errorf("the CLI's words were lost: %v", err)
+	}
+}
+
+// The CLI can also say it on stderr and exit non-zero, with no JSON.
+func TestARefusedLoginOnStderrIsACredentialError(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\ncat >/dev/null\necho 'Invalid API key - Please run /login' >&2\nexit 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { // #nosec G306 -- a test script
+		t.Fatal(err)
+	}
+	_, _, err := ModelCall{Bin: bin, Model: "m", Instructions: "S"}.Run(context.Background(), "x")
+	if !errors.Is(err, ErrCredential) {
+		t.Fatalf("a refused login on stderr was not ErrCredential: %v", err)
+	}
+}
+
+// Any other error is not one: an overloaded model may answer the next call.
+func TestOtherErrorsAreNotCredentialErrors(t *testing.T) {
+	for _, reply := range []string{
+		`{"is_error":true,"result":"overloaded","total_cost_usd":0,"usage":{}}`,
+		`{"is_error":true,"result":"API Error: 403 this model is not available to your organization","total_cost_usd":0,"usage":{}}`,
+	} {
+		bin, _, _ := fakeClaude(t, reply, "")
+		_, _, err := ModelCall{Bin: bin, Model: "m", Instructions: "S"}.Run(context.Background(), "x")
+		if err == nil || errors.Is(err, ErrCredential) {
+			t.Errorf("%s: got %v", reply, err)
+		}
+	}
+	// A model that merely mentions the words in a good answer is fine.
+	bin, _, _ := fakeClaude(t, `{"is_error":false,"result":"the email says: failed to authenticate","total_cost_usd":0,"usage":{}}`, "")
+	if _, _, err := (ModelCall{Bin: bin, Model: "m", Instructions: "S"}).Run(context.Background(), "x"); err != nil {
+		t.Errorf("a good answer quoting the words was refused: %v", err)
 	}
 }

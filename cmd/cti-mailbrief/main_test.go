@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/mailbrief"
+	"github.com/zany2dmax/cti-agent/internal/modelcall"
 	"github.com/zany2dmax/cti-agent/internal/protonintake"
 	"github.com/zany2dmax/cti-agent/internal/smtpsend"
 )
@@ -66,6 +68,67 @@ func depsWith(j mailbrief.Judge, s *sent) deps {
 		judge: func() (mailbrief.Judge, error) { return j, nil },
 		send:  func(_ mailbrief.Bridge, m smtpsend.Message) error { s.msgs = append(s.msgs, m); return nil },
 		check: func(mailbrief.Bridge) error { return nil },
+		ping:  func(mailbrief.Judge) error { return nil },
+	}
+}
+
+// refusingJudge is a model whose login is refused, counting the calls.
+type refusingJudge struct{ calls *int }
+
+func (refusingJudge) Name() string { return "refusing" }
+func (r refusingJudge) Judge(context.Context, string) (string, error) {
+	*r.calls++
+	return "", fmt.Errorf("%w: Failed to authenticate. API Error: 401 OAuth access token is invalid.", modelcall.ErrCredential)
+}
+
+// A refused login stops the calls: once, not once per message. The rollup
+// still goes out, with every message Not sorted, and says why.
+func TestARefusedLoginIsTriedOnce(t *testing.T) {
+	_, in := setup(t)
+	var s sent
+	var errb bytes.Buffer
+	calls := 0
+	if code := run([]string{"--in", in, "--out", t.TempDir(), "--for-real"}, &bytes.Buffer{}, &errb, depsWith(refusingJudge{&calls}, &s)); code != 0 {
+		t.Fatal(errb.String())
+	}
+	if calls != 1 {
+		t.Errorf("the model was called %d times after its login was refused", calls)
+	}
+	if n := strings.Count(errb.String(), "401"); n != 1 {
+		t.Errorf("the 401 was logged %d times:\n%s", n, errb.String())
+	}
+	if !strings.Contains(errb.String(), "cti-agent-secrets set CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Errorf("the log does not say how to fix it:\n%s", errb.String())
+	}
+	if len(s.msgs) != 1 || !strings.Contains(s.msgs[0].Text, "NOT SORTED (2)") || !strings.Contains(s.msgs[0].Text, "refused this box's Claude login") {
+		t.Errorf("rollup:\n%v", s.msgs)
+	}
+	if strings.Contains(s.msgs[0].Text, "Sorted by") {
+		t.Errorf("the rollup credits a model that sorted nothing:\n%s", s.msgs[0].Text)
+	}
+}
+
+// --check makes a test call, so a revoked token fails the check instead of
+// passing it and then refusing every message of the next run.
+func TestCheckTestsTheModelLogin(t *testing.T) {
+	setup(t)
+	d := depsWith(fakeJudge{}, &sent{})
+	var out bytes.Buffer
+	if code := run([]string{"--check"}, &out, &bytes.Buffer{}, d); code != 0 || !strings.Contains(out.String(), "OK:   fake answered a test call") {
+		t.Fatalf("a working model failed the check (%d):\n%s", code, out.String())
+	}
+	d.ping = func(mailbrief.Judge) error {
+		return fmt.Errorf("%w: API Error: 401", modelcall.ErrCredential)
+	}
+	out.Reset()
+	if code := run([]string{"--check"}, &out, &bytes.Buffer{}, d); code == 0 || !strings.Contains(out.String(), "FAIL: fake: the login was refused") ||
+		!strings.Contains(out.String(), "claude setup-token") {
+		t.Fatalf("a refused login passed the check (%d):\n%s", code, out.String())
+	}
+	d.ping = func(mailbrief.Judge) error { return errors.New("model down") }
+	out.Reset()
+	if code := run([]string{"--check"}, &out, &bytes.Buffer{}, d); code == 0 || !strings.Contains(out.String(), "no answer to a test call") {
+		t.Fatalf("a model that did not answer passed the check (%d):\n%s", code, out.String())
 	}
 }
 

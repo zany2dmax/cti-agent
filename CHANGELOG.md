@@ -56,6 +56,23 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   only with the domains lane. Tested in `fleet-kit/tests/test_fleet_lanes.py`,
   with the dial stubbed so nothing leaves the machine.
 
+- **Mailbrief stops calling the model after a refused login.** With a
+  revoked or expired Claude token, every message of a run was sent to the
+  model and refused in turn, logging the same 401 once per message. The
+  first refusal now ends the calls for that run: the rest of the mail is
+  listed as Not sorted, the log says once how to renew the token, and the
+  rollup says the login was refused. `internal/modelcall` reports a refused
+  login as its own error (`ErrCredential`), so other model lanes can do the
+  same.
+- **`cti-mailbrief --check` tests the Claude login.** It only checked that
+  a credential was set, so a revoked token passed the daily credential
+  check and then failed every message of the next run. It now makes one
+  short test call (billed like any other) and fails with the fix when the
+  login is refused. The check resolves the `claude` binary with the same
+  rules as `run-mailbrief`: on Linux only a root-owned copy in `/usr/bin` or
+  `/usr/local/bin`, or `CLAUDE_BIN`, never one found earlier on the PATH
+  (`modelcall.FindTrusted`).
+
 **Upgrade:** `sudo cti-agent-update --for-real`. Nothing else is required.
 
 ## 2.0.2 — 2026-12-07

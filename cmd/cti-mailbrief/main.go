@@ -6,7 +6,7 @@
 //	cti-mailbrief --in intake.json --out DIR --for-real   sort, send, record
 //	cti-mailbrief --in intake.json --out DIR --dry-run    sort and render; send and record nothing
 //	cti-mailbrief --in intake.json --out DIR --to-dev     send only to FLEET_DEV_EMAIL; record nothing
-//	cti-mailbrief --check                                 settings, and can it log in to Bridge's SMTP?
+//	cti-mailbrief --check                                 settings, does the model answer, and can it log in to Bridge's SMTP?
 //
 // run-mailbrief runs it, after cti-proton and the checks on the claude binary.
 // It can send mail and it cannot move or change any: it never opens a mailbox
@@ -52,6 +52,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 	"github.com/zany2dmax/cti-agent/internal/layout"
 	"github.com/zany2dmax/cti-agent/internal/mailbrief"
+	"github.com/zany2dmax/cti-agent/internal/modelcall"
 	"github.com/zany2dmax/cti-agent/internal/protonintake"
 	"github.com/zany2dmax/cti-agent/internal/safelog"
 	"github.com/zany2dmax/cti-agent/internal/smtpsend"
@@ -64,11 +65,12 @@ type deps struct {
 	judge func() (mailbrief.Judge, error)
 	send  func(b mailbrief.Bridge, m smtpsend.Message) error
 	check func(b mailbrief.Bridge) error
+	ping  func(j mailbrief.Judge) error
 }
 
 func main() {
 	fleetenv.Load()
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, deps{now: time.Now, judge: newJudge, send: sendBridge, check: checkBridge}))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, deps{now: time.Now, judge: newJudge, send: sendBridge, check: checkBridge, ping: pingJudge}))
 }
 
 func sendBridge(b mailbrief.Bridge, m smtpsend.Message) error {
@@ -85,6 +87,17 @@ func checkBridge(b mailbrief.Bridge) error {
 		return err
 	}
 	return smtpsend.Check(b.SMTP(pin), b.User, b.Password)
+}
+
+// pingJudge makes one real call, so --check proves the credential works
+// rather than only that one is set: a revoked token passes every other check
+// and then refuses every message of the next run. The answer is not used;
+// only whether the model answered. One short call, billed like any other.
+func pingJudge(j mailbrief.Judge) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	_, err := j.Judge(ctx, "This is a connection test from cti-mailbrief --check, not a message. Answer with anything.")
+	return err
 }
 
 // newJudge is the model MAILBRIEF_PROVIDER names, or nil for none.
@@ -106,7 +119,13 @@ func newJudge() (mailbrief.Judge, error) {
 		if err != nil {
 			return nil, err
 		}
-		return mailbrief.Claude{Bin: os.Getenv("CLAUDE_BIN"), Model: mailbrief.Env("MAILBRIEF_MODEL", "haiku"),
+		// The same rules run-mailbrief applies, so --check (run by
+		// run-credcheck with no CLAUDE_BIN) runs only a root-owned CLI.
+		bin, err := modelcall.FindTrusted(os.Getenv("CLAUDE_BIN"))
+		if err != nil {
+			return nil, err
+		}
+		return mailbrief.Claude{Bin: bin, Model: mailbrief.Env("MAILBRIEF_MODEL", "haiku"),
 			Instructions: instr, Timeout: 3 * time.Minute}, nil
 	case "ollama":
 		instr, err := read()
@@ -198,7 +217,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	fs.SetOutput(stderr)
 	in := fs.String("in", "", "the mail cti-proton read (its --out file)")
 	out := fs.String("out", "", "write the rollup here: rollup.subject, rollup.html, rollup.txt")
-	check := fs.Bool("check", false, "check the settings and log in to Bridge's SMTP; send nothing")
+	check := fs.Bool("check", false, "check the settings, make one test call to the model, and log in to Bridge's SMTP; send nothing")
 	dry := fs.Bool("dry-run", false, "sort and render; send and record nothing")
 	real := fs.Bool("for-real", false, "sort, send the rollup and record what it listed")
 	dev := fs.Bool("to-dev", false, "send only to FLEET_DEV_EMAIL; record nothing")
@@ -294,11 +313,15 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	defer cancel()
 	var items []mailbrief.Item
 	judged := 0
+	// refused is set by the first refused login. Every later call would be
+	// refused the same way, so the rest of the run lists its mail as Not
+	// sorted without asking, and says why once instead of once per message.
+	refused := false
 	for i, m := range fresh {
 		authed, _ := m.Graph().SenderAuthenticated()
 		var v mailbrief.Verdict
 		ok := false
-		if j != nil && jerr == nil {
+		if j != nil && jerr == nil && !refused {
 			if ctx.Err() != nil {
 				deferred += len(fresh) - i
 				logf("MAILBRIEF_BUDGET_SECONDS reached: %d message(s) left for the next run", len(fresh)-i)
@@ -308,7 +331,13 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			if err == nil {
 				v, err = mailbrief.ParseVerdict(raw)
 			}
-			if err != nil {
+			if errors.Is(err, modelcall.ErrCredential) {
+				refused = true
+				logf("FAIL: %s", err)
+				logf("FAIL: not calling the model again this run: the %d message(s) left are listed as Not sorted. "+
+					"Make a new token (claude setup-token), store it (sudo cti-agent-secrets set CLAUDE_CODE_OAUTH_TOKEN), "+
+					"and test it (sudo cti-agent cti-mailbrief --check)", len(fresh)-i)
+			} else if err != nil {
 				logf("warn: %s not sorted: %s", m.ID, err)
 			} else {
 				ok = true
@@ -320,12 +349,18 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	logf("sorted %d, not sorted %d", judged, len(items)-judged)
 
 	folder, after := cleanupOn()
-	name := ""
+	name, problem := "", ""
 	if j != nil && jerr == nil {
 		name = j.Name()
 	}
+	if refused {
+		problem = "The model refused this box's Claude login, so mail from that point on was not sorted. The fleet's operator needs to renew the token."
+		if judged == 0 {
+			name = ""
+		}
+	}
 	r := mailbrief.Render(mailbrief.Rollup{Date: now, Items: items, Moved: moves.MovedSince(seen.LastRollup),
-		Deferred: deferred, IntakeCut: intake.Truncated, JudgeName: name, CleanFolder: folder, CleanAfter: after})
+		Deferred: deferred, IntakeCut: intake.Truncated, JudgeName: name, ModelProblem: problem, CleanFolder: folder, CleanAfter: after})
 	// The footer carries FLEET_ATTRIBUTION (emailkit.Credit), as every fleet email does.
 	htmlBody := r.HTML
 	subject := r.Subject
@@ -401,8 +436,12 @@ func runCheck(b mailbrief.Bridge, stdout io.Writer, d deps) int {
 		say(false, err.Error())
 	} else if j == nil {
 		say(true, "MAILBRIEF_PROVIDER=none: nothing will be sorted")
+	} else if err := d.ping(j); errors.Is(err, modelcall.ErrCredential) {
+		say(false, j.Name()+": the login was refused ("+err.Error()+"). Make a new token (claude setup-token) and store it (sudo cti-agent-secrets set CLAUDE_CODE_OAUTH_TOKEN)")
+	} else if err != nil {
+		say(false, j.Name()+": no answer to a test call: "+err.Error())
 	} else {
-		say(true, "the model: "+j.Name())
+		say(true, j.Name()+" answered a test call")
 	}
 	if !validAddress(b.User) {
 		say(false, "PROTON_BRIDGE_USER is not an email address; the rollup is sent from it")

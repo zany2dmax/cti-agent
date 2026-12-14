@@ -18,6 +18,10 @@ type Rollup struct {
 	Deferred  int    // new messages over this run's cap, left for the next run
 	IntakeCut bool   // the intake had more mail than it reads in one run
 	JudgeName string // which model sorted, for the footer
+	// ModelProblem says why the model stopped sorting part-way, in plain
+	// words for the reader: a refused credential, say. Empty when nothing
+	// went wrong for the whole run.
+	ModelProblem string
 	// CleanFolder is where the cleanup files Junk; empty when the cleanup
 	// lane is off. CleanAfter is how long it waits.
 	CleanFolder string
@@ -216,6 +220,9 @@ func notes(r Rollup) []string {
 	}
 	if r.IntakeCut {
 		n = append(n, "Your mailbox had more new mail than one run reads; the oldest was left out.")
+	}
+	if r.ModelProblem != "" {
+		n = append(n, r.ModelProblem)
 	}
 	if r.JudgeName != "" {
 		n = append(n, "Sorted by "+r.JudgeName+", with no tools: it read each message and could do nothing else. Your VIP and known-sender lists overrule it.")

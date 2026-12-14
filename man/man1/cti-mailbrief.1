@@ -63,6 +63,8 @@ With
 run with no tools, no MCP servers, no session and an empty home.
 .B run\-mailbrief
 checks the binary (root-owned), the model name and the credential first.
+If the model refuses the login part-way through a run, no further call is
+made: the rest of the mail is listed as Not sorted, and the rollup says why.
 With
 .B ollama
 it is a local Ollama model at a loopback address, so mail never leaves the
@@ -103,7 +105,9 @@ Required unless
 .TP
 .B \-\-check
 Check the settings (the lists parse, the recipients pass the allowlist, the
-model is configured) and log in to Bridge's SMTP server; send nothing.
+model is configured), make one short test call to the model, and log in to
+Bridge's SMTP server; send nothing. The test call is what catches a revoked
+or expired Claude token; it is billed like any other call.
 .TP
 .B \-\-dry\-run
 Sort and render; send and record nothing.

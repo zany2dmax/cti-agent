@@ -70,7 +70,8 @@ a loopback address; anything else is refused.
    `MAILBRIEF_INTERESTS`. In `00-core.env`, uncomment and fill in your
    lists: `MAILBRIEF_VIP` (always Needs you) and `MAILBRIEF_KNOWN` (never
    Junk), as addresses or `@domain`s. The cleanup reads them too.
-3. Check it: `sudo cti-agent cti-mailbrief --check`.
+3. Check it: `sudo cti-agent cti-mailbrief --check`. It makes one short test
+   call to the model, so a refused Claude login shows here, not in the rollup.
 4. Rehearse: `sudo cti-agent run-mailbrief --dry-run` leaves the rollup in
    `/var/lib/cti-agent/dryrun/mailbrief/`. Then `--to-dev` sends it to
    `FLEET_DEV_EMAIL` only.
