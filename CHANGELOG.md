@@ -54,6 +54,25 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   dashboard excludes a tag) in `/etc/cti-agent/fleet.d/vmscan.env`, then run
   `sudo cti-agent cti-vmscan --sla-probe` once and keep the output.
 
+- **`cti-vmscan --sla-explain`: the overdue fixes, grouped.** Read-only, step
+  2 of the out-of-SLA tickets. It judges every confirmed open detection against
+  the SLA in vmscan.env (`VMSCAN_SLA_DAYS_SEV5`, `_SEV4`, `_SEV3`), groups the
+  overdue ones into fixes, and lists every group, the ones past
+  `VMSCAN_TICKET_AFTER_SEV<N>` (the ones a ticket would be filed for) first.
+  Ages come from the read without Qualys's superseded-QID filter, as the VMDR
+  dashboard counts; the filtered read marks the current fix. Grouping: the
+  optional `/etc/cti-agent/vmsla-groups.txt` (`VMSCAN_SLA_GROUPS_FILE`) first,
+  then the software the KnowledgeBase names (one group per product's
+  releases; for Windows only the KB-numbered monthly updates group), else the
+  QID alone. It prints host counts, never a host, and prints HOLD and exits 1
+  when any read is incomplete. Nothing files tickets yet.
+
+  **Upgrade:** in `/etc/cti-agent/fleet.d/vmscan.env`, set the SLA
+  (`VMSCAN_SLA_DAYS_SEV5=14`, `VMSCAN_SLA_DAYS_SEV4=30`,
+  `VMSCAN_SLA_DAYS_SEV3=30` for example) and the first ticket age
+  (`VMSCAN_TICKET_AFTER_SEV5=180`), then run
+  `sudo cti-agent cti-vmscan --sla-explain` and keep the output.
+
 ### Fixed
 
 - **INSTALL says which lanes need Claude Code.** Step 7 said only the

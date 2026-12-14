@@ -40,6 +40,8 @@ cti-vmscan \- combine the week's Qualys VM scan-result notices into one report
 .RB [ \-\-sla\-kb
 .IR N ]
 .PP
+.B cti-vmscan \-\-sla\-explain
+.PP
 .B sudo cti\-agent cti\-vmscan
 .RI [ options ]
 .SH DESCRIPTION
@@ -200,6 +202,31 @@ With
 how many of the most widespread QIDs to look up in the KnowledgeBase, 0\-200;
 0 skips the lookup. Default 25.
 .TP
+.B \-\-sla\-explain
+Read-only: judge every confirmed open detection against the SLA settings
+.RB ( VMSCAN_SLA_DAYS_SEV5 ,
+.BR _SEV4 ,
+.BR _SEV3 )
+on the assets the
+.B VMSCAN_SLA_TAGS_*
+settings select, group the overdue ones into fixes, and list every group. It
+reads the detections twice: without Qualys's superseded-QID filter for their
+ages (with it, a host months behind on cumulative updates would show only
+this month's update, first found this month), then with it, to mark which
+QIDs are the current fix to install. The QIDs it finds overdue are looked up in
+the KnowledgeBase and grouped, first match wins: the groups file (see
+.BR FILES );
+for a patchable QID, the set of software (vendor/product) the KnowledgeBase
+names, so a product's monthly releases fold into one group; for Windows
+itself, which names both the monthly update and Store apps, only the QIDs with
+KB-number vendor references group (the monthly updates) and the rest stand
+alone; otherwise the QID alone. The groups past
+.B VMSCAN_TICKET_AFTER_SEV<N>
+are the ones a ticket would be filed for, and are listed first with their QIDs;
+then every other overdue group, one line each. It prints QIDs, titles, group
+names and host counts, never a host. It files nothing. If either read or the
+KnowledgeBase lookup is not complete it prints HOLD, judges nothing and exits 1.
+.TP
 .BI \-\-since " DURATION"
 How far back to look for scan-result notices. Default 168h.
 .TP
@@ -331,6 +358,22 @@ twice. Unset: every asset.
 .B VMSCAN_SLA_TAGS_EXCLUDE
 Qualys tag names, comma-separated: an asset carrying any of them is left out.
 .TP
+.BR VMSCAN_SLA_DAYS_SEV5 ", " VMSCAN_SLA_DAYS_SEV4 ", " VMSCAN_SLA_DAYS_SEV3
+The SLA for each severity, in days since first found, 1\-3650. A detection
+older than that is overdue. A severity with no SLA is not read. At least one
+must be set for
+.BR \-\-sla\-explain .
+.TP
+.BR VMSCAN_TICKET_AFTER_SEV5 ", " VMSCAN_TICKET_AFTER_SEV4 ", " VMSCAN_TICKET_AFTER_SEV3
+The age, in days, past which an overdue fix group gets a ticket. Start well
+above the SLA and lower it as the backlog clears. Unset: that severity is
+reported but never ticketed. It may not be set without its SLA, or be shorter
+than it.
+.TP
+.B VMSCAN_SLA_GROUPS_FILE
+The groups file. Default
+.IR /etc/cti\-agent/vmsla\-groups.txt .
+.TP
 .B VMSCAN_USER_OCTET
 The third octet that marks a location's user network: its 10.X.<octet>
 network inside its /16, whatever the row is labelled. Default
@@ -374,6 +417,18 @@ Optional, root-owned: the security team's own record about a location, one per l
 (leave it out of the check). The location is the start of its header in the
 spreadsheet. Lines starting with # are comments.
 .TP
+.I /etc/cti\-agent/vmsla\-groups.txt
+Optional, root-owned: how
+.B \-\-sla\-explain
+groups QIDs when the KnowledgeBase gets it wrong. One group per line: a name
+(a\-z, 0\-9 and \-, up to 40 characters, not starting qid\-) and its QIDs,
+separated by spaces or commas; those QIDs become one fix group under that
+name. The name
+.B alone
+keeps each QID listed in a group of its own. A QID listed twice keeps its
+first line. Text after # is a comment. A line that does not parse is skipped
+with a warning. A file that exists but cannot be read stops the run.
+.TP
 .I /etc/cti\-agent/sheet\-notes.txt
 Optional, root-owned: findings from checking the spreadsheet against other
 records (an acquisition's network design, the incident-response contacts list),
@@ -399,7 +454,9 @@ log does not parse. With
 .BR \-\-check :
 any of its checks failed. With
 .BR \-\-sla\-probe :
-a pass or the KnowledgeBase lookup was not read in full.
+a pass or the KnowledgeBase lookup was not read in full. With
+.BR \-\-sla\-explain :
+the same (HOLD), or the groups file could not be read.
 .TP
 .B 2
 With
@@ -408,7 +465,9 @@ a bad
 .B \-\-sla\-severities
 or
 .B \-\-sla\-kb
-value.
+value. With
+.BR \-\-sla\-explain :
+a bad SLA or ticket-age setting.
 .SH EXAMPLES
 Render this week's report without sending it:
 .PP
@@ -420,6 +479,12 @@ Count what the out-of-SLA tickets would work from, Sev 3 to 5:
 .PP
 .EX
 sudo cti\-agent cti\-vmscan \-\-sla\-probe | tee /tmp/sla\-probe.txt
+.EE
+.PP
+List the overdue fix groups and which would get a ticket:
+.PP
+.EX
+sudo cti\-agent cti\-vmscan \-\-sla\-explain | tee /tmp/sla\-explain.txt
 .EE
 .SH SEE ALSO
 .BR run\-vmscan (1),

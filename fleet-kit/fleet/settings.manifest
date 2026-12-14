@@ -1113,12 +1113,47 @@ readers: cti-jira cti-vmscan
 file: core
 file-why: wanted vmscan, also read by the appscan, digest, domains lane(s)
 
+key: VMSCAN_SLA_DAYS_SEV3
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
+key: VMSCAN_SLA_DAYS_SEV4
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
+key: VMSCAN_SLA_DAYS_SEV5
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
+key: VMSCAN_SLA_GROUPS_FILE
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
 key: VMSCAN_SLA_TAGS_EXCLUDE
 section: 4. RECIPIENTS AND THE SEND GATE - required
 readers: cti-vmscan
 file: vmscan
 
 key: VMSCAN_SLA_TAGS_INCLUDE
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
+key: VMSCAN_TICKET_AFTER_SEV3
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
+key: VMSCAN_TICKET_AFTER_SEV4
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-vmscan
+file: vmscan
+
+key: VMSCAN_TICKET_AFTER_SEV5
 section: 4. RECIPIENTS AND THE SEND GATE - required
 readers: cti-vmscan
 file: vmscan

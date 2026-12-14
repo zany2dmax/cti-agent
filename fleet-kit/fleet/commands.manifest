@@ -369,6 +369,7 @@ flag: --stamp-ticket FILE | fill the ticket slot in the --out and --text-out rep
 flag: --sla-probe | read-only: count every confirmed open detection by severity and age since first found, with and without Qualys's superseded-QID filter, and show which KnowledgeBase fields could group QIDs one patch fixes; prints counts, QIDs and titles, never a host; then exit
 flag: --sla-severities STRING | with --sla-probe: the severities to read, comma-separated, 1-5
 flag: --sla-kb INT | with --sla-probe: how many of the most widespread QIDs to look up in the KnowledgeBase (0 skips it)
+flag: --sla-explain | read-only: judge every confirmed open detection against the SLA settings in vmscan.env, group the overdue ones into fixes (one patch, one group) and list every group, the ones a ticket would be filed for first; prints QIDs, titles and host counts, never a host; then exit
 
 
 command: fleet-board

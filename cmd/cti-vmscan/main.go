@@ -100,6 +100,10 @@ func run() int {
 		"with --sla-probe: the severities to read, comma-separated, 1-5")
 	slaKB := flag.Int("sla-kb", 25,
 		"with --sla-probe: how many of the most widespread QIDs to look up in the KnowledgeBase (0 skips it)")
+	slaExplain := flag.Bool("sla-explain", false,
+		"read-only: judge every confirmed open detection against the SLA settings in vmscan.env, group the "+
+			"overdue ones into fixes (one patch, one group) and list every group, the ones a ticket would be "+
+			"filed for first; prints QIDs, titles and host counts, never a host; then exit")
 	flag.Parse()
 
 	if *commitSeen != "" {
@@ -127,6 +131,9 @@ func run() int {
 	}
 	if *slaProbe {
 		return doSLAProbe(cfg, *slaSeverities, *slaKB)
+	}
+	if *slaExplain {
+		return doSLAExplain(cfg)
 	}
 	expected := expectedScans(*scansFlag)
 

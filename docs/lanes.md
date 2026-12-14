@@ -155,7 +155,7 @@ The weekly VM scan report: which scheduled scans ran, and which networks in the 
 |---|---|---|---|
 | `cti-agent-vmscan` | `run-vmscan --for-real` | `Mon *-*-* 08:00:00`, catches up after downtime | 15 min |
 
-- **Settings in `fleet.d/vmscan.env`** (with the shared ones in `00-core.env`): `NETNOTES_FILE`, `NETRULES_FILE`, `SUBNETS_DRIVE_ID`, `SUBNETS_ITEM_ID`, `SUBNETS_SHEET`, `VMSCAN_ALLOW_TO`, `VMSCAN_EXTRA_LABELS`, `VMSCAN_GAP_TEAMS`, `VMSCAN_SLA_TAGS_EXCLUDE`, `VMSCAN_SLA_TAGS_INCLUDE`, `VMSCAN_TO`, `VMSCAN_USER_OCTET`.
+- **Settings in `fleet.d/vmscan.env`** (with the shared ones in `00-core.env`): `NETNOTES_FILE`, `NETRULES_FILE`, `SUBNETS_DRIVE_ID`, `SUBNETS_ITEM_ID`, `SUBNETS_SHEET`, `VMSCAN_ALLOW_TO`, `VMSCAN_EXTRA_LABELS`, `VMSCAN_GAP_TEAMS`, `VMSCAN_SLA_DAYS_SEV3`, `VMSCAN_SLA_DAYS_SEV4`, `VMSCAN_SLA_DAYS_SEV5`, `VMSCAN_SLA_GROUPS_FILE`, `VMSCAN_SLA_TAGS_EXCLUDE`, `VMSCAN_SLA_TAGS_INCLUDE`, `VMSCAN_TICKET_AFTER_SEV3`, `VMSCAN_TICKET_AFTER_SEV4`, `VMSCAN_TICKET_AFTER_SEV5`, `VMSCAN_TO`, `VMSCAN_USER_OCTET`.
 - **A new setting goes in that file** when its name starts with `VMSCAN_`, `NETNOTES_`, `NETRULES_`, `SUBNETS_`, `JIRA_VMSCAN_`.
 - **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-vmscan --check`
