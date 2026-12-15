@@ -74,6 +74,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Added
+
+- **What's new in 2.1.0**
+  ([docs/release-2.1-announcement.md](docs/release-2.1-announcement.md)): the
+  release announcement, written after the 2.1.0 tag. `task docs:pdf` builds
+  its PDF.
+
+  **Upgrade:** nothing.
+
 ## 2.1.0 — 2026-12-15
 
 ### Added
