@@ -28,7 +28,15 @@ type Config struct {
 	QualysPassword     string
 	QualysKBCachePath  string
 	QualysKBMaxAge     time.Duration
-	ReportPath         string
+	// QualysTagIDs limits every host-detection lookup to hosts carrying at
+	// least one of these Qualys asset tags (QUALYS_TAG_IDS, comma-separated
+	// numeric IDs). Empty: every host, as before. Fleet-wide, because the
+	// daily, the weekly, Patch Tuesday and the Jira tickets must all count the
+	// same machines. QualysTagLabel is how tickets name that scope
+	// (QUALYS_TAG_LABEL, e.g. "Cloud Agent"); empty names the IDs.
+	QualysTagIDs   string // normalised: "123,456"
+	QualysTagLabel string
+	ReportPath     string
 
 	// MailboxLookback is how far back the CLEANUP lane looks, and it is
 	// deliberately NOT GraphLookback.
@@ -288,6 +296,11 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 		return Config{}, fmt.Errorf("QUALYS_KB_MAX_AGE_HOURS must be a positive integer")
 	}
 
+	tagIDs, err := ParseTagIDs(os.Getenv("QUALYS_TAG_IDS"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	mailboxLookbackHours, err := strconv.Atoi(getenvDefault("MAILBOX_LOOKBACK_HOURS", "336"))
 	if err != nil || mailboxLookbackHours <= 0 {
 		return Config{}, fmt.Errorf("MAILBOX_LOOKBACK_HOURS must be a positive integer")
@@ -390,6 +403,8 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 		QualysPassword:       fleetenv.Secret("QUALYS_PASSWORD"),
 		QualysKBCachePath:    getenvDefault("QUALYS_KB_CACHE", defaultKBCache()),
 		QualysKBMaxAge:       time.Duration(kbMaxAgeHours) * time.Hour,
+		QualysTagIDs:         tagIDs,
+		QualysTagLabel:       strings.TrimSpace(os.Getenv("QUALYS_TAG_LABEL")),
 		ReportPath:           getenvDefault("REPORT_PATH", "./cti-agent-report.md"),
 		MailboxLookback:      time.Duration(mailboxLookbackHours) * time.Hour,
 		MailboxMinAge:        time.Duration(mailboxMinAgeHours) * time.Hour,
@@ -498,6 +513,27 @@ func defaultKBCache() string {
 		return h + "/state/qualys_kb_cache.json"
 	}
 	return "./qualys_kb_cache.json"
+}
+
+// ParseTagIDs reads QUALYS_TAG_IDS: Qualys asset tag IDs, comma-separated,
+// returned normalised ("123,456"; "" for none).
+// Each must be a positive number - the value goes into the detection query, and
+// a tag NAME here would be sent as an ID and match nothing, which reads as "no
+// host is affected". Refused instead, with the variable named.
+func ParseTagIDs(raw string) (string, error) {
+	var ids []string
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		n, err := strconv.ParseUint(part, 10, 64)
+		if err != nil || n == 0 {
+			return "", fmt.Errorf("QUALYS_TAG_IDS must be Qualys tag IDs (numbers), comma-separated; %q is not one", part)
+		}
+		ids = append(ids, strconv.FormatUint(n, 10))
+	}
+	return strings.Join(ids, ","), nil
 }
 
 func getenvDefault(key, fallback string) string {

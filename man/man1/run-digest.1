@@ -65,7 +65,10 @@ if it is executable, otherwise
 .B go run ./cmd/cti\-agent
 in that directory, with
 .B REPORT_PATH
-set to today's raw report and
+set to today's raw report,
+.B REPORT_HOSTNAMES=count
+(the report is mailed, and emails are forwarded: it carries host counts,
+never names, whatever the env says) and
 .B \-\-lookback
 passed through when given. It reads the CTI mailbox over Graph, looks the
 CVEs up in the scanner, writes
@@ -360,7 +363,8 @@ is the local date.
 .TP
 .I reports/raw\-DATE.md
 The ingest report, 0600, attached to the mail. The weekly attaches it too
-when a daily ran that day.
+when a daily ran that day. Host counts only, no hostnames; the brief itself shows
+counts only too.
 .TP
 .I state/enriched\-DATE.json
 The daily's enriched findings.

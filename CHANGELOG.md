@@ -73,6 +73,31 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   (`VMSCAN_TICKET_AFTER_SEV5=180`), then run
   `sudo cti-agent cti-vmscan --sla-explain` and keep the output.
 
+### Changed
+
+- **Counting only Cloud Agent hosts: `QUALYS_TAG_IDS`.** A new fleet-wide
+  setting of Qualys asset tag IDs, comma-separated. When set, every host
+  detection lookup asks only for hosts with at least one of those tags
+  (`use_tags=1`, `tag_set_by=id`, `tag_include_selector=any`,
+  `tag_set_include`). That covers the daily and weekly brief, Patch Tuesday,
+  and the Jira tickets IT gets: a CVE that only network scans see is "not
+  detected", so it gets no ticket. Scan-only results are unreliable while
+  authenticated scanning is immature, and one machine often shows up as two.
+  A tag name in place of an ID is refused at start-up. When the setting is
+  unset, every host counts, as before, and the log says so on each run.
+  `QUALYS_TAG_LABEL` (e.g. `Cloud Agent`) names the scope in tickets.
+  - **New tickets** carry a "Hosts counted" row naming the scope.
+  - **Open tickets** record the scope they were counted under. When the scope
+    changes and Cloud Agent hosts are still left, the ticket is re-based
+    silently. When none are left, it gets one comment saying this is a change
+    of scope, not a fix. It never gets "No detections remain".
+
+  **Upgrade:** in Qualys, find the Cloud Agent tag's ID (Asset Management >
+  Tags). Then set `QUALYS_TAG_IDS=<id>` and `QUALYS_TAG_LABEL="Cloud Agent"` in
+  `/etc/cti-agent/fleet.d/00-core.env`. To check, run
+  `sudo cti-agent run-digest daily --dry-run` and look for the log line
+  "Qualys host scope: hosts tagged Cloud Agent in Qualys".
+
 ### Fixed
 
 - **INSTALL says which lanes need Claude Code.** Step 7 said only the
@@ -110,6 +135,21 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   (`modelcall.FindTrusted`).
 
 **Upgrade:** `sudo cti-agent-update --for-real`. Nothing else is required.
+
+### Security
+
+- **No hostnames in the daily or weekly brief.** Emails are forwarded, and a
+  machine name beside a CVE tells whoever reads it what to attack.
+  - The brief's "Hosts" line now gives a count only. It used to name up to six
+    machines.
+  - The raw report attached to both emails is written with
+    `REPORT_HOSTNAMES=count`. `run-digest` sets this itself, so no setting in
+    the env can put names back in a mailed report.
+  - The names are still in the Jira ticket's host CSV and the Qualys console.
+  - `cti-kev --hosts` now shows no names either, because it reads the same
+    report.
+
+  **Upgrade:** nothing.
 
 ## 2.0.2 — 2026-12-07
 

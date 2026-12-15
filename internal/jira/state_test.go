@@ -348,3 +348,56 @@ func TestAProviderThatCannotNameHostsIsStillUnstored(t *testing.T) {
 		t.Error("a count of 12 with no names was recorded as a complete list")
 	}
 }
+
+const agentScope = "hosts tagged Cloud Agent in Qualys"
+
+func TestAScopeChangeToZeroIsNotAnAllClear(t *testing.T) {
+	// The ticket was counted on every host; the fleet now counts only agent
+	// hosts, and none has it. That is not remediation, and must not say so.
+	prev := stateWith([]string{"a.example.com", "b.example.com"}, []string{"1"}, true)
+	f := finding(nil, []string{"1"})
+	f.Scope = agentScope
+	d := DiffExposure(prev, f, now)
+	if d.Resolved || !d.Rescoped || !d.Material() {
+		t.Fatalf("want a material re-scope, not resolved: %+v", d)
+	}
+	c := DriftComment(d, f, "", now)
+	if strings.Contains(c, "No detections remain") {
+		t.Errorf("a change of scope was reported as remediation: %q", c)
+	}
+	for _, want := range []string{"not a fix", agentScope, "(2)"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("comment lacks %q: %q", want, c)
+		}
+	}
+}
+
+func TestAScopeChangeWithHostsLeftIsAQuietRebase(t *testing.T) {
+	prev := stateWith([]string{"a.example.com", "b.example.com", "c.example.com"}, []string{"1"}, true)
+	prev.Summary = "kept title"
+	f := finding([]string{"a.example.com", "d.example.com"}, []string{"1", "2"})
+	f.Scope = agentScope
+	d := DiffExposure(prev, f, now)
+	// A new host and a new QID would each earn a comment under one scope;
+	// across scopes nothing is comparable.
+	if !d.Rescoped || d.Material() || len(d.NewHosts) > 0 || len(d.NewQIDs) > 0 {
+		t.Fatalf("want a quiet re-base: %+v", d)
+	}
+	st := RebaseState(*prev, f, "CR-1", now)
+	if st.Scope != agentScope || st.HostCount != 2 || st.Summary != "kept title" ||
+		!st.LastReportedAt.Equal(prev.LastReportedAt) {
+		t.Errorf("re-based state wrong: %+v", st)
+	}
+	// And the next run, under the same scope, compares normally.
+	if d2 := DiffExposure(&st, f, now); d2.Rescoped || d2.Material() {
+		t.Errorf("the run after a re-base still sees a scope change: %+v", d2)
+	}
+}
+
+func TestATicketNamesItsHostScope(t *testing.T) {
+	f := finding([]string{"a.example.com"}, []string{"1"})
+	f.Scope = agentScope
+	if !strings.Contains(Description(f, now, ""), "only "+agentScope) {
+		t.Error("the ticket does not say which hosts it counts")
+	}
+}

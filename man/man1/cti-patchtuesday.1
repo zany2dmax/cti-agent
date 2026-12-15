@@ -335,6 +335,18 @@ under the units and the wrapper).
 .B QUALYS_KB_MAX_AGE_HOURS
 How old the cache may be before it is rebuilt. Default:\~\fB168\fR.
 .TP
+.B QUALYS_TAG_IDS
+Qualys asset tag IDs, comma\-separated numbers. Set, the host detection
+lookup asks only for hosts with at least one of them
+.RB ( use_tags=1 ", " tag_set_by=id ", " tag_include_selector=any ,
+.BR tag_set_include ).
+Meant for the Cloud Agent tag: hosts found only by a network scan are not
+counted. A tag name instead of an ID is refused. Unset: every host, and the
+log says so. In \fIfleet.d/00\-core.env\fR.
+.TP
+.B QUALYS_TAG_LABEL
+How that scope is named, e.g.\~\fBCloud Agent\fR. Unset: the IDs are named.
+.TP
 .BR GRAPH_LOOKBACK_HOURS ", " MAILBOX_LOOKBACK_HOURS ", " MAILBOX_MIN_AGE_HOURS
 Not used here, but validated by the shared loader. An invalid value makes
 correlation fail and exposure

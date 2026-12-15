@@ -61,8 +61,11 @@ type Finding struct {
 	ProductSource string
 	// QDS is the highest Qualys Detection Score among the CVE's detections,
 	// 0 when unknown. Above HighQDS it earns a ticket on its own.
-	QDS       int
-	QQL       string // the Qualys query that reproduces the host list
+	QDS int
+	QQL string // the Qualys query that reproduces the host list
+	// Scope says which hosts the count covers ("hosts tagged Cloud Agent in
+	// Qualys"); empty is every host the scanner reports.
+	Scope     string
 	FirstSeen time.Time
 
 	// HostCount is the authoritative number of affected machines, which is
@@ -315,6 +318,11 @@ func Description(f Finding, now time.Time, csvName string) string {
 			"the attached CSV names the ones it did return)"
 	}
 	b.WriteString(row("Affected hosts", hostCount))
+	if s := strings.TrimSpace(f.Scope); s != "" {
+		// The console query below is not limited the same way, so it can
+		// show more hosts than this ticket counts. Say which ones count.
+		b.WriteString(row("Hosts counted", "only "+s))
+	}
 
 	if len(f.QIDs) > 0 {
 		b.WriteString(row("Qualys QIDs", strings.Join(sortedCopy(f.QIDs), ", ")))

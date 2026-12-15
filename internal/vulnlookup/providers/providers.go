@@ -25,8 +25,10 @@ var Names = []string{"qualys", "crowdstrike", "none"}
 func Build(cfg config.Config) (vulnlookup.LookupProvider, error) {
 	switch cfg.LookupProvider {
 	case "qualys":
-		return qualys.New(cfg.QualysBaseURL, cfg.QualysUsername, cfg.QualysPassword,
-			cfg.QualysKBCachePath, cfg.QualysKBMaxAge), nil
+		q := qualys.New(cfg.QualysBaseURL, cfg.QualysUsername, cfg.QualysPassword,
+			cfg.QualysKBCachePath, cfg.QualysKBMaxAge)
+		q.SetTagScope(cfg.QualysTagIDs, cfg.QualysTagLabel)
+		return q, nil
 	case "crowdstrike":
 		return crowdstrike.New(), nil
 	case "none", "noop", "":

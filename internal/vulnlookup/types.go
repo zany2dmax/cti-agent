@@ -44,6 +44,11 @@ type Result struct {
 	SampleHosts []string
 	Reason      string
 
+	// Scope says which hosts the counts cover ("hosts tagged Cloud Agent in
+	// Qualys"); empty is every host. A ticket keeps the scope it was counted
+	// under, so a later change of scope is not reported as remediation.
+	Scope string
+
 	// Hosts is every affected machine, not a sample.
 	//
 	// Separate from SampleHosts, which exists for display and is capped at

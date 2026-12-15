@@ -29,6 +29,14 @@ type Client struct {
 	kbMaxAge    time.Duration
 	http        *http.Client
 
+	// tagIDs, when set, limits every detection lookup to hosts carrying at
+	// least one of these asset tags (see SetTagScope). Hosts the scanner
+	// found only by a network scan, and that no agent reports, are then not
+	// counted: an immature auth setup makes those unreliable, and one machine
+	// often shows up as two.
+	tagIDs   []string
+	tagLabel string
+
 	// Populated by LoadOrBuildKBCache so LookupCVE can tell the difference
 	// between "Qualys has no QID for this CVE" and "our mapping is too old to
 	// know about this CVE". Those look identical in the output otherwise, and
@@ -161,6 +169,38 @@ func New(baseURL, username, password, kbCachePath string, kbMaxAge time.Duration
 
 func (c *Client) Name() string { return "qualys" }
 
+// SetTagScope limits detection lookups to hosts with at least one of ids
+// (Qualys asset tag IDs, comma-separated, as config.ParseTagIDs leaves them).
+// label names the scope in tickets and logs; empty names the IDs. No ids:
+// every host.
+func (c *Client) SetTagScope(ids, label string) {
+	c.tagIDs = nil
+	for _, id := range strings.Split(ids, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			c.tagIDs = append(c.tagIDs, id)
+		}
+	}
+	c.tagLabel = strings.TrimSpace(label)
+	if len(c.tagIDs) == 0 {
+		log.Printf("Qualys host scope: every host (QUALYS_TAG_IDS is not set)")
+		return
+	}
+	log.Printf("Qualys host scope: %s", c.Scope())
+}
+
+// Scope says which hosts the counts cover, in words for a ticket. Empty when
+// every host is counted - which is also what state written before scopes
+// existed holds, so a change of scope is visible to anything comparing them.
+func (c *Client) Scope() string {
+	if len(c.tagIDs) == 0 {
+		return ""
+	}
+	if c.tagLabel != "" {
+		return "hosts tagged " + c.tagLabel + " in Qualys"
+	}
+	return "hosts with Qualys tag ID " + strings.Join(c.tagIDs, " or ")
+}
+
 func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, error) {
 	cache, err := c.LoadOrBuildKBCache(ctx, c.kbCachePath)
 	if err != nil {
@@ -213,6 +253,7 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 		ExternalIDs: qidStrings(qids),
 		Titles:      c.titlesFor(qids),
 		Status:      vulnlookup.StatusNotPresent,
+		Scope:       c.Scope(),
 	}
 	// Hosts are UNIONED across the CVE's QIDs, not summed.
 	//
@@ -272,6 +313,10 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 		res.HostCount = largestSingleQID
 	}
 	res.HostCountIsFloor = truncated
+	if res.Status == vulnlookup.StatusNotPresent && res.Scope != "" {
+		// Not "not present": present, maybe, on a host outside the scope.
+		res.Reason = "not detected on " + res.Scope
+	}
 	res.Titles = c.titlesByHosts(qids, func(q int) int { return detections[q].HostCount })
 	return res, nil
 }
@@ -674,6 +719,7 @@ func (c *Client) HostDetections(ctx context.Context, qids []int) (map[int]Detect
 	params.Set("status", "New,Active,Re-Opened")
 	params.Set("qids", joinInts(qids))
 	params.Set("truncation_limit", strconv.Itoa(detectionPageSize))
+	c.addTagScope(params)
 	endpoint := c.baseURL + "/api/4.0/fo/asset/host/vm/detection/?" + params.Encode()
 
 	pages, complete, err := c.getAllPages(ctx, endpoint)
@@ -692,6 +738,19 @@ func (c *Client) HostDetections(ctx context.Context, qids []int) (map[int]Detect
 		}
 	}
 	return out, nil
+}
+
+// addTagScope adds the tag filter to a detection query. tag_set_by is said
+// outright although "id" is Qualys's default, so a change of default there
+// cannot quietly turn the IDs into names.
+func (c *Client) addTagScope(params url.Values) {
+	if len(c.tagIDs) == 0 {
+		return
+	}
+	params.Set("use_tags", "1")
+	params.Set("tag_set_by", "id")
+	params.Set("tag_include_selector", "any")
+	params.Set("tag_set_include", strings.Join(c.tagIDs, ","))
 }
 
 // PAGING

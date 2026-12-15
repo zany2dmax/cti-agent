@@ -535,6 +535,7 @@ func correlate(ctx context.Context, d *patchtuesday.Digest,
 
 	q := qualys.New(cfg.QualysBaseURL, cfg.QualysUsername, cfg.QualysPassword,
 		cfg.QualysKBCachePath, cfg.QualysKBMaxAge)
+	q.SetTagScope(cfg.QualysTagIDs, cfg.QualysTagLabel)
 
 	// A KnowledgeBase that will not load is no longer fatal. The review's own
 	// QID list is an independent route to a number, and on the morning after a

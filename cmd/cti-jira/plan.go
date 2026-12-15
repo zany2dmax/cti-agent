@@ -72,6 +72,10 @@ func (p updatePlan) describe(f jira.Finding) string {
 		return fmt.Sprintf("WOULD COMMENT ONCE: closed, but the scanner still sees it on %d host(s)",
 			f.Count())
 	case planRecordOnly:
+		if d.Rescoped {
+			return fmt.Sprintf("host scope changed (now %s) - re-based at %d host(s), was %d; no comment",
+				scopeWords(f.Scope), d.CountAfter, d.CountBefore)
+		}
 		if d.Held {
 			return fmt.Sprintf("%d host(s) not yet reported - held for the weekly comment, due %s",
 				len(d.NewHosts), d.NextReportAt.Format("2006-01-02"))
@@ -85,6 +89,10 @@ func (p updatePlan) describe(f jira.Finding) string {
 				d.CountBefore, d.CountAfter)
 		}
 		return fmt.Sprintf("no change since the last report (%d host(s)) - no comment", d.CountAfter)
+	}
+	if d.Rescoped {
+		return fmt.Sprintf("WOULD COMMENT ONCE: none of the %d host(s) are in the new scope (%s) - "+
+			"a change of scope, not a fix", d.CountBefore, scopeWords(f.Scope))
 	}
 	if d.Resolved {
 		return fmt.Sprintf("WOULD COMMENT: no detections remain (was %d) - this ticket can be closed",
@@ -150,4 +158,12 @@ func previewUpdate(ctx context.Context, c *jira.Client, issue jira.Issue,
 		}
 	}
 	return s
+}
+
+// scopeWords names a host scope in a preview line; empty is every host.
+func scopeWords(scope string) string {
+	if scope == "" {
+		return "every host"
+	}
+	return scope
 }

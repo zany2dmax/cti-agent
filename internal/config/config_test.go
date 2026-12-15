@@ -529,3 +529,24 @@ func TestTeamSendersDefaultToTheMailboxDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestQualysTagIDsAreNumbers(t *testing.T) {
+	for raw, want := range map[string]string{
+		"":          "",
+		" 123 ":     "123",
+		"123, 456,": "123,456",
+		"00123":     "123",
+	} {
+		got, err := ParseTagIDs(raw)
+		if err != nil || got != want {
+			t.Errorf("ParseTagIDs(%q) = %q, %v; want %q", raw, got, err, want)
+		}
+	}
+	// A tag NAME would be sent as an ID and match no host - which reads as
+	// "nothing affected". Refused instead.
+	for _, raw := range []string{"Cloud Agent", "123,Cloud Agent", "0", "-5"} {
+		if _, err := ParseTagIDs(raw); err == nil {
+			t.Errorf("ParseTagIDs(%q) accepted a non-ID", raw)
+		}
+	}
+}

@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 
@@ -202,50 +201,21 @@ func counts(rows []any) (present, unverified int) {
 	return present, unverified
 }
 
-var pseudoRE = regexp.MustCompile(`^host-[0-9a-f]{8}$`)
-
+// hostsCell is the count of affected hosts, NEVER their names.
+//
+// The brief is an email, and emails are forwarded. It used to show up to six
+// names from the report's sample_hosts; a forwarded brief then told whoever
+// received it which of our machines were exposed to which CVE. The names stay
+// where access is controlled: the Jira ticket's host CSV and the Qualys
+// console. Reading host_count rather than sample_hosts means no report, old or
+// hand-run, can put a name back here.
 func hostsCell(f any) string {
-	var hosts []string
-	for _, h := range strings.Split(sget(f, "sample_hosts"), ",") {
-		if h = strings.TrimSpace(h); h != "" {
-			hosts = append(hosts, h)
-		}
-	}
-	if len(hosts) == 0 {
+	n := str(or(get(f, "host_count"), json0))
+	if n == "" || n == "0" {
 		return "&mdash;"
 	}
-	// A pseudonym is not a hostname and cannot be looked up anywhere.
-	pseudo := true
-	for _, h := range hosts {
-		if !pseudoRE.MatchString(h) {
-			pseudo = false
-		}
-	}
-	// Dedupe but keep order: the raw report repeats hosts across QIDs.
-	seen := map[string]bool{}
-	var out []string
-	for _, h := range hosts {
-		if k := strings.ToLower(h); !seen[k] {
-			seen[k] = true
-			out = append(out, h)
-		}
-	}
-	shown := make([]string, 0, 6)
-	for i, h := range out {
-		if i == 6 {
-			break
-		}
-		shown = append(shown, htmlEscape(h))
-	}
-	s := strings.Join(shown, ", ")
-	if len(out) > 6 {
-		s += fmt.Sprintf(" <span style='color:#718096'>+%d more</span>", len(out)-6)
-	}
-	if pseudo {
-		s += "  <span style='color:#b25000'>(pseudonymized &mdash; set " +
-			"REPORT_HOSTNAMES=full for real names)</span>"
-	}
-	return s
+	return htmlEscape(n) + " host(s) <span style='color:#718096'>" +
+		"(names are kept out of email: see the ticket or the Qualys console)</span>"
 }
 
 func providerReasonCell(f any) string {

@@ -878,6 +878,16 @@ section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-vmscan
 file: core
 
+key: QUALYS_TAG_IDS
+section: 2. VULNERABILITY SCANNER - required when LOOKUP_PROVIDER=qualys
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+
+key: QUALYS_TAG_LABEL
+section: 2. VULNERABILITY SCANNER - required when LOOKUP_PROVIDER=qualys
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+
 key: QUALYS_USERNAME
 section: 2. VULNERABILITY SCANNER - required when LOOKUP_PROVIDER=qualys
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan dev-run
@@ -886,7 +896,7 @@ required: if LOOKUP_PROVIDER=qualys
 
 key: REPORT_HOSTNAMES
 section: 5. REPORT CONTENT
-readers: cti-agent cti-brief dev-run
+readers: cti-agent dev-run run-digest
 file: core
 
 key: REPORT_PATH

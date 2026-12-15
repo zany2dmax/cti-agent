@@ -76,6 +76,31 @@ type ExposureState struct {
 	// (see Retitle). Empty on state written before titles were kept.
 	Summary       string `json:"summary,omitempty"`
 	ProductSource string `json:"product_source,omitempty"`
+
+	// Scope is the host scope HostCount was counted under (Finding.Scope);
+	// empty is every host, which is also what state written before scopes
+	// existed holds. Counts under different scopes are not compared.
+	Scope string `json:"scope,omitempty"`
+}
+
+// scopeOrAll names a scope for a comment; empty is every host.
+func scopeOrAll(scope string) string {
+	if scope == "" {
+		return "every host the scanner reports"
+	}
+	return scope
+}
+
+// RebaseState is the state to store when the host scope changed and hosts are
+// still left: today's set under the new scope, with what the ticket already
+// carries - its title, its clocks - kept. LastReportedAt is kept too, so
+// growth under the new scope waits out the usual interval.
+func RebaseState(prev ExposureState, f Finding, ticketKey string, now time.Time) ExposureState {
+	st := StateFrom(f, ticketKey, now)
+	st.Summary, st.ProductSource = prev.Summary, prev.ProductSource
+	st.LastReportedAt = prev.LastReportedAt
+	st.ClosedButDetectedAt = prev.ClosedButDetectedAt
+	return st
 }
 
 // HostsHashOf fingerprints a host set, order-independently.
@@ -109,6 +134,7 @@ func StateFrom(f Finding, ticketKey string, now time.Time) ExposureState {
 		TicketKey: ticketKey,
 		// Summary is set by the caller that knows what the title is.
 		ProductSource: f.ProductSource,
+		Scope:         f.Scope,
 	}
 	// An EMPTY list is kept too, when the count is also zero: "no hosts" is a
 	// measurement, and treating it as "too large to store" made a comeback
@@ -154,6 +180,15 @@ type Drift struct {
 	// the next comment, from NextReportAt.
 	Held         bool
 	NextReportAt time.Time
+	// Rescoped means the stored count was taken under a different host scope
+	// (ScopeBefore) than today's - the fleet started counting only tagged
+	// hosts, say. The two counts are not comparable: a drop is the scope,
+	// not remediation, and must never be reported as "no detections remain".
+	// With hosts left the state is quietly re-based on the new scope; with
+	// none left, the ticket is told once, in those words.
+	Rescoped    bool
+	ScopeBefore string
+
 	// StartClock marks state written before LastReportedAt existed: the
 	// change is held and the caller records LastReportedAt now, leaving the
 	// stored host list as it was.
@@ -177,6 +212,10 @@ func DiffExposure(prev *ExposureState, f Finding, now time.Time) Drift {
 		return d
 	}
 	d.CountBefore = prev.HostCount
+	if prev.Scope != f.Scope {
+		d.Rescoped, d.ScopeBefore = true, prev.Scope
+		return d
+	}
 	d.Resolved = f.Count() == 0 && prev.HostCount > 0
 
 	d.NewQIDs, d.GoneQIDs = diffSets(prev.QIDs, f.QIDs)
@@ -272,6 +311,10 @@ func (d Drift) Material() bool {
 	if d.FirstLook {
 		return false
 	}
+	if d.Rescoped {
+		// Only the all-gone case is news; anything else is a re-base.
+		return d.CountAfter == 0 && d.CountBefore > 0
+	}
 	if d.Resolved {
 		return true
 	}
@@ -305,6 +348,21 @@ func DriftComment(d Drift, f Finding, csvName string, now time.Time) string {
 	var b strings.Builder
 
 	switch {
+	case d.Rescoped:
+		was := "every host the scanner reports"
+		if d.ScopeBefore != "" {
+			was = d.ScopeBefore
+		}
+		_, _ = fmt.Fprintf(&b, "*None of the counted hosts are in scope any more.* "+
+			"This ticket was counted on %s (%d). The CTI agent now counts only %s, "+
+			"and none of those has %s.\n\n", was, d.CountBefore, scopeOrAll(f.Scope), f.CVE)
+		b.WriteString("This is a change in which hosts are counted, not a fix: the earlier ")
+		b.WriteString("hosts may still have it. They were found by network scans without an ")
+		b.WriteString("agent, which the CTI agent no longer tickets because those results are ")
+		b.WriteString("unreliable. Close this ticket unless you know of a real machine it applies to.\n\n")
+		b.WriteString("Reported by the CTI agent on " + now.Format("2006-01-02") + ".\n")
+		return b.String()
+
 	case d.Resolved:
 		b.WriteString("*No detections remain.* The scanner no longer reports ")
 		b.WriteString(f.CVE + " on any host ")

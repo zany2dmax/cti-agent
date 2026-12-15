@@ -576,6 +576,12 @@ func updateExisting(ctx context.Context, c *jira.Client, issue jira.Issue,
 			if err := c.SetProperty(ctx, key, jira.PropertyKey, jira.StateFrom(f, key, now)); err != nil {
 				logf("WARNING: could not record state on %s: %s", key, safelog.Line(err.Error()))
 			}
+		case d.Rescoped:
+			// The one record-only case that rewrites the stored set: the old
+			// one was counted on other hosts and can never be compared again.
+			if err := c.SetProperty(ctx, key, jira.PropertyKey, jira.RebaseState(*prev, f, key, now)); err != nil {
+				logf("WARNING: could not re-base state on %s: %s", key, safelog.Line(err.Error()))
+			}
 		case d.StartClock:
 			// The stored list stays as it is; only the clock starts.
 			st := *prev
@@ -588,6 +594,9 @@ func updateExisting(ctx context.Context, c *jira.Client, issue jira.Issue,
 		case d.FirstLook:
 			logf("no stored state - recorded %d host(s), no comment (this is not a discovery)",
 				f.Count())
+		case d.Rescoped:
+			logf("host scope changed on %s (now %s) - re-based at %d host(s), was %d; no comment",
+				key, scopeWords(f.Scope), d.CountAfter, d.CountBefore)
 		case d.Held:
 			logf("%d host(s) not yet reported on %s - held for the weekly comment, due %s",
 				len(d.NewHosts), key, d.NextReportAt.Format("2006-01-02"))

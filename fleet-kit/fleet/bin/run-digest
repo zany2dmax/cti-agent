@@ -291,11 +291,17 @@ if [ -f "$PM_INTAKE" ]; then
   ADV_ARGS+=(--proton-in "$PM_INTAKE")
   say "ingest: also reading the Proton intake ($PM_INTAKE)"
 fi
+# NO HOSTNAMES IN THE REPORT. It is attached to the daily and the weekly email,
+# and emails are forwarded: a real name beside a CVE tells whoever receives it
+# which machine to attack. REPORT_HOSTNAMES=count leaves the number and drops
+# the names, and it is set here rather than read from the env so no setting
+# can turn names back on for a report that is mailed. The names IT needs are
+# in the Jira ticket's host CSV and the Qualys console.
 if [ -x "${CTI_AGENT_DIR:-}/cti-agent" ]; then
-  ( cd "$CTI_AGENT_DIR" && REPORT_PATH="$RAW" ./cti-agent ${LOOKBACK:+--lookback "$LOOKBACK"} ${ADV_ARGS[@]+"${ADV_ARGS[@]}"} ) \
+  ( cd "$CTI_AGENT_DIR" && REPORT_HOSTNAMES=count REPORT_PATH="$RAW" ./cti-agent ${LOOKBACK:+--lookback "$LOOKBACK"} ${ADV_ARGS[@]+"${ADV_ARGS[@]}"} ) \
     || fail "cti-agent exited non-zero (check Graph auth and Qualys creds)"
 elif [ -d "${CTI_AGENT_DIR:-}" ]; then
-  ( cd "$CTI_AGENT_DIR" && REPORT_PATH="$RAW" go run ./cmd/cti-agent ${LOOKBACK:+--lookback "$LOOKBACK"} ${ADV_ARGS[@]+"${ADV_ARGS[@]}"} ) \
+  ( cd "$CTI_AGENT_DIR" && REPORT_HOSTNAMES=count REPORT_PATH="$RAW" go run ./cmd/cti-agent ${LOOKBACK:+--lookback "$LOOKBACK"} ${ADV_ARGS[@]+"${ADV_ARGS[@]}"} ) \
     || fail "go run failed"
 else
   fail "CTI_AGENT_DIR not set or not found"

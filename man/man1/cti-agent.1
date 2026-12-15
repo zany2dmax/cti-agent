@@ -404,6 +404,18 @@ Default:\~\fI./qualys_kb_cache.json\fR. In \fIfleet.d/00\-core.env\fR.
 How long the cache is trusted before it is refreshed, a positive integer.
 Default:\~\fB168\fR. In \fIfleet.d/00\-core.env\fR.
 .TP
+.B QUALYS_TAG_IDS
+Qualys asset tag IDs, comma\-separated numbers. Set, the host detection
+lookup asks only for hosts with at least one of them
+.RB ( use_tags=1 ", " tag_set_by=id ", " tag_include_selector=any ,
+.BR tag_set_include ).
+Meant for the Cloud Agent tag: hosts found only by a network scan are not
+counted. A tag name instead of an ID is refused. Unset: every host, and the
+log says so. In \fIfleet.d/00\-core.env\fR.
+.TP
+.B QUALYS_TAG_LABEL
+How that scope is named, e.g.\~\fBCloud Agent\fR. Unset: the IDs are named.
+.TP
 .B REPORT_PATH
 Where the Markdown report goes.
 .B run\-digest
@@ -421,6 +433,11 @@ or
 (counts only). Anything else means
 .BR full .
 Default:\~\fBfull\fR. In \fIfleet.d/00\-core.env\fR.
+.BR run\-digest (1)
+sets
+.B count
+itself for the report it mails, whatever this says: the daily and weekly
+emails carry host counts, never names.
 .TP
 .B REPORT_REDACTION_SALT
 Salt for
