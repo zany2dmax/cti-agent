@@ -891,3 +891,39 @@ func TestAFindingJiraRefusedIsNamedInTheTicketMap(t *testing.T) {
 		t.Errorf("failed = %v, want CVE-2026-6666", tm.Failed)
 	}
 }
+
+// The morning the fleet starts counting only tagged hosts, an open ticket whose
+// title and CSV still carry scan-only hosts gets ONE recount comment with the
+// corrected count in its title; the morning after, nothing.
+func TestAScopeChangeRecountsTheTicketOnce(t *testing.T) {
+	const cve = "CVE-2026-114938"
+	const scope = "hosts tagged Cloud Agent in Qualys"
+	mine := ticket("SEC-7", cve, "indeterminate")
+	mine["fields"].(map[string]any)["summary"] = cve + " - Oracle Java SE - 3 hosts, QDS 95"
+	fj, c := newFakeJira(t, mine)
+	previously(fj, "SEC-7", cve, "host-a", "host-b", "host-c") // counted on every host
+	sc := &scanner{answers: map[string]vulnlookup.Result{
+		cve: {CVE: cve, Status: vulnlookup.StatusPresent, Source: "qualys", Scope: scope,
+			HostCount: 1, Hosts: []string{"host-a"}, ExternalIDs: []string{"6057627"}},
+	}}
+
+	followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+
+	if n := len(fj.comments["SEC-7"]); n != 1 {
+		t.Fatalf("SEC-7 got %d comments, want the one recount", n)
+	}
+	if got := fj.comments["SEC-7"][0]; !strings.Contains(got, "Recounted on "+scope+" only: 1 host(s) (was 3)") {
+		t.Errorf("comment = %q", got)
+	}
+	if got := fj.titles["SEC-7"]; !strings.Contains(got, "1 host") {
+		t.Errorf("title = %q, want the recounted host count", got)
+	}
+	if got := fj.state["SEC-7"].Scope; got != scope {
+		t.Errorf("stored scope = %q, want %q", got, scope)
+	}
+
+	followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+	if n := len(fj.comments["SEC-7"]); n != 1 {
+		t.Errorf("the next run commented again: %d comments", n)
+	}
+}

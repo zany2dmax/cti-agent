@@ -372,25 +372,53 @@ func TestAScopeChangeToZeroIsNotAnAllClear(t *testing.T) {
 	}
 }
 
-func TestAScopeChangeWithHostsLeftIsAQuietRebase(t *testing.T) {
+func TestAScopeChangeWithHostsLeftIsARecountComment(t *testing.T) {
+	// The ticket's title and CSV still carry the scan-only hosts. Re-basing
+	// quietly would leave IT working from that list, so it is told once, with
+	// the corrected list attached.
 	prev := stateWith([]string{"a.example.com", "b.example.com", "c.example.com"}, []string{"1"}, true)
-	prev.Summary = "kept title"
 	f := finding([]string{"a.example.com", "d.example.com"}, []string{"1", "2"})
 	f.Scope = agentScope
 	d := DiffExposure(prev, f, now)
-	// A new host and a new QID would each earn a comment under one scope;
-	// across scopes nothing is comparable.
-	if !d.Rescoped || d.Material() || len(d.NewHosts) > 0 || len(d.NewQIDs) > 0 {
-		t.Fatalf("want a quiet re-base: %+v", d)
+	if !d.Rescoped || !d.Material() || d.Resolved {
+		t.Fatalf("want a material recount: %+v", d)
 	}
-	st := RebaseState(*prev, f, "CR-1", now)
-	if st.Scope != agentScope || st.HostCount != 2 || st.Summary != "kept title" ||
-		!st.LastReportedAt.Equal(prev.LastReportedAt) {
-		t.Errorf("re-based state wrong: %+v", st)
+	// Across scopes nothing is comparable, so nothing is called new.
+	if len(d.NewHosts) > 0 || len(d.NewQIDs) > 0 {
+		t.Errorf("hosts or QIDs reported as new across a scope change: %+v", d)
 	}
-	// And the next run, under the same scope, compares normally.
+	c := DriftComment(d, f, "hosts.csv", now)
+	for _, want := range []string{"Recounted on " + agentScope + " only: 2 host(s) (was 3)",
+		"every host the scanner reports", "[^hosts.csv]"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("comment lacks %q: %q", want, c)
+		}
+	}
+	for _, not := range []string{"No detections remain", "Exposure changed"} {
+		if strings.Contains(c, not) {
+			t.Errorf("recount reads as %q: %q", not, c)
+		}
+	}
+	// The state written after the comment is in the new scope, so the next
+	// run compares normally.
+	st := StateFrom(f, "CR-1", now)
 	if d2 := DiffExposure(&st, f, now); d2.Rescoped || d2.Material() {
-		t.Errorf("the run after a re-base still sees a scope change: %+v", d2)
+		t.Errorf("the run after a recount still sees a scope change: %+v", d2)
+	}
+}
+
+func TestAScopeChangeFromNothingToNothingIsQuiet(t *testing.T) {
+	prev := stateWith(nil, []string{"1"}, true)
+	f := finding(nil, []string{"1"})
+	f.Scope = agentScope
+	d := DiffExposure(prev, f, now)
+	if !d.Rescoped || d.Material() {
+		t.Fatalf("zero to zero across a scope change should be a quiet re-base: %+v", d)
+	}
+	prev.Summary = "kept title"
+	st := RebaseState(*prev, f, "CR-1", now)
+	if st.Scope != agentScope || st.Summary != "kept title" || !st.LastReportedAt.Equal(prev.LastReportedAt) {
+		t.Errorf("re-based state wrong: %+v", st)
 	}
 }
 

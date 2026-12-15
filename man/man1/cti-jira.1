@@ -694,10 +694,12 @@ log says so. In \fIfleet.d/00\-core.env\fR.
 How that scope is named, e.g.\~\fBCloud Agent\fR. Unset: the IDs are named.
 A ticket names the scope it counts in a
 .B Hosts counted
-row, and its stored state records it. When the scope changes, a ticket with
-hosts left is re\-based without a comment; one with none left is told once
-that this is a change of scope, not a fix \- never
+row, and its stored state records it. When the scope changes, each open
+ticket is told once: with hosts left, a recount comment with the corrected
+host CSV attached and the title's count updated; with none left, that this is
+a change of scope, not a fix \- never
 .BR "no detections remain" .
+A ticket with no hosts before or after is re\-based without a comment.
 .TP
 .B FLEET_CODE
 Where

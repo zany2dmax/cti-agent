@@ -87,10 +87,15 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   unset, every host counts, as before, and the log says so on each run.
   `QUALYS_TAG_LABEL` (e.g. `Cloud Agent`) names the scope in tickets.
   - **New tickets** carry a "Hosts counted" row naming the scope.
-  - **Open tickets** record the scope they were counted under. When the scope
-    changes and Cloud Agent hosts are still left, the ticket is re-based
-    silently. When none are left, it gets one comment saying this is a change
-    of scope, not a fix. It never gets "No detections remain".
+  - **Open tickets** record the scope they were counted under. The first run
+    after the scope changes tells each open ticket once:
+    - Cloud Agent hosts still left: a recount comment ("Recounted on hosts
+      tagged Cloud Agent in Qualys only: 37 host(s) (was 52)"), the corrected
+      host CSV attached and the title's count updated. IT works from that
+      list, not the old one.
+    - None left: a comment saying this is a change of scope, not a fix, and
+      that IT can close the ticket. It never says "No detections remain".
+      The fleet does not close it.
 
   **Upgrade:** in Qualys, find the Cloud Agent tag's ID (Asset Management >
   Tags). Then set `QUALYS_TAG_IDS=<id>` and `QUALYS_TAG_LABEL="Cloud Agent"` in

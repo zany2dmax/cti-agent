@@ -595,8 +595,8 @@ func updateExisting(ctx context.Context, c *jira.Client, issue jira.Issue,
 			logf("no stored state - recorded %d host(s), no comment (this is not a discovery)",
 				f.Count())
 		case d.Rescoped:
-			logf("host scope changed on %s (now %s) - re-based at %d host(s), was %d; no comment",
-				key, scopeWords(f.Scope), d.CountAfter, d.CountBefore)
+			logf("host scope changed on %s (now %s), no hosts before or after - re-based, no comment",
+				key, scopeWords(f.Scope))
 		case d.Held:
 			logf("%d host(s) not yet reported on %s - held for the weekly comment, due %s",
 				len(d.NewHosts), key, d.NextReportAt.Format("2006-01-02"))

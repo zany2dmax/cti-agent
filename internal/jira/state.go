@@ -83,6 +83,16 @@ type ExposureState struct {
 	Scope string `json:"scope,omitempty"`
 }
 
+// countWords is a finding's host count for a comment, "at least" when the
+// scanner truncated.
+func countWords(f Finding) string {
+	n := fmt.Sprintf("%d host(s)", f.Count())
+	if f.HostFloor() {
+		return "at least " + n
+	}
+	return n
+}
+
 // scopeOrAll names a scope for a comment; empty is every host.
 func scopeOrAll(scope string) string {
 	if scope == "" {
@@ -184,8 +194,11 @@ type Drift struct {
 	// (ScopeBefore) than today's - the fleet started counting only tagged
 	// hosts, say. The two counts are not comparable: a drop is the scope,
 	// not remediation, and must never be reported as "no detections remain".
-	// With hosts left the state is quietly re-based on the new scope; with
-	// none left, the ticket is told once, in those words.
+	// The ticket is told once: with hosts left, a recount with the new list
+	// attached and the title's count updated, so IT stops working from a list
+	// that includes hosts the fleet no longer tracks; with none left, that
+	// this is a change of scope, not a fix. Only zero-to-zero is re-based
+	// without a comment.
 	Rescoped    bool
 	ScopeBefore string
 
@@ -312,8 +325,8 @@ func (d Drift) Material() bool {
 		return false
 	}
 	if d.Rescoped {
-		// Only the all-gone case is news; anything else is a re-base.
-		return d.CountAfter == 0 && d.CountBefore > 0
+		// Every recount is news except nothing-then-nothing.
+		return d.CountAfter > 0 || d.CountBefore > 0
 	}
 	if d.Resolved {
 		return true
@@ -348,11 +361,24 @@ func DriftComment(d Drift, f Finding, csvName string, now time.Time) string {
 	var b strings.Builder
 
 	switch {
-	case d.Rescoped:
-		was := "every host the scanner reports"
-		if d.ScopeBefore != "" {
-			was = d.ScopeBefore
+	case d.Rescoped && d.CountAfter > 0:
+		_, _ = fmt.Fprintf(&b, "*Recounted on %s only: %s (was %d).*\n\n",
+			scopeOrAll(f.Scope), countWords(f), d.CountBefore)
+		_, _ = fmt.Fprintf(&b, "The earlier count was taken on %s. ", scopeOrAll(d.ScopeBefore))
+		b.WriteString("Hosts found only by network scans, without an agent, are no longer ")
+		b.WriteString("tracked on this ticket: those results are unreliable, and one machine ")
+		b.WriteString("often appeared as two. ")
+		if csvName != "" && len(f.Hosts) > 0 {
+			_, _ = fmt.Fprintf(&b, "The corrected host list is attached as [^%s]; work from it, "+
+				"not the earlier list.\n\n", csvName)
+		} else {
+			b.WriteString("Work from this count, not the earlier list.\n\n")
 		}
+		b.WriteString("Reported by the CTI agent on " + now.Format("2006-01-02") + ".\n")
+		return b.String()
+
+	case d.Rescoped:
+		was := scopeOrAll(d.ScopeBefore)
 		_, _ = fmt.Fprintf(&b, "*None of the counted hosts are in scope any more.* "+
 			"This ticket was counted on %s (%d). The CTI agent now counts only %s, "+
 			"and none of those has %s.\n\n", was, d.CountBefore, scopeOrAll(f.Scope), f.CVE)

@@ -73,8 +73,8 @@ func (p updatePlan) describe(f jira.Finding) string {
 			f.Count())
 	case planRecordOnly:
 		if d.Rescoped {
-			return fmt.Sprintf("host scope changed (now %s) - re-based at %d host(s), was %d; no comment",
-				scopeWords(f.Scope), d.CountAfter, d.CountBefore)
+			return fmt.Sprintf("host scope changed (now %s), no hosts before or after - re-based, no comment",
+				scopeWords(f.Scope))
 		}
 		if d.Held {
 			return fmt.Sprintf("%d host(s) not yet reported - held for the weekly comment, due %s",
@@ -89,6 +89,10 @@ func (p updatePlan) describe(f jira.Finding) string {
 				d.CountBefore, d.CountAfter)
 		}
 		return fmt.Sprintf("no change since the last report (%d host(s)) - no comment", d.CountAfter)
+	}
+	if d.Rescoped && d.CountAfter > 0 {
+		return fmt.Sprintf("WOULD COMMENT ONCE: recounted on %s - %d -> %d host(s), corrected list attached, title updated",
+			scopeWords(f.Scope), d.CountBefore, d.CountAfter)
 	}
 	if d.Rescoped {
 		return fmt.Sprintf("WOULD COMMENT ONCE: none of the %d host(s) are in the new scope (%s) - "+
