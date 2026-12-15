@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# run-digest [daily|weekly] --dry-run | --for-real | --to-dev
+# run-digest [daily|weekly] --dry-run | --for-real | --to-dev [--no-ai]
 #
 # Say how to run it: --for-real sends and records it, --dry-run does everything
 # but, and --to-dev is a test send: the real pipeline, mailed to FLEET_DEV_EMAIL
 # only and subject-prefixed [DEV TEST], with every side effect of a dry run - no
 # already-sent record, no Jira writes, no board INFO line. --to-dev with
 # --dry-run mails nothing at all. With none of them it prints usage and exits 2.
+#
+# --no-ai skips every model call - the advisory triage (reader and judge, and
+# the Falcon lookups between them) - so a rehearsal costs no model usage and
+# runs in minutes. Rehearsals only: refused with --for-real, because a real
+# brief without its FLEET ADVISORIES would look like a quiet day. The weekly
+# calls no model, so on the weekly it changes nothing.
 #
 # The deterministic pipeline: ingest -> enrich -> brief -> send.
 # systemd calls this so delivery never depends on the orchestrator noticing the
@@ -25,6 +31,7 @@ SEND_DRY=""
 REAL=""
 TODEV=""
 LOOKBACK=""
+NOAI=""
 while [ $# -gt 0 ]; do
   case "$1" in
     daily|weekly)  KIND="$1"; shift ;;
@@ -37,13 +44,19 @@ while [ $# -gt 0 ]; do
     # --preserve-env list and strips everything else.
     --lookback)    LOOKBACK="$2"; shift 2 ;;
     --lookback=*)  LOOKBACK="${1#*=}"; shift ;;
+    --no-ai)       NOAI=1; shift ;;
     *) echo "[run-digest] unknown argument: $1" >&2
-       echo "usage: run-digest [daily|weekly] --dry-run|--for-real|--to-dev [--lookback 168h]" >&2
+       echo "usage: run-digest [daily|weekly] --dry-run|--for-real|--to-dev [--lookback 168h] [--no-ai]" >&2
        exit 2 ;;
   esac
 done
 KIND="${KIND:-daily}"
 fleet_require_mode run-digest "$SEND_DRY" "$REAL" "$TODEV" allow-dev
+if [ -n "$NOAI" ] && [ -n "$REAL" ]; then
+  echo "[run-digest] --no-ai is for rehearsals (--dry-run or --to-dev): a real brief" >&2
+  echo "  without its FLEET ADVISORIES would read as a day with nothing to report." >&2
+  exit 2
+fi
 # A test send changes WHO is mailed and nothing else is allowed to happen as
 # if it were real: from here on it is a dry run, except at the mailer.
 [ -n "$TODEV" ] && DRY="--dry-run"
@@ -171,6 +184,14 @@ fi
 # report from an earlier read.
 TRIAGE_ON=""
 [ "${TRIAGE_ENABLED:-}" = 1 ] && [ "$KIND" = daily ] && TRIAGE_ON=1
+# --no-ai: no triage, and the brief is told triage is off, so the rehearsal
+# leaves FLEET ADVISORIES out rather than reporting a triage that failed. The
+# weekly calls no model (its advisories roll up the dailies' saved reports),
+# so there it changes nothing.
+if [ -n "$NOAI" ] && [ "$KIND" = daily ]; then
+  TRIAGE_ON=""
+  export TRIAGE_ENABLED=0
+fi
 ADV_IN="${ENRICHED%.json}-advisory-input.json"
 ADV_OUT="${ENRICHED%.json}-advisories.json"
 
@@ -383,7 +404,9 @@ fi
 # stops starting advisories after --batch-timeout and still writes its
 # report; `timeout` is the backstop, inside the unit's hour.
 # Said either way, so a dry run shows whether triage was on.
-if [ "$KIND" = daily ] && [ -z "$TRIAGE_ON" ]; then
+if [ -n "$NOAI" ] && [ "$KIND" = daily ]; then
+  say "triage: skipped (--no-ai) - no model calls; FLEET ADVISORIES is not in this rehearsal"
+elif [ "$KIND" = daily ] && [ -z "$TRIAGE_ON" ]; then
   case "${TRIAGE_ENABLED:-0}" in
     0) say "triage: off (TRIAGE_ENABLED=0 or unset) - FLEET ADVISORIES is not in this digest" ;;
     *) say "triage: off - TRIAGE_ENABLED='${TRIAGE_ENABLED}' is not 0 or 1; set it to 1 to turn triage on" ;;

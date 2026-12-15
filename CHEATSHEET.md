@@ -172,6 +172,9 @@ sudo cti-agent run-digest daily --dry-run
 #   advisory triage (FLEET ADVISORIES): TRIAGE_ENABLED=1 turns it on, 0 turns it off; it goes in
 #   fleet.d/digest.env (fleet-config check flags it in 00-core.env);
 #   the log says "triage: off" or "triage: reader, Falcon and judge ...". Two model calls per advisory, dry run too.
+sudo cti-agent run-digest daily --dry-run --no-ai
+#   the same rehearsal with no model calls: skips triage, so no FLEET ADVISORIES; quick check of the
+#   CVE digest and the Jira preview. Rehearsals only - refused with --for-real.
 sudo cti-agent run-digest weekly --dry-run
 sudo cti-agent run-appscan --dry-run
 sudo cti-agent run-domains --dry-run

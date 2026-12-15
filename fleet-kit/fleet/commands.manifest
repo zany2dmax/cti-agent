@@ -499,6 +499,7 @@ modes: --dry-run --for-real --to-dev
 flag: --dry-run | render and print, send and change nothing
 flag: --to-dev | test send to FLEET_DEV_EMAIL only
 flag: --lookback DURATION | how far back to read the mailbox
+flag: --no-ai | with --dry-run or --to-dev: skip every model call (the advisory triage); refused with --for-real
 flag: --for-real | send the digest and record it
 sub: daily | the morning digest
 sub: weekly | the Monday weekly

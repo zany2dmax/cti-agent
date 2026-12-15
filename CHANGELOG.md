@@ -73,6 +73,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   (`VMSCAN_TICKET_AFTER_SEV5=180`), then run
   `sudo cti-agent cti-vmscan --sla-explain` and keep the output.
 
+- **`run-digest --no-ai`: rehearse the daily without the model.** It skips
+  the advisory triage (the reader, the judge and the Falcon lookups between
+  them), so a `--dry-run` or `--to-dev` costs no model usage and finishes in
+  minutes. The rehearsal leaves FLEET ADVISORIES out and says so; everything
+  else runs as usual, including the Jira preview. It is refused with
+  `--for-real` (exit status 2), because a real brief without its advisories
+  would read as a quiet day. The weekly calls no model, so on the weekly it
+  changes nothing.
+
+  **Upgrade:** nothing.
+
 ### Changed
 
 - **Counting only Cloud Agent hosts: `QUALYS_TAG_IDS`.** A new fleet-wide

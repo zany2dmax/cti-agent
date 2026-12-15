@@ -7,6 +7,7 @@ run-digest \- the deterministic daily digest and Monday rollup: ingest, enrich, 
 .RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
 .RB [ \-\-lookback
 .IR DURATION ]
+.RB [ \-\-no\-ai ]
 .PP
 .B sudo cti\-agent run\-digest
 .RB [ daily | weekly ]
@@ -279,6 +280,21 @@ The value is required: a bare
 .B \-\-lookback
 at the end of the line stops the runner with an unbound-variable error,
 exit status 1.
+.TP
+.B \-\-no\-ai
+Skip every model call: the daily's advisory triage (the reader and the judge,
+and the Falcon lookups between them). The rehearsal then costs no model usage
+and leaves FLEET ADVISORIES out, saying so, rather than reporting a triage
+that failed. Everything else runs as usual, the Jira preview included. For
+rehearsals only: with
+.B \-\-dry\-run
+or
+.BR \-\-to\-dev ;
+with
+.B \-\-for\-real
+it is refused, exit status 2, because a real brief without its advisories
+would read as a day with nothing to report. The weekly calls no model, so on
+the weekly it changes nothing.
 .SH ENVIRONMENT
 The settings files
 .B FLEET_ENV_FILES
@@ -464,7 +480,10 @@ value, an unset
 or a failing subject render.
 .TP
 .B 2
-An unknown argument.
+An unknown argument, or
+.B \-\-no\-ai
+with
+.BR \-\-for\-real .
 .TP
 .B 3
 The digest WAS SENT, but
@@ -485,6 +504,13 @@ Rehearse today's daily, then read what it would send:
 .EX
 sudo cti\-agent run\-digest daily \-\-dry\-run
 sudo less /var/lib/cti\-agent/reports/digest\-daily\-$(date +%F).txt
+.EE
+.PP
+The same rehearsal without the model, for a quick check of the CVE digest and
+the Jira preview:
+.PP
+.EX
+sudo cti\-agent run\-digest daily \-\-dry\-run \-\-no\-ai
 .EE
 .PP
 Catch up after the timer was off for a week:
