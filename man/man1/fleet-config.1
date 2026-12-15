@@ -47,6 +47,11 @@ settings no code reads, with the nearest known name, as for a typo;
 keys set more than once (the last one wins);
 lines that are not
 .BR KEY=value ;
+a value with an unquoted space
+.RB ( KEY=a\ b ),
+which bash, sourcing the file, splits: it runs the word after the space as a
+command, while the unit reads the whole line, so the two disagree (quote the
+whole value);
 references
 .RB ( $NAME )
 to a key not set above the line using them, which bash expands to nothing;
@@ -73,16 +78,29 @@ map each unit's credential grants are built from.
 Check one file. Default: every settings file,
 .I fleet.d/00\-core.env
 first, then the lane files. With every file it also reports a setting in
-the wrong file, and a
+the wrong file, a
 .B $NAME
-set in a lane file the referring lane does not load.
+set in a lane file the referring lane does not load, and a
+.I .env
+file in
+.I fleet.d
+that no unit loads, named once with the nearest loaded name
+.RB ( "mailbried.env: no unit loads it (did you mean mailbrief.env?)" ).
+Nothing in such a file is set, so its settings are left out of the check:
+one that is required shows as missing. Which files are loaded comes from the
+units'
+.B EnvironmentFile=
+lines in
+.IR /etc/systemd/system ,
+or the kit's units when none are installed.
 .TP
 .B \-\-json
 Print JSON.
 .SH EXIT STATUS
 .TP
 .B 0
-No problems: nothing missing, unknown, duplicated or unreadable. Settings
+No problems: nothing missing, unknown, duplicated or unreadable, no value
+with an unquoted space, and no settings file that no unit loads. Settings
 that could be removed are not problems.
 .TP
 .B 1

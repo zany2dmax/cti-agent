@@ -11,6 +11,8 @@ internal/checkin). Unset, every lane runs, as before.
 """
 import importlib.machinery
 import importlib.util
+import io
+import json
 import os
 import pathlib
 import shutil
@@ -331,6 +333,85 @@ class FleetConfig(unittest.TestCase):
         r = self.check("FLEET_LANES=digest,nosuch\n", self.manifest())
         self.assertEqual(r["unknown_lanes"], ["nosuch"])
         self.assertEqual(self.check("FLEET_LANES=digest\n", self.manifest())["unknown_lanes"], [])
+
+
+class FleetConfigFileChecks(unittest.TestCase):
+    """Two things fleet-config check missed on a real box (2026-12-07): a
+    misspelt lane file (mailbried.env) that no unit loads, and a value with an
+    unquoted space that bash ran as a command."""
+
+    def setUp(self):
+        loader = importlib.machinery.SourceFileLoader("fleet_config", str(FLEET / "bin" / "fleet-config"))
+        spec = importlib.util.spec_from_loader("fleet_config", loader)
+        self.fc = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.fc)
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        (self.dir / "fleet.d").mkdir()
+        self.fc.CONF_DIR = self.dir
+        self.fc.LEFTOVER = self.dir / "fleet.env"
+        self.fc.UNIT_DIR = self.dir / "no-units-installed"  # use the kit's units
+
+    def write(self, name, text):
+        (self.dir / "fleet.d" / name).write_text(text)
+
+    def run_check(self):
+        out, err = io.StringIO(), io.StringIO()
+        rc = self.fc.main(["check", "--json"], out=out, err=err)
+        return rc, json.loads(out.getvalue())
+
+    def test_the_space_rule(self):
+        split = ["a b", " a", "a b # note", "'a' b", 'a "b c" d']
+        whole = ["a", '"a b"', "'a b'", "a\\ b", "a  # a comment", "", '"a b" # note', "a#b"]
+        for v in split:
+            with self.subTest(v=v):
+                self.assertTrue(self.fc.unquoted_space(v))
+        for v in whole:
+            with self.subTest(v=v):
+                self.assertFalse(self.fc.unquoted_space(v))
+
+    def test_an_unquoted_space_is_a_problem_named_by_key_and_line(self):
+        self.write("00-core.env", "FLEET_LANES=mailbrief\n")
+        self.write("mailbrief.env", "# interests\nMAILBRIEF_INTERESTS=board games,crowdfunding\n")
+        rc, r = self.run_check()
+        self.assertEqual(rc, 1)
+        self.assertEqual(r["unquoted_spaces"], [{"key": "MAILBRIEF_INTERESTS", "line": "mailbrief.env:2"}])
+        out = io.StringIO()
+        self.fc.print_check(r, out)
+        self.assertIn('quote the whole value, MAILBRIEF_INTERESTS="..."', out.getvalue())
+        self.assertNotIn("crowdfunding", out.getvalue(), "a value was printed")
+
+    def test_a_quoted_value_is_not_flagged(self):
+        self.write("00-core.env", "FLEET_LANES=mailbrief\n")
+        self.write("mailbrief.env", 'MAILBRIEF_INTERESTS="board games,crowdfunding"\n')
+        _rc, r = self.run_check()
+        self.assertEqual(r["unquoted_spaces"], [])
+
+    def test_a_file_no_unit_loads_is_named_once_with_the_near_miss(self):
+        self.write("00-core.env", "FLEET_LANES=mailbrief\n")
+        self.write("mailbried.env", "MAILBRIEF_INTERESTS=\"games\"\nMAILBRIEF_TO=\"x@example.com\"\n")
+        rc, r = self.run_check()
+        self.assertEqual(rc, 1)
+        self.assertEqual(r["unloaded_files"], [{"file": "mailbried.env", "did_you_mean": "mailbrief.env"}])
+        # Said once, by name - not once per setting as IN THE WRONG FILE.
+        self.assertEqual(r["misplaced"], [])
+        out = io.StringIO()
+        self.fc.print_check(r, out)
+        self.assertIn("mailbried.env: no unit loads it (did you mean mailbrief.env?)", out.getvalue())
+
+    def test_every_lane_file_and_core_are_loaded(self):
+        loaded = self.fc.loaded_env_files()
+        self.assertIn("00-core.env", loaded)
+        for lane in self.fc.lane_list():
+            with self.subTest(lane=lane):
+                self.assertIn(f"{lane}.env", loaded)
+
+    def test_one_named_file_is_not_judged_by_the_units(self):
+        p = self.dir / "fleet.d" / "scratch.env"
+        p.write_text("FLEET_LANES=digest\n")
+        out = io.StringIO()
+        self.fc.main(["check", "--json", "--env", str(p)], out=out, err=io.StringIO())
+        self.assertEqual(json.loads(out.getvalue())["unloaded_files"], [])
 
 
 def connectivity_block():

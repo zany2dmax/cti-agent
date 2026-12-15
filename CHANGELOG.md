@@ -166,6 +166,26 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Fixed
 
+- **`fleet-config check` names a settings file that no unit loads.** On one
+  box, `fleet.d/mailbried.env` (a typo for `mailbrief.env`) was loaded by
+  nothing, so none of its settings were set. `check` showed that only
+  indirectly, listing each setting as IN THE WRONG FILE. It now says so once,
+  by name: `mailbried.env: no unit loads it (did you mean mailbrief.env?)`.
+  It counts this as a problem, and leaves the file's settings out of the
+  check, so a required one shows as missing. The list of loaded files comes
+  from the units' `EnvironmentFile=` lines, not a hand-kept list.
+
+  **Upgrade:** nothing. Run `sudo cti-agent fleet-config check` once.
+
+- **`fleet-config check` flags a value with an unquoted space.** A line like
+  `MAILBRIEF_INTERESTS=board games,crowdfunding` made bash, sourcing the file,
+  run `games,crowdfunding` as a command ("command not found"). systemd reads
+  the whole line, so the unit and the runner saw different values, and
+  `check` said nothing. It now reports the key and line as a problem, with
+  the fix: quote the whole value. As always, it never prints the value.
+
+  **Upgrade:** nothing. Run `sudo cti-agent fleet-config check` once.
+
 - **INSTALL says which lanes need Claude Code.** Step 7 said only the
   check-in calls Claude and could be skipped without it, so a box running
   only the Proton lanes had no `claude`, and its first rollup listed every
