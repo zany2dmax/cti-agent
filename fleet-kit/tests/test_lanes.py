@@ -213,8 +213,16 @@ class ReleaseNotesAndWorkflow(unittest.TestCase):
         self.assertEqual(self.notes("2.0-rc1", text).stdout, "candidate\n")
         self.assertEqual(self.notes("2.0", text).returncode, 1, "2.0 must not match the 2.0-rc1 heading")
 
+    def test_a_semver_release_candidate_gets_its_own_section(self):
+        # From 2.1.0 a candidate is -rc.N, so rc.10 sorts after rc.9.
+        text = self.LOG.replace("## 1.6.10", "## 2.1.0-rc.1 \u2014 2026-12-16\n\ncandidate\n\n---\n\n## 1.6.10")
+        self.assertEqual(self.notes("2.1.0-rc.1", text).stdout, "candidate\n")
+        self.assertEqual(self.notes("2.1.0", text).returncode, 1, "2.1.0 must not match the 2.1.0-rc.1 heading")
+        self.assertEqual(self.notes("2.1.0-rc.10", text).returncode, 1, "rc.10 must not match rc.1")
+
     def test_something_that_is_not_a_version_is_refused(self):
-        for ver in ("1.6.*", "Unreleased", "1.6.1; rm -rf /", "", "2.0-rc", "2.0-RC1", "2.0-rc1x"):
+        for ver in ("1.6.*", "Unreleased", "1.6.1; rm -rf /", "", "2.0-rc", "2.0-RC1", "2.0-rc1x",
+                    "2.1.0-rc.", "2.1.0-rc..1", "2.1.0-beta.1"):
             with self.subTest(ver=ver):
                 self.assertEqual(self.notes(ver).returncode, 2)
 
@@ -226,7 +234,7 @@ class ReleaseNotesAndWorkflow(unittest.TestCase):
         found = {}
         for name, path in files.items():
             text = path.read_text(encoding="utf-8")
-            found[name] = re.findall(r"^## (\d+(?:\.\d+){1,2}(?:-rc\d+)?) ", text, flags=re.M)
+            found[name] = re.findall(r"^## (\d+(?:\.\d+){1,2}(?:-rc\.?\d+)?) ", text, flags=re.M)
             for v in found[name]:
                 with self.subTest(file=name, version=v):
                     r = subprocess.run(["bash", str(self.SCRIPT), v, str(path)],

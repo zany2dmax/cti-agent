@@ -2,20 +2,59 @@
 
 ## How this is versioned
 
-Not SemVer. This is an internal tool with one operator, not a library with API
-consumers, so "breaking change" in the SemVer sense means very little here.
+[Semantic Versioning 2.0.0](https://semver.org), from 2.1.0 on. Other teams run
+this fleet and decide when to upgrade from the version number alone, so the
+number is a promise about what an upgrade can break.
 
-The version answers a different question — **does upgrading require you to do
-something?**
+A version is `MAJOR.MINOR.PATCH`, always three numbers:
 
-| Bump | Means | What you do |
+| Bump | When | What you do |
 |---|---|---|
-| Patch — `1.0.1` | Fixes. Behaviour you already relied on now works | Pull, reinstall |
-| Minor — `1.1` | New lanes, new output. Nothing existing changes meaning | Pull, reinstall. Read the entry in case a new feature wants configuring |
-| Major — `2.0` | **The fleet will not work correctly until you act** | Read the entry first. New credentials, new permissions, a manual migration |
+| Major: `3.0.0` | Something in the public interface below changed incompatibly or was removed | Read the entry before upgrading. Change your config, scripts or credentials as it says |
+| Minor: `2.1.0` | New lanes, commands, flags, settings or output. Nothing in the public interface breaks | Upgrade. Read the entry if you want a new feature |
+| Patch: `2.0.3` | Fixes only. Nothing new, nothing removed | Upgrade |
 
-Every entry below ends with **Upgrade** saying exactly that. If it says
-"nothing", there is nothing.
+### The public interface
+
+This is what a minor or patch release will not break:
+
+- **Commands and flags** in `fleet-kit/fleet/commands.manifest`: their names,
+  what they do, and the exit statuses scripts check.
+- **Settings and secrets** in `fleet-kit/fleet/settings.manifest`: their names,
+  what they mean, and their defaults. A new setting is optional and off, or
+  its default keeps the old behaviour.
+- **Files and records other tools read:** the enriched JSON, the ticket map,
+  the fleet's Jira labels and the exposure state stored on tickets, the
+  install paths under `/opt`, `/etc` and `/var/lib/cti-agent`, and the systemd
+  unit and timer names.
+
+The wording and layout of the emails and reports are not part of it. They
+improve in minor releases, and the entry says how.
+
+### Deprecation
+
+A setting, flag or command is never removed or renamed without warning. It is
+marked deprecated in a minor release, keeps working and logs a warning, and is
+removed only in the next major release. The deprecation entry names what
+replaces it.
+
+### Pre-releases
+
+A release candidate is the coming version plus `-rc.N`: `2.1.0-rc.1`, then
+`2.1.0-rc.2`. The dot makes `rc.10` sort after `rc.9`. A candidate is marked
+Pre-release on GitHub, is never Latest, and is never pushed to the company
+mirror. Each candidate has its own CHANGELOG heading, as does the final.
+
+### Every entry ends with **Upgrade**
+
+Each entry says exactly what to do when upgrading. If it says "nothing", there
+is nothing.
+
+### Versions before 2.1.0
+
+The tags up to 2.0.2 (`2.0`, `2.0-rc1` to `2.0-rc10`, and 1.x in
+[docs/CHANGELOG-1.x.md](docs/CHANGELOG-1.x.md)) used a looser scheme that
+predates this rule. They stay as they are, because a pushed tag never moves.
 
 ### Finding out what is deployed
 
@@ -85,6 +124,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   **Upgrade:** nothing.
 
 ### Changed
+
+- **Versions follow Semantic Versioning from 2.1.0.** Versions always have
+  three numbers, and the bump is decided by a written public interface:
+  commands and flags, settings and secrets, and the files and records other
+  tools read. A setting, flag or command is deprecated in a minor release and
+  removed only in the next major. Release candidates are `2.1.0-rc.1`; the
+  release workflow and `scripts/release-notes.sh` accept that form and still
+  read the older `2.0-rc1` tags. See "How this is versioned" at the top of this
+  file.
+
+  **Upgrade:** nothing.
 
 - **Counting only Cloud Agent hosts: `QUALYS_TAG_IDS`.** A new fleet-wide
   setting of Qualys asset tag IDs, comma-separated. When set, every host

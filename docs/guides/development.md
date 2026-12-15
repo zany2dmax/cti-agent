@@ -178,8 +178,13 @@ whole file, and the release carries the version's **SBOM**
 (`cti-agent-1.6.7.cdx.json`, CycloneDX 1.5) as a downloadable file. Only the
 highest version is marked **Latest**.
 
-A **release candidate** is the version with `-rcN`, lowercase (`2.0-rc1`),
-with its own CHANGELOG heading (`## 2.0-rc1 — YYYY-MM-DD`). Its release is
+Versions follow [Semantic Versioning](https://semver.org) from 2.1.0: always
+`MAJOR.MINOR.PATCH`, and which number goes up is decided by the public
+interface the CHANGELOG's "How this is versioned" defines.
+
+A **release candidate** is the version with `-rc.N`, lowercase (`2.1.0-rc.1`),
+with its own CHANGELOG heading (`## 2.1.0-rc.1 — YYYY-MM-DD`). Tags before
+2.1.0 used `-rcN` (`2.0-rc1`), and the tooling still reads them. Its release is
 marked **Pre-release** and never takes Latest. The final version gets its
 own heading and tag.
 
@@ -220,7 +225,7 @@ On the Mac, in `~/code/cti-agent`, clean and on `main`:
 A box's `cti-agent-update` pulls tags, and a tag that moved under it stops the
 update with "would clobber existing tag" (`moved_tag_help` prints the fix for
 that box). So a tag that is wrong once pushed is never moved or deleted: cut
-the next version instead (`2.0-rc4` after a bad `2.0-rc3`), with its own
+the next version instead (`2.1.0-rc.4` after a bad `2.1.0-rc.3`), with its own
 CHANGELOG heading. The old tag and its release stay as they are.
 
 GitHub can enforce this with a tag ruleset that refuses updating or deleting
