@@ -212,7 +212,18 @@ read, the daily holds as before and logs a WARNING. The Patch Tuesday lane
 itself files no tickets.
 
 Host names come from a fresh Qualys lookup, not from the enriched file — that
-file carries only a ten-host sample. Only the selected CVEs are looked up, so
+file carries only host counts.
+
+**Which hosts count.** With `QUALYS_TAG_IDS` set in `00-core.env` (Qualys tag
+IDs, comma-separated; a tag name is refused), every Host Detection lookup asks
+only for hosts with one of those tags: the tickets, their host CSVs, the
+follow-up and the briefs' counts. A CVE found only on hosts outside the scope
+reads "not detected on <scope>" and gets no ticket. `QUALYS_TAG_LABEL` (e.g.
+`Cloud Agent`) names the scope in each new ticket's "Hosts counted" row. Each
+run logs it at start: `Qualys host scope: hosts tagged Cloud Agent in Qualys`,
+or `every host (QUALYS_TAG_IDS is not set)`. When the scope changes, each open
+ticket gets one comment on the next run (see the table below), and from then
+on is compared on the new scope. Only the selected CVEs are looked up, so
 a normal day is a handful of Host Detection calls rather than one per finding.
 
 The daily then quotes the key and links the ticket under each CVE, in both the
@@ -311,6 +322,7 @@ time the ticket was filed or last commented on — not with yesterday's scan.
 | Hosts IT has not been told about | **Yes, at most once a week per ticket.** Hosts that appear in between are held and named together in the next comment, with a fresh dated CSV |
 | A new QID | **Yes**, straight away |
 | No detections left anywhere | **Yes**, straight away — "this ticket can be closed" |
+| Host scope changed (`QUALYS_TAG_IDS`) | **Once.** Hosts left in scope: a recount with a fresh CSV and the title's count updated. None left: a change of scope, not a fix — never "this ticket can be closed". None before or after: nothing said |
 | Back after "no detections left" | **Yes**, straight away — a regression is not held |
 | Ticket is closed, detections persist | **Once, ever.** It is not reopened |
 
@@ -329,7 +341,7 @@ can be closed, cloned, moved or bulk-edited in the UI, and any local record
 goes stale the moment somebody does. It also means a rebuilt fleet box does not
 re-announce every host it has ever seen as newly discovered.
 
-**The attached CSV always lists every affected host, at any scale.** A ticket
+**The attached CSV always lists every affected host in scope, at any scale.** A ticket
 with no hostnames to work on is useless, so the attachment is never truncated.
 Three different limits are at play and only one of them touches the host list
 anybody works from:
@@ -591,11 +603,17 @@ What keeps that defensible is everything around it — reports are written
 `0600`, excluded by `.gitignore`, and mailed only to an allowlisted internal
 distribution list. Switch to `redact` or `count` for any copy leaving that path.
 
+**The daily and weekly emails never name hosts, whatever this says.** Email
+can be forwarded, so since 2.1.0 the briefs show a host count only and
+`run-digest` writes the report it mails with `REPORT_HOSTNAMES=count`. The
+names are in each Jira ticket's host CSV and the Qualys console. The setting
+still governs a report made by running `cti-agent` directly.
+
 | `REPORT_HOSTNAMES` | Output |
 |---|---|
 | `redact` | Stable pseudonyms — `host-3797a22b`. The same machine keeps the same label across reports, so remediation can be tracked without naming it. **Not reversible**: there is no lookup table |
 | `count` | Host count only, names withheld entirely |
-| `full` *(default)* | Real hostnames. The report carries a "do not commit" banner |
+| `full` *(default)* | Real hostnames. The report carries a "do not commit" banner. Not in mailed reports: `run-digest` forces `count` |
 
 Set `REPORT_REDACTION_SALT` to a private, stable value. Pseudonyms are
 deterministic, so without a salt anyone holding a list of candidate hostnames

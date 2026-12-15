@@ -170,6 +170,7 @@ defaults to what the fleet did before:
 
 | Setting | File | What it's for |
 |---|---|---|
+| `QUALYS_TAG_IDS` / `QUALYS_TAG_LABEL` | `00-core.env` | Qualys tag IDs (comma-separated) that limit every host count to the tagged hosts, and the name tickets give that scope. Unset: every host. |
 | `QUALYS_PORTAL_HOSTS` | `00-core.env` | Further Qualys UI hosts to trust in report links. The UI host of the pod in `QUALYS_BASE_URL` is trusted already, so most platforms need nothing. |
 | `VMSCAN_USER_OCTET` | `vmscan.env` | The third octet that marks a location's user network in the network sheet. Default `30`; `off` counts only rows labelled corp. |
 | `VMSCAN_EXTRA_LABELS` | `vmscan.env` | Row labels your sheet uses beyond the built-in ones, comma-separated. |
@@ -273,7 +274,7 @@ Merge the release tag, not `main`, unless you want unreleased work. For
 example:
 
 ```bash
-git merge 2.0
+git merge 2.1.0
 ```
 
 Conflicts can only come from core files your fork changed: the selection lines

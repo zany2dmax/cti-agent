@@ -352,7 +352,7 @@ What to do:
 
 Today the `appscan` lane has one: `cti-agent-appaudit.timer` writes it daily
 at 08:30, listing every web application in the scanner and whether a scan
-covered it and its owner got a report. The other lanes get theirs in 2.1.
+covered it and its owner got a report. The other lanes get theirs in a later 2.x release.
 
 The verdict's state for a lane with a health report follows it: `held` with
 accidents open (say how many in `note`), `failed` when its report is missing,

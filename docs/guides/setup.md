@@ -251,6 +251,7 @@ through it with you. See `cti-agent-onboard(1)`.
 `/opt/cti-agent/share/lanes.list`. The installer then:
 - turns off the timers of the others and skips them in its timer report
 - checks that every name is a lane, and stops if one isn't
+- checks outbound connectivity only for the hosts those lanes use
 
 `fleet-config check` stops requiring the other lanes' settings, and
 `fleet-timers --all` lists them as off on purpose. So the check-in neither

@@ -122,7 +122,14 @@ Default:\~\fB14\fR.
 .TP
 .B \-\-hosts
 Add a column of sample host names to the overdue and due-soon tables.
-The output then names vulnerable machines; treat it accordingly.
+The column is empty for reports written by
+.BR run\-digest ,
+which since 2.1.0 writes host counts only; the names are in the Jira
+ticket's host CSV and the Qualys console. With a report written with
+.B REPORT_HOSTNAMES=full
+outside
+.BR run\-digest ,
+the output names vulnerable machines; treat it accordingly.
 Has no effect with
 .BR \-\-json .
 Default:\~\fBfalse\fR.
@@ -176,7 +183,9 @@ wrapper and by the systemd units, not read from a settings file.
 .I /var/lib/cti\-agent/state/enriched\-YYYY\-MM\-DD.json
 The daily enrich output, written by
 .BR run\-digest .
-It carries host names; 0600 under the units'
+It carries host counts, not names (written with
+.BR REPORT_HOSTNAMES=count );
+0600 under the units'
 .BR UMask=0077 .
 .SH EXIT STATUS
 .TP
@@ -210,10 +219,10 @@ Today's deadlines, as markdown:
 sudo cti\-agent cti\-kev
 .EE
 .PP
-A month's window, with sample hosts:
+A month's window:
 .PP
 .EX
-sudo cti\-agent cti\-kev \-\-horizon 30 \-\-hosts
+sudo cti\-agent cti\-kev \-\-horizon 30
 .EE
 .PP
 A specific day's file, as JSON:

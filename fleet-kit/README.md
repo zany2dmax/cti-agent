@@ -304,7 +304,7 @@ Via the `cti-agent` wrapper the installer writes:
 | Setting | Values | Effect |
 |---|---|---|
 | `LOOKUP_PROVIDER` | `qualys` \| `crowdstrike` \| `none` | `none` skips the scanner entirely — everything returns UNKNOWN, which is how you isolate mailbox and parsing problems |
-| `REPORT_HOSTNAMES` | `full` *(default)* \| `redact` \| `count` | Real hostnames / non-reversible pseudonyms / counts only |
+| `REPORT_HOSTNAMES` | `full` *(default)* \| `redact` \| `count` | Real hostnames / non-reversible pseudonyms / counts only. `run-digest` always writes the mailed report with `count` |
 | `GRAPH_LOOKBACK_HOURS` | integer, default `24` | How far back to read mail. `168` = one week |
 | `GRAPH_FOLDER` | folder name, default `inbox` | Read a subfolder instead |
 | `QUALYS_KB_MAX_AGE_HOURS` | integer, default `168` | When the CVE→QID cache refreshes |
@@ -604,9 +604,10 @@ specifically need to see hosts, and remember what that file then contains.
 - Linux server that stays on. Fedora or RHEL 8+ (Rocky and Alma work), 2 vCPU / 4 GB is plenty.
 - Python 3.9+ (stdlib only — no pip installs anywhere in this kit).
 - Go, at least the `go` line in `go.mod` (1.26), *or* a prebuilt `cti-agent` binary.
-- Claude Code, installed **as the service account**, plus credentials it can
-  use unattended — an API key, a `claude setup-token` token, or its own login
-  (see below). The heartbeat needs it; the digest timers do not.
+- Claude Code, installed **system-wide** from the signed package repository,
+  plus credentials it can use unattended — an API key or a `claude
+  setup-token` token (see below). The check-in, supplier and mailbrief lanes
+  need it, and the digest when `TRIAGE_ENABLED=1`; the other timers do not.
 - A shared mailbox receiving CTI email, and an Entra app registration that can
   read it.
 - Outbound HTTPS to: `login.microsoftonline.com`, `graph.microsoft.com`, your
@@ -665,19 +666,17 @@ See [Rollout](#rollout--one-primitive-at-a-time) for the order to add the rest.
 
 ### Installing Claude Code on the server
 
-The digest pipeline is plain Python and Go — it never calls Claude. Only the
-`/checkin` heartbeat does. So you can run the whole reporting side without this
-step and add the orchestrator later.
+Three lanes call Claude: the check-in, supplier and mailbrief. So does the
+digest when `TRIAGE_ENABLED=1` (advisory triage). A box whose `FLEET_LANES`
+names none of them can skip this step.
 
-Install **as the service account**, not as root or as yourself. Claude Code
-lives in a user home and authenticates per user; installing it as root leaves
-the timer with no credentials.
+Install **system-wide** from the signed package repository, as
+[INSTALL.md step 7](../INSTALL.md#7-claude-code-for-the-check-in) shows for
+dnf. The check-in refuses a copy in the service account's own home, which the
+account could replace, so the native installer is not an option for the fleet.
 
 ```bash
-# Native installer (auto-updates in the background)
-sudo -u ctiagent bash -lc 'curl -fsSL https://claude.ai/install.sh | bash'
-
-# Or via the signed apt repo (updates come through your normal patch cycle)
+# The signed apt repo (updates come through your normal patch cycle)
 sudo apt install curl gnupg
 sudo install -d -m 0755 /etc/apt/keyrings
 sudo curl -fsSL https://downloads.claude.ai/keys/claude-code.asc \
@@ -688,18 +687,8 @@ echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude
 sudo apt update && sudo apt install claude-code
 ```
 
-For a server, prefer the **package-manager install**. The native installer
-auto-updates in the background, which means an unattended version change under
-a running timer; with apt/dnf/apk, updates arrive when you patch the box. If
-you do use the native installer, you can pin behavior in the service account's
-`~/.claude/settings.json`:
-
-```json
-{
-  "autoUpdatesChannel": "stable",
-  "env": { "DISABLE_AUTOUPDATER": "1" }
-}
-```
+Updates arrive when you patch the box, never as an unattended version change
+under a running timer.
 
 **Authentication.** This is the step that catches people on a headless box:
 the normal login opens a browser, and the service account has neither a browser
@@ -995,6 +984,8 @@ cause.
 | `LOOKUP_PROVIDER` | `qualys` or `none`. `none` makes every CVE `UNKNOWN` — useful for testing the mail path without scanner credentials |
 | `QUALYS_BASE_URL` | your **pod**, not the login page. See below |
 | `QUALYS_USERNAME` / `QUALYS_PASSWORD` | a read-only account with KnowledgeBase and Host Detection API access. It does not need scan-launch or admin rights |
+| `QUALYS_TAG_IDS` | optional. Qualys tag IDs (numbers, not names), comma-separated. Every Host Detection lookup (tickets, briefs, Patch Tuesday) then counts only hosts with one of these tags, e.g. your Cloud Agent tag. Unset: every host |
+| `QUALYS_TAG_LABEL` | optional. The scope's name in tickets' "Hosts counted" row and the start-up log, e.g. `Cloud Agent` |
 | `QUALYS_PORTAL_HOSTS` | optional. Links in Qualys mail are trusted only to known Qualys hosts: the US pods, and the UI host of the pod in `QUALYS_BASE_URL` (`qualysapi.X` gives `qualysguard.X`), so an EU or other platform needs no setting. List further UI hosts here, comma-separated, only if that rule misses yours. A value that isn't a plain host name stops the run |
 
 ```
@@ -1364,11 +1355,12 @@ pseudonym and breaks continuity with older digests.
 | `NVD_API_KEY` | free, from [nvd.nist.gov](https://nvd.nist.gov/developers/request-an-api-key). Without it NVD throttles to 5 req/30s, so a 50-CVE day spends ~5 minutes of the digest window. With it, 50 req/30s |
 | `FLEET_USER_AGENT` | what the fleet sends to the sites it polls: NVD, EPSS, CISA and your feeds, Microsoft and the Patch Tuesday wrap-ups, and the domains web check. `GRAPH_MAILBOX` is appended as the contact, `(+mailto:...)`, so a publisher who sees the traffic can write instead of blocking; a `(...)` comment in the value replaces it. Never a browser's agent |
 
-### 7. Claude Code — the heartbeat lane only
+### 7. Claude Code — check-in, supplier, mailbrief and triage
 
-The digest, weekly and scout lanes are Go binaries and need none of this.
-**Only `run-checkin` calls `claude`, so an unset token costs you the heartbeat,
-never the morning email.**
+The check-in, supplier and mailbrief lanes call `claude`, and so does the
+digest when `TRIAGE_ENABLED=1`. **An unset token never costs the morning
+email:** the check-in stops, mailbrief lists every message as Not sorted,
+supplier marks every request Unsure, and the digest goes out untriaged.
 
 Set exactly one of these. `run-checkin` verifies before every beat rather than
 hanging on a prompt nobody can answer.
@@ -1469,7 +1461,7 @@ one line item a non-technical reader can act on without translation.
 ```bash
 fleet cti-kev                    # newest enriched file, markdown
 fleet cti-kev --horizon 30       # widen the "due soon" window from 14 days
-fleet cti-kev --hosts            # include sample hostnames
+fleet cti-kev --hosts            # sample hostnames (empty for run-digest reports)
 fleet cti-kev --json             # for scripting
 fleet cti-kev --quiet            # silent when nothing is overdue or due soon
 ```
@@ -2063,7 +2055,7 @@ CTI Aug 18: no new CVEs in the last 24h
 Body: a one-line lead saying whether to care, Sev5–Sev1 count tiles, then findings
 grouped by priority. Each carries KEV / ransomware / CVSS / EPSS / status
 badges, a plain-English "why it ranks here," the NVD description, and
-deduplicated sample hostnames. Table-based layout with inline CSS, because
+the affected host count (never names: email can be forwarded). Table-based layout with inline CSS, because
 Outlook. The raw markdown report is attached for anyone who wants every row.
 With Jira configured, a **FLEET TICKETS** section lists every fleet ticket the
 morning's follow-up re-checked - key and link, CVE, Jira status, hosts the
@@ -2085,10 +2077,13 @@ missing; a digest that hides its own gaps is worse than no digest.
 A quiet day still sends. "No new CVEs in the last 24h" is signal; silence is
 ambiguous with "the timer died three weeks ago."
 
-**A note on hostnames.** The digest names affected hosts, which makes it a
-targeting list if it leaks. Keep `SECURITY_DL` internal.
+**A note on hostnames.** The daily and weekly emails never name hosts: since
+2.1.0 they show a count, and `run-digest` writes the raw report it attaches
+with `REPORT_HOSTNAMES=count`. The names are in each Jira ticket's host CSV and
+the Qualys console. Keep `SECURITY_DL` internal anyway: a list of exploitable
+CVEs is still sensitive.
 
-Real hostnames are the default, deliberately: `REPORT_HOSTNAMES=redact`
+For files on the box, real hostnames are the default, deliberately: `REPORT_HOSTNAMES=redact`
 produces pseudonyms like `host-69a692a2` that cannot be looked up in the
 scanner or resolved back to a machine, so a redacted Sev5 tells the reader
 something is wrong without telling them where. Reports and digests are written

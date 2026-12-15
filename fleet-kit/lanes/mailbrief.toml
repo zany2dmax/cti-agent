@@ -5,7 +5,7 @@ lane = "mailbrief"
 handles = ["@mailbrief"]
 summary = "The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge."
 # No lane health report yet (internal/health, docs/lane-manifest.md).
-health_exempt = "planned for 2.1: messages the model could not sort, and mail over MAILBRIEF_MAX"
+health_exempt = "planned for a later 2.x release: messages the model could not sort, and mail over MAILBRIEF_MAX"
 setting_prefixes = ["MAILBRIEF_"]
 
 credential_checks = ["cti-mailbrief"]

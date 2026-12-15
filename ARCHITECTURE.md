@@ -35,7 +35,8 @@ way.
 
 The **threat-intel lane**: every morning at 06:00 an email arrives naming the vulnerabilities that are
 **both** actively exploited in the wild **and** confirmed present on machines in
-our estate, with the affected hostnames and a Jira ticket already open for IT.
+our estate, with how many hosts have each and a Jira ticket (host list attached)
+already open for IT.
 
 Everything else is counted and not discussed.
 
@@ -509,8 +510,8 @@ design; any other is an accident. Before each beat, `fleet-health` hands the
 heartbeat only what changed in those reports, so each accident reaches the
 model once and a quiet day costs one line. The lane manifest requires a
 `[health]` table or a stated `health_exempt`, so no lane ships without
-saying what it covers. Only appscan has a report in 2.0; the rest follow in
-2.1.
+saying what it covers. Only appscan has a report so far; the rest follow in a
+later 2.x release.
 
 Two root tools in `fleet-kit/bin/` (Python, installed in `/usr/local/sbin`)
 set up and check a box: `cti-agent-onboard` asks which lanes the box runs

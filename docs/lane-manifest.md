@@ -67,7 +67,7 @@ fresh_hours = 26                # older than this, the report is itself a gap
 kinds = ["not_scanned", "held"] # the gap kinds it reports
 
 # ...or, until it has one:
-health_exempt = "planned for 2.1: the feeds that have gone silent"
+health_exempt = "planned for a later 2.x release: the feeds that have gone silent"
 ```
 
 See [The health contract](#the-health-contract) below.

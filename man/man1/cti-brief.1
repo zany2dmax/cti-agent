@@ -44,10 +44,9 @@ presence disclaimer and the credit line.
 Each finding shows its CVE linked to NVD, host count, KEV (with due date),
 RANSOMWARE, CVSS, EPSS and status badges, a NEW badge or the date first
 seen, the rationale, the NVD description (320 characters), the Jira ticket
-when one exists, up to 8 QIDs, up to 6 distinct hosts (labelled when they
-are
-.B host\-xxxxxxxx
-pseudonyms), and the scanner's reason. Rows listed per band:
+when one exists, up to 8 QIDs, and the scanner's reason. Host names are never shown: the
+count only, since email can be forwarded; the names are in the ticket's
+host CSV and the Qualys console. Rows listed per band:
 .PP
 .EX
 Band   daily  weekly
@@ -169,7 +168,7 @@ combined with
 Write the HTML digest. Required unless
 .BR \-\-subject\-only .
 Missing directories are created. Both outputs are written 0600, since the
-digest names hosts.
+digest lists exposed CVEs and ticket keys.
 .TP
 .BI \-\-text\-out " FILE"
 Also write the plain-text version: subject, band counts, degraded sources,

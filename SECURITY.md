@@ -468,7 +468,8 @@ A generated report pairs exploitability with named machines. Treat it as such.
 - Carries a "do not commit" banner when it contains real hostnames.
 
 **Every lane writes its files 0600 itself**: `enriched-*.json`, the caches
-and the digest HTML and text, all of which carry host names. Every service
+and local reports, which can carry host names (the digest HTML and text
+carry counts only, since 2.1.0). Every service
 unit also sets `UMask=0077`, as a floor for the runners and for anything
 added later. Run a runner outside systemd and it inherits your shell's umask
 instead, which is worth remembering when replaying by hand.
@@ -577,6 +578,12 @@ non-GET call, and a test fails if either changes. Grant the PAT
 | `full` *(default)* | real hostnames |
 | `redact` | stable pseudonyms. Irreversible only **with** `REPORT_REDACTION_SALT` set — see below |
 | `count` | host counts only |
+
+**Email never carries host names.** Since 2.1.0 the daily and weekly briefs
+show a count, and `run-digest` writes the raw report it mails with
+`REPORT_HOSTNAMES=count`, whatever the setting says: an email can be
+forwarded. `full` affects only files on the box and reports made by running
+`cti-agent` directly.
 
 **The default is `full` deliberately**, and the reasoning is worth keeping:
 a pseudonym cannot be looked up in the scanner, so a redacted report says a
@@ -1973,8 +1980,9 @@ worth trusting, since neither Graph nor the portal reports the effective scope.
 
 **Accepted, with reasons**
 
-- **`REPORT_HOSTNAMES` defaults to `full`.** Reasoned above: an unactionable
-  report is not a safe report. The compensating controls are the file mode,
+- **`REPORT_HOSTNAMES` defaults to `full`, for files on the box.** Reasoned
+  above: an unactionable report is not a safe report. Mailed reports are
+  always `count`. The compensating controls are the file mode,
   the gitignore and the allowlist.
 - **No secret scanning in the build gate.** `task ship` does not run one.
   Prevention rests on `.gitignore` and review; `scripts/scrub-history.sh` is

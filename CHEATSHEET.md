@@ -4,7 +4,7 @@ For anyone who needs to SSH to the fleet box and answer: is it up, is it working
 when does it run next, and what would it send? Everything here is read-only or a
 `--dry-run` unless it is marked **SENDS MAIL** or **WRITES**.
 
-**This copy is for release 2.0.2 (2026-12-07).** Compare it with the installed
+**This copy is for release 2.1.0 (2026-12-15).** Compare it with the installed
 version (section 3). If the box reports a newer release, this sheet is out of
 date: pull and re-read it.
 
@@ -364,7 +364,7 @@ sudo cti-agent fleet-board read @you           # lines addressed to the operator
 sudo cti-agent fleet-db recent 20              # recent memories, open tasks, counts
 sudo cti-agent fleet-db findings --priority Sev5
 sudo cti-agent cti-kev --horizon 30            # KEV deadlines due in 30 days
-sudo cti-agent fleet-config check              # fleet.d: typos, missing, wrong file, removable; never prints a value
+sudo cti-agent fleet-config check              # fleet.d: typos, missing, wrong file, unloaded file, unquoted space, removable; never prints a value
 sudo cti-agent cti-falcon --check              # CrowdStrike API client: token and the four Read scopes, counts only
 sudo cti-agent cti-falcon --find-app chrome    # do we run it? hosts, versions, platforms (no host names)
 sudo cti-agent cti-falcon --new-apps 1         # apps first seen today that the estate never had before
@@ -385,7 +385,7 @@ RUNBOOK 11m, 11n, 11o. Coming from 1.x: the configuration guide's "Coming from
 1.x".
 
 ```bash
-sudo cti-agent fleet-config check               # typos, missing, wrong file, removable, secrets left in a file; never prints a value
+sudo cti-agent fleet-config check               # typos, missing, wrong file, unloaded file, unquoted space, removable, secrets left in a file; never prints a value
 sudo cti-agent fleet-config list --by-reader    # which programs read each setting
 sudo cti-agent-secrets status                   # each secret and login: stored or not
 sudo cti-agent-secrets set CLIENT_SECRET        # store or ROTATE one (typed, not echoed); the next run of every unit uses it

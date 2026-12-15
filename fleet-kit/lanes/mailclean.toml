@@ -6,7 +6,7 @@ lane = "mailclean"
 handles = ["@mailclean"]
 summary = "Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete."
 # No lane health report yet (internal/health, docs/lane-manifest.md).
-health_exempt = "planned for 2.1: messages kept back, and moves that failed"
+health_exempt = "planned for a later 2.x release: messages kept back, and moves that failed"
 setting_prefixes = ["MAILCLEAN_"]
 
 credential_checks = ["cti-mailclean"]

@@ -152,9 +152,13 @@ once a KEV due date has passed) and description, the labels
 .B cvss\-critical
 (when the CVSS base score is 9.0 or more) and
 .BR sev N,
-a CSV of every host
+a CSV of every host in scope
 .RI ( cve\-yyyy\-nnnn\-hosts\-YYYY\-MM\-DD.csv ,
-never truncated), and an issue property
+never truncated; with
+.B QUALYS_TAG_IDS
+set, only hosts with those tags, and the description's
+.B Hosts counted
+row says so), and an issue property
 .B cti\-agent\-exposure
 recording what was reported.
 .SS What it says on an existing ticket
@@ -171,6 +175,15 @@ a discovery.
 .TP
 .B No detections remain
 A comment that the ticket can be closed.
+.TP
+.B Host scope changed
+When
+.B QUALYS_TAG_IDS
+changes, one comment per open ticket: a recount on the new scope with a
+fresh host CSV and the title's host count updated, or, with no hosts left
+in scope, a change-of-scope comment that is not a fix. Never "no
+detections remain". A ticket with no hosts before or after is re-based
+quietly.
 .TP
 .B A new QID
 A comment, at once.

@@ -104,6 +104,10 @@ To get a message back, drag it out of the folder and add its sender to
   message; it is listed as Not sorted and comes again tomorrow.
 - `nothing is sorted`: the model did not run (binary, credential, or Ollama).
   The rollup still goes out.
+- `FAIL: not calling the model again this run`: the login was refused partway
+  through; the messages left are listed as Not sorted. Make a new token
+  (`claude setup-token`), store it with `sudo cti-agent-secrets set
+  CLAUDE_CODE_OAUTH_TOKEN`, and test it with `sudo cti-agent cti-mailbrief --check`.
 - `[mailclean] moved N ...; kept N ...; N already gone`: one run's work.
 - `FAIL: the seen log ...`: a damaged log. The rollup refuses to guess, and
   the cleanup moves nothing. Move the file aside to start again.
