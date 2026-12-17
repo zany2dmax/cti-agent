@@ -8,6 +8,13 @@
 # once it is sent, records the paths as reported (--commit-state). A run with
 # nothing new sends nothing and only records when it last saw each path.
 #
+# Each open path at DEFENDER_MIN_RISK or above also has ONE Jira ticket
+# (cti-jira --defender-paths): filed URGENT when a CVE on the path is on CISA
+# KEV, commented when the path gets worse, and commented, never closed, when
+# the path drops out. That step runs on every real run, email or not, so a
+# ticket a failed run missed is filed by the next; its failures are logged
+# and survived, and each path's line in the email says what happened.
+#
 # Recipients are DEFENDER_TO, checked against DEFENDER_ALLOW_TO, which has no
 # fallback: unset means the mailer refuses. See cti-mailer(1).
 #
@@ -68,6 +75,7 @@ fi
 
 DEFENDER="$FLEET_CODE/bin/cti-defender"
 MAILER="$FLEET_CODE/bin/cti-mailer"
+JIRA="$FLEET_CODE/bin/cti-jira"
 [ -x "$DEFENDER" ] || fail "cti-defender not found at $DEFENDER - rerun the installer"
 [ -x "$MAILER" ] || fail "cti-mailer not found at $MAILER - rerun the installer"
 
@@ -100,14 +108,33 @@ HTML="$OUTDIR/defender-$STAMP.html"
 TXT="$OUTDIR/defender-$STAMP.txt"
 SUBJFILE="$OUTDIR/defender-subject-$STAMP.txt"
 NEXT="$OUTDIR/defender-state-$STAMP.json"
+TICKETS="$OUTDIR/defender-tickets-$STAMP.json"
+REFS="$OUTDIR/defender-ticket-refs-$STAMP.json"
 # Mode set before anything is written: the report names VMs and public IPs.
 : > "$HTML"; chmod 0600 "$HTML"
 : > "$TXT";  chmod 0600 "$TXT"
-rm -f "$SUBJFILE" "$NEXT"
+rm -f "$SUBJFILE" "$NEXT" "$TICKETS" "$REFS"
 
+# A ticket slot on each path only when there is a ticket step to fill it.
+SLOT=()
+[ -x "$JIRA" ] && SLOT=(--ticket-slot)
 "$DEFENDER" --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" \
   --state "$STATE/defender-paths.json" --state-out "$NEXT" --health-out "$HEALTH" \
+  --tickets-out "$TICKETS" ${SLOT[@]+"${SLOT[@]}"} \
   || fail "cti-defender exited non-zero (check outbound 443 to login.microsoftonline.com and management.azure.com, and the app's secret)"
+
+# The tickets. Every failure is logged and survived. A dry run or test send
+# previews only (cti-jira --dry-run files nothing).
+if [ ! -x "$JIRA" ]; then
+  log "cti-jira not installed - no attack-path tickets"
+elif [ -z "$REAL" ]; then
+  log "tickets: rehearsal, previewing only"
+  "$JIRA" --defender-paths "$TICKETS" --dry-run --ref-out "$REFS" >/dev/null \
+    || log "WARNING: ticket preview failed"
+else
+  "$JIRA" --defender-paths "$TICKETS" --for-real --ref-out "$REFS" \
+    || log "WARNING: some attack-path tickets were not filed or updated - see the lines above"
+fi
 
 if [ ! -s "$SUBJFILE" ]; then
   log "nothing new, worse or closed - no email"
@@ -115,12 +142,23 @@ if [ ! -s "$SUBJFILE" ]; then
     "$DEFENDER" --state "$STATE/defender-paths.json" --commit-state "$NEXT" \
       || fail "could not record the paths as seen"
   fi
-  rm -f "$NEXT" "$HTML" "$TXT" "$SUBJFILE"
+  rm -f "$NEXT" "$HTML" "$TXT" "$SUBJFILE" "$TICKETS" "$REFS"
   log "done"
   exit 0
 fi
 SUBJECT="$(head -n 1 "$SUBJFILE")"
 log "subject: $SUBJECT"
+
+# Each path's ticket line. A missing refs file (cti-jira died before writing
+# it) stamps "status unavailable"; if stamping itself fails, the slots say
+# so too. The report goes out either way.
+if [ "${#SLOT[@]}" -gt 0 ]; then
+  "$DEFENDER" --stamp-tickets "$REFS" --out "$HTML" --text-out "$TXT" \
+    || { log "WARNING: could not stamp the tickets into the report"
+         sed -i.bak 's/CTIDEFENDERTICKETSLOT-[0-9a-fA-F-]\{36\}/status unavailable/g' "$HTML" "$TXT" 2>/dev/null || true
+         rm -f "$HTML.bak" "$TXT.bak"; }
+fi
+rm -f "$TICKETS" "$REFS"
 
 if [ -n "$TODEV" ]; then
   # FLEET_DEV_EMAIL only. DEFENDER_TO / DEFENDER_ALLOW_TO are not consulted,

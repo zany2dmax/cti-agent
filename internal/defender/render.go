@@ -28,6 +28,9 @@ type Report struct {
 	// KEVUnavailable: the KEV catalog could not be read, so no CVE is
 	// marked as on KEV. Said in the email, not hidden.
 	KEVUnavailable bool
+	// TicketSlot leaves a slot on each path for Stamp to fill with its
+	// Jira ticket, after cti-jira has run.
+	TicketSlot bool
 	// Blind is the number of subscriptions without Defender CSPM, where no
 	// attack path can ever show.
 	Blind     int
@@ -302,7 +305,7 @@ func (r Report) Text(org string) string {
 			continue
 		}
 		b.WriteString(kindLabel(c.Kind) + ": " + c.Finding.HostName() + "\n")
-		for _, kv := range facts(c, r.KEVUnavailable) {
+		for _, kv := range r.factsWithTicket(c) {
 			b.WriteString("  " + kv[0] + ": " + kv[1] + "\n")
 		}
 		if sw := c.Finding.Software; len(sw) > 0 {
@@ -320,7 +323,11 @@ func (r Report) Text(org string) string {
 	var closed []string
 	for _, c := range r.Changes {
 		if c.Kind == Closed {
-			closed = append(closed, closedLine(c))
+			line := closedLine(c)
+			if r.TicketSlot {
+				line += " Ticket: " + slot(c.ID)
+			}
+			closed = append(closed, line)
 		}
 	}
 	if len(closed) > 0 {
@@ -359,7 +366,7 @@ func (r Report) HTML(org string) string {
 			t = emailkit.Amber
 		}
 		var lines strings.Builder
-		for _, kv := range facts(c, r.KEVUnavailable) {
+		for _, kv := range r.factsWithTicket(c) {
 			val := esc(kv[1])
 			if kv[0] == "Portal" {
 				val = `<a href="` + esc(kv[1]) + `" style="color:` + emailkit.Blue.Fg + `">Open the attack path in the Azure portal</a>`
@@ -388,7 +395,11 @@ func (r Report) HTML(org string) string {
 	if len(closed) > 0 {
 		emailkit.Section(&b, "Closed", emailkit.Green.Fg)
 		for _, c := range closed {
-			emailkit.Item(&b, closedLine(c))
+			line := closedLine(c)
+			if r.TicketSlot {
+				line += " Ticket: " + slot(c.ID)
+			}
+			emailkit.Item(&b, line)
 		}
 	}
 	emailkit.BodyClose(&b)
@@ -413,3 +424,18 @@ func (r Report) hasOpen() bool {
 }
 
 func esc(s string) string { return html.EscapeString(s) }
+
+// factsWithTicket is the path's facts, with the ticket slot after the
+// exposure facts when the report has one.
+func (r Report) factsWithTicket(c Change) [][2]string {
+	out := facts(c, r.KEVUnavailable)
+	if !r.TicketSlot {
+		return out
+	}
+	for i, kv := range out {
+		if kv[0] == "Portal" {
+			return append(out[:i:i], append([][2]string{{"Ticket", slot(c.ID)}}, out[i:]...)...)
+		}
+	}
+	return append(out, [2]string{"Ticket", slot(c.ID)})
+}

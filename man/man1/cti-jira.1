@@ -29,6 +29,12 @@ cti-jira \- file and follow one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ o
 .RB [ \-\-ref\-out
 .IR FILE ]
 .PP
+.B cti-jira \-\-defender\-paths
+.I FILE
+.RB [ \-\-for\-real ]
+.RB [ \-\-ref\-out
+.IR FILE ]
+.PP
 .B cti-jira \-\-vmscan\-fixes
 .I FILE
 .RB [ \-\-for\-real ]
@@ -403,6 +409,28 @@ check did not run. Without
 .B \-\-for\-real
 it prints the ticket and writes nothing.
 .TP
+.BI \-\-defender\-paths " FILE"
+File ONE ticket per Defender for Cloud attack path in this
+.B cti\-defender \-\-tickets\-out
+file, in
+.B JIRA_DEFENDER_PROJECT_KEY
+(else
+.BR JIRA_PROJECT_KEY ),
+unassigned (labels
+.BR cti\-agent ,
+.B cti\-defender
+and
+.BI cti\-defender\- "<path ID>" ).
+A path with a CVE on CISA KEV is filed URGENT, in its summary and with the label
+.BR cti\-defender\-urgent .
+An open ticket gets one comment when its path changed (risk, KEV CVEs or
+vulnerable software), and one when the path closed, as evidence for whoever
+closes the ticket; the fleet never closes it. At most 20 tickets are filed in
+one run; the rest wait for the next. One path's Jira failure does not stop the
+others. Without
+.B \-\-for\-real
+it prints each new ticket and writes nothing.
+.TP
 .BI \-\-domains\-actions " FILE"
 File the DNS changes in this
 .B cti\-domains \-\-actions\-out
@@ -612,6 +640,12 @@ the same for the spreadsheet ticket, for
 (run by
 .BR run\-vmscan (1),
 so the weekly VM scan report names the ticket).
+With
+.BR \-\-defender\-paths ,
+one entry per path, for
+.B "cti\-defender \-\-stamp\-tickets"
+(run by
+.BR run\-defender (1)).
 Default:\~not written.
 .TP
 .B \-\-follow\-up
@@ -670,6 +704,15 @@ Optional. The issue type for that ticket in its project; unset means
 .BR JIRA_VMSCAN_PROJECT_KEY ", " JIRA_VMSCAN_ISSUE_TYPE
 Optional. The project and issue type of the VM scan lane's spreadsheet ticket;
 unset means
+.B JIRA_PROJECT_KEY
+and
+.BR JIRA_ISSUE_TYPE .
+The project must also be in
+.BR JIRA_ALLOW_CREATE .
+.TP
+.BR JIRA_DEFENDER_PROJECT_KEY ", " JIRA_DEFENDER_ISSUE_TYPE
+Optional. The project and issue type of the Defender lane's attack-path
+tickets; unset means
 .B JIRA_PROJECT_KEY
 and
 .BR JIRA_ISSUE_TYPE .

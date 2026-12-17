@@ -93,9 +93,18 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `defender.env`: `DEFENDER_TO`, `DEFENDER_ALLOW_TO` (no fallback),
   `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_MIN_RISK`; new credentials
   `DEFENDER_CLIENT_ID` and `DEFENDER_CLIENT_SECRET`. Off until `FLEET_LANES`
-  names it and both credentials are stored. Not yet: Jira tickets per path,
-  the Qualys and Falcon cross-checks, and archiving Defender's own
-  notification emails.
+  names it and both credentials are stored.
+  Each open path at `DEFENDER_MIN_RISK` or above also gets ONE Jira ticket
+  (`cti-jira --defender-paths`), unassigned, labelled `cti-defender-<path ID>`:
+  filed URGENT (label `cti-defender-urgent`) when a CVE on the path is on
+  CISA KEV, commented when the path gets worse, and commented, never closed,
+  when the path drops out (a deallocated VM drops its path too). At most 20
+  new tickets a run. Each path's Ticket line in the email says what happened,
+  and the morning follow-up lists the tickets under FLEET TICKETS. Optional
+  `JIRA_DEFENDER_PROJECT_KEY` and `JIRA_DEFENDER_ISSUE_TYPE` (else the
+  fleet's project), which must be in `JIRA_ALLOW_CREATE`. The Defender unit
+  now also imports the Jira credentials. Not yet: the Qualys and Falcon
+  cross-checks, and archiving Defender's own notification emails.
 
 - **Triage recommendations use the advisory's own guidance.** The reader now
   copies out, word for word, what each advisory says to do (`mitigations`)

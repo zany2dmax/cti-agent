@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zany2dmax/cti-agent/internal/defender"
 	"github.com/zany2dmax/cti-agent/internal/health"
 )
 
@@ -124,5 +125,43 @@ func TestCheckCountsWhatTheAppCanRead(t *testing.T) {
 	}
 	if rc := doCheck(context.Background(), saved{dir: fixtures}, []string{"99999999-9999-9999-9999-999999999999"}); rc != exitErr {
 		t.Fatalf("an unreadable named subscription passed: rc %d", rc)
+	}
+}
+
+// --tickets-out lists the path for cti-jira, --ticket-slot leaves its line,
+// and --stamp-tickets fills it from cti-jira's answer, or says it has none.
+func TestTicketsOutAndStamp(t *testing.T) {
+	t.Setenv("FLEET_HOME", t.TempDir())
+	dir := t.TempDir()
+	o := opts(t, dir)
+	o.ticketsOut, o.ticketSlot = filepath.Join(dir, "tickets.json"), true
+	if rc := doReport(context.Background(), saved{dir: fixtures}, o); rc != exitOK {
+		t.Fatalf("rc %d", rc)
+	}
+	tf, err := defender.ReadTickets(o.ticketsOut)
+	if err != nil || len(tf.Open) != 1 || !tf.KEVUnavailable {
+		t.Fatalf("tickets: %+v %v", tf, err)
+	}
+	refs := filepath.Join(dir, "refs.json")
+	b, _ := json.Marshal(map[string]any{"paths": map[string]any{tf.Open[0].ID: map[string]string{
+		"action": "unchanged", "key": "SEC-5", "url": "https://example.atlassian.net/browse/SEC-5", "status": "In Progress"}}})
+	_ = os.WriteFile(refs, b, 0o600)
+	if rc := doStamp(refs, o.out, o.textOut); rc != exitOK {
+		t.Fatalf("stamp rc %d", rc)
+	}
+	txt, _ := os.ReadFile(o.textOut)
+	if !strings.Contains(string(txt), "SEC-5, In Progress") || strings.Contains(string(txt), "CTIDEFENDERTICKETSLOT") {
+		t.Fatalf("stamped text:\n%s", txt)
+	}
+
+	// cti-jira died before writing: each line says so; the report still goes.
+	if rc := doReport(context.Background(), saved{dir: fixtures}, o); rc != exitOK {
+		t.Fatalf("rc %d", rc)
+	}
+	if rc := doStamp(filepath.Join(dir, "missing.json"), o.out, o.textOut); rc != exitOK {
+		t.Fatalf("stamp rc %d", rc)
+	}
+	if txt, _ := os.ReadFile(o.textOut); !strings.Contains(string(txt), "status unavailable") {
+		t.Fatalf("missing refs:\n%s", txt)
 	}
 }

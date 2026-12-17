@@ -70,6 +70,8 @@ type options struct {
 	from                     string
 	subs                     []string
 	minRisk                  string
+	ticketsOut               string
+	ticketSlot               bool
 }
 
 func run() int {
@@ -95,16 +97,27 @@ func run() int {
 			"az graph query output or a JSON array) instead of Azure, for testing")
 	minRisk := flag.String("min-risk", "",
 		"report paths at this risk or above: Low, Medium, High or Critical (default DEFENDER_MIN_RISK, else High)")
+	ticketsOut := flag.String("tickets-out", "",
+		"also write the open and closed paths for cti-jira --defender-paths here (one ticket per path)")
+	ticketSlot := flag.Bool("ticket-slot", false,
+		"leave a Ticket slot on every path in the report, for --stamp-tickets to fill once cti-jira has run")
+	stampTickets := flag.String("stamp-tickets", "",
+		"fill the Ticket slots of the --out and --text-out reports from this cti-jira --ref-out file, then exit; "+
+			"a missing or unreadable file stamps each slot \"status unavailable\"")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		logf("error  : unexpected argument %q", safelog.LineMax(flag.Arg(0), 60))
 		return exitUsage
 	}
 
+	if *stampTickets != "" {
+		return doStamp(*stampTickets, *out, *textOut)
+	}
 	fleetenv.Load()
 	o := options{
 		out: *out, textOut: *textOut, subjectOut: *subjectOut,
 		statePath: *stateFile, stateOut: *stateOut, healthOut: *healthOut, gapsPath: *gaps, from: *from,
+		ticketsOut: *ticketsOut, ticketSlot: *ticketSlot,
 	}
 	if o.statePath == "" {
 		home := strings.TrimSpace(os.Getenv("FLEET_HOME"))
@@ -387,7 +400,7 @@ func doReport(ctx context.Context, src querier, o options) int {
 	changes, next := defender.Diff(prev, findings, o.minRisk, complete, now)
 	defender.MarkEmailed(next, changes, now)
 	b := blind(d, subs)
-	rep := defender.Report{Changes: changes, KEVUnavailable: kerr != nil, Blind: len(b), Generated: now}
+	rep := defender.Report{Changes: changes, KEVUnavailable: kerr != nil, Blind: len(b), Generated: now, TicketSlot: o.ticketSlot}
 
 	org := emailkit.Org()
 	subject := rep.Subject()
@@ -400,6 +413,12 @@ func doReport(ctx context.Context, src querier, o options) int {
 	} {
 		if err := os.WriteFile(w.path, []byte(w.body), 0o600); err != nil {
 			return die("%s", safelog.Line(err.Error()))
+		}
+	}
+	if o.ticketsOut != "" {
+		tf := defender.Tickets(findings, changes, o.minRisk, kerr != nil, now)
+		if err := defender.WriteTickets(o.ticketsOut, tf); err != nil {
+			return die("--tickets-out: %s", safelog.Line(err.Error()))
 		}
 	}
 	if err := defender.SaveState(o.stateOut, next, now); err != nil {
@@ -488,5 +507,36 @@ func doCommit(from, to string) int {
 		return die("%s", safelog.Line(err.Error()))
 	}
 	logf("state  : %d paths recorded", len(s.Paths))
+	return exitOK
+}
+
+// doStamp fills the Ticket slots of a report already written. The refs file
+// is cti-jira's; when it is missing or damaged every slot says so, rather
+// than the report claiming nothing about the ticket.
+func doStamp(refsPath, htmlPath, textPath string) int {
+	if htmlPath == "" || textPath == "" {
+		logf("error  : --stamp-tickets needs --out and --text-out (the report to stamp)")
+		return exitUsage
+	}
+	htmlBody, err := os.ReadFile(htmlPath) // #nosec G304 -- operator-supplied report path
+	if err != nil {
+		return die("%s", safelog.Line(err.Error()))
+	}
+	text, err := os.ReadFile(textPath) // #nosec G304 -- operator-supplied report path
+	if err != nil {
+		return die("%s", safelog.Line(err.Error()))
+	}
+	refs, rerr := defender.ReadRefs(refsPath)
+	why := ""
+	if rerr != nil {
+		refs, why = nil, "the Jira step did not report"
+		logf("warn   : ticket refs %s: %s", safelog.Line(refsPath), safelog.Line(rerr.Error()))
+	}
+	h, t := defender.Stamp(string(htmlBody), string(text), refs, why)
+	for _, w := range []struct{ path, body string }{{htmlPath, h}, {textPath, t}} {
+		if err := os.WriteFile(w.path, []byte(w.body), 0o600); err != nil {
+			return die("%s", safelog.Line(err.Error()))
+		}
+	}
 	return exitOK
 }

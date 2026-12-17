@@ -5,7 +5,7 @@ handles = ["@defender"]
 summary = "Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed."
 # Settings whose names start with these live in this lane's fleet.d file
 # (scripts/settings-manifest); the longest matching prefix wins.
-setting_prefixes = ["DEFENDER_"]
+setting_prefixes = ["DEFENDER_", "JIRA_DEFENDER_"]
 
 # Run daily by run-credcheck (the checkin lane's credcheck unit), which
 # writes the result where the beat reads it: would this lane get past its logins?

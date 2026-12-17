@@ -1,6 +1,6 @@
 .TH RUN-DEFENDER 1 "2026-12-17" "cti-agent 2.1" "CTI Fleet Manual"
 .SH NAME
-run-defender \- Defender for Cloud attack paths every 4 hours: email when a path is new, worse or closed
+run-defender \- Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, worse or closed
 .SH SYNOPSIS
 .B run\-defender
 .RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
@@ -21,6 +21,18 @@ A run with nothing new sends nothing and records only when it last saw each
 path. A run that could not read Azure exits non-zero, so the unit's failure
 alert fires; a quiet run never hides a broken one.
 .PP
+Each open path at
+.B DEFENDER_MIN_RISK
+or above also has ONE Jira ticket, through
+.BR "cti\-jira \-\-defender\-paths" :
+filed URGENT when a CVE on the path is on CISA KEV, commented when the path gets
+worse, and commented, never closed, when it drops out. That step runs on every
+real run, email or not, so a ticket a failed run missed is filed by the next.
+Its failures are logged and survived, and each path's Ticket line in the email
+says what happened. Without
+.B cti\-jira
+installed the step is skipped and the email has no Ticket lines.
+.PP
 Recipients are
 .BR DEFENDER_TO ,
 checked against
@@ -36,7 +48,7 @@ from
 every 4 hours at 40 minutes past.
 .SH HOW TO RUN
 \fBrun\-defender\fR mails a report, so it has no default: it has to be told how to run. Give exactly one of
-\fB\-\-dry\-run\fR (read and render, print the subject, send and record nothing), \fB\-\-for\-real\fR (send when something changed and record the paths),
+\fB\-\-dry\-run\fR (read and render, preview the tickets, print the subject; send, file and record nothing), \fB\-\-for\-real\fR (file or update the tickets, send when something changed and record the paths),
 or \fB\-\-to\-dev\fR (a test send to FLEET_DEV_EMAIL only; it may be combined with \fB\-\-dry\-run\fR to rehearse the test send).
 With none it prints a usage message and exits 2 without doing anything, and
 two that contradict each other are refused the same way.
@@ -44,18 +56,18 @@ two that contradict each other are refused the same way.
 A shell argument, matched exactly. Any other argument is refused.
 .TP
 .B \-\-dry\-run
-Read and render the report, print the subject, send nothing and record
-nothing. Its files go under
+Read and render the report, preview the tickets, print the subject; send,
+file and record nothing. Its files go under
 .IR $FLEET_HOME/dryrun/defender/ .
 .TP
 .B \-\-for\-real
-Send the report when something changed, then record the paths as reported,
-and write the lane health report.
+File or update each path's ticket, send the report when something changed,
+then record the paths as reported, and write the lane health report.
 .TP
 .B \-\-to\-dev
 A test send to
 .B FLEET_DEV_EMAIL
-only, with a [DEV TEST] subject. It records nothing, so the real run still
+only, with a [DEV TEST] subject. Tickets are previewed, not filed. It records nothing, so the real run still
 reports the paths.
 .SH FILES
 .TP
@@ -88,4 +100,5 @@ sudo cti-agent run-defender --to-dev
 .fi
 .SH SEE ALSO
 .BR cti\-defender (1),
+.BR cti\-jira (1),
 .BR cti\-mailer (1)

@@ -33,7 +33,7 @@ func listJQL(projectKey string, all bool) string {
 
 // ticketKind names a ticket from the labels the fleet set on it.
 func ticketKind(labels []string) string {
-	var cve, app, dom, sheet bool
+	var cve, app, dom, sheet, def bool
 	for _, l := range labels {
 		l = strings.ToLower(strings.TrimSpace(l))
 		switch {
@@ -47,6 +47,8 @@ func ticketKind(labels []string) string {
 			dom = true
 		case l == vmscanFixesLabel:
 			sheet = true
+		case l == defenderLabel:
+			def = true
 		}
 	}
 	switch {
@@ -58,6 +60,8 @@ func ticketKind(labels []string) string {
 		return "lock-down"
 	case sheet:
 		return "spreadsheet"
+	case def:
+		return "Defender"
 	}
 	return "other"
 }

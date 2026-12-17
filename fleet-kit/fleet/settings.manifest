@@ -39,19 +39,19 @@ key: APPSCAN_OWNERS_FILE
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
-file-why: wanted appscan, also read by the appowners, digest, domains, vmscan lane(s)
+file-why: wanted appscan, also read by the appowners, defender, digest, domains, vmscan lane(s)
 
 key: APPSCAN_REPORT_PROVIDER
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
-file-why: wanted appscan, also read by the appowners, digest, domains, vmscan lane(s)
+file-why: wanted appscan, also read by the appowners, defender, digest, domains, vmscan lane(s)
 
 key: APPSCAN_WEBSITES_FILE
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
-file-why: wanted appscan, also read by the appowners, digest, domains, vmscan lane(s)
+file-why: wanted appscan, also read by the appowners, defender, digest, domains, vmscan lane(s)
 
 key: AUDIT_DIR
 section: 10. MAILBOX CLEANUP WINDOW
@@ -192,7 +192,7 @@ secret: yes
 
 key: DEFENDER_MIN_RISK
 section: 13. DEFENDER FOR CLOUD - the Azure app registration
-readers: cti-defender
+readers: cti-defender run-defender
 file: defender
 default: High
 
@@ -226,7 +226,7 @@ section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 empty-differs: yes
 file: core
-file-why: wanted digest, also read by the appowners, appscan, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted digest, also read by the appowners, appscan, defender, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: DIGEST_TO
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
@@ -239,13 +239,13 @@ key: DOMAINS_ALLOW_PRIVATE
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
-file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
+file-why: wanted domains, also read by the appscan, defender, digest, vmscan lane(s)
 
 key: DOMAINS_DKIM_SELECTORS
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
-file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
+file-why: wanted domains, also read by the appscan, defender, digest, vmscan lane(s)
 
 key: DOMAINS_DMARC_RUA
 section: 4. RECIPIENTS AND THE SEND GATE - required
@@ -282,7 +282,7 @@ key: DOMAINS_SMTP
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
-file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
+file-why: wanted domains, also read by the appscan, defender, digest, vmscan lane(s)
 
 key: DOMAINS_SMTP_PORT
 section: 4. RECIPIENTS AND THE SEND GATE - required
@@ -293,7 +293,7 @@ key: DOMAINS_SPF_VENDORS
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
-file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
+file-why: wanted domains, also read by the appscan, defender, digest, vmscan lane(s)
 
 key: DOM_ALLOW_TO
 section: 4. RECIPIENTS AND THE SEND GATE - required
@@ -536,7 +536,7 @@ file: core
 
 key: JIRA_ALLOW_CREATE
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
-readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan installer run-vmscan
+readers: cti-agent cti-appreport cti-appscan cti-defender cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan installer run-vmscan
 file: core
 
 key: JIRA_API_TOKEN
@@ -565,17 +565,29 @@ section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan installer
 credential: yes
 
+key: JIRA_DEFENDER_ISSUE_TYPE
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+file-why: wanted defender, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
+
+key: JIRA_DEFENDER_PROJECT_KEY
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+file-why: wanted defender, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
+
 key: JIRA_DOMAINS_ISSUE_TYPE
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted domains, also read by the appowners, appscan, digest, mailbox, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted domains, also read by the appowners, appscan, defender, digest, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: JIRA_DOMAINS_PROJECT_KEY
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted domains, also read by the appowners, appscan, digest, mailbox, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted domains, also read by the appowners, appscan, defender, digest, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: JIRA_EMAIL
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
@@ -601,13 +613,13 @@ key: JIRA_VMSCAN_ISSUE_TYPE
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted vmscan, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, supplier lane(s)
+file-why: wanted vmscan, also read by the appowners, appscan, defender, digest, domains, mailbox, patchtuesday, supplier lane(s)
 
 key: JIRA_VMSCAN_PROJECT_KEY
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan run-vmscan
 file: core
-file-why: wanted vmscan, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, supplier lane(s)
+file-why: wanted vmscan, also read by the appowners, appscan, defender, digest, domains, mailbox, patchtuesday, supplier lane(s)
 
 key: LOOKUP_PROVIDER
 section: 2. VULNERABILITY SCANNER - required when LOOKUP_PROVIDER=qualys
@@ -619,60 +631,60 @@ key: MAILBOX_DIGEST_SENDERS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_FEED_SENDERS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_LOOKBACK_HOURS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 code-default: 336
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_MIN_AGE_HOURS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 code-default: 48
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_SELF_MIN_AGE_HOURS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_STALE_DAYS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 code-default: 30
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_STALE_FOLDER
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 code-default: Unhandled
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_STALE_MAX
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 code-default: 200
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBOX_TEAM_SENDERS
 section: 10. MAILBOX CLEANUP WINDOW
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
-file-why: wanted mailbox, also read by the appowners, appscan, digest, domains, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted mailbox, also read by the appowners, appscan, defender, digest, domains, patchtuesday, supplier, vmscan lane(s)
 
 key: MAILBRIEF_ALLOW_TO
 section: 12. PERSONAL MAIL - the mailbrief and mailclean lanes
@@ -790,7 +802,7 @@ key: OWNER_ALLOW_DOMAINS
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan fleet-owners run-appowners
 file: core
-file-why: wanted appowners, also read by the appscan, digest, domains, vmscan lane(s)
+file-why: wanted appowners, also read by the appscan, defender, digest, domains, vmscan lane(s)
 ask: yes
 
 key: POD_API_TOKEN
@@ -807,13 +819,13 @@ key: PROOFPOINT_POD_IPS
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
-file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
+file-why: wanted domains, also read by the appscan, defender, digest, vmscan lane(s)
 
 key: PROOFPOINT_POD_TENANT
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-domains cti-jira
 file: core
-file-why: wanted domains, also read by the appscan, digest, vmscan lane(s)
+file-why: wanted domains, also read by the appscan, defender, digest, vmscan lane(s)
 
 key: PROTON_AUTHSERV_ID
 section: 11. PROTON MAIL BRIDGE - the proton, mailbrief and mailclean lanes
@@ -1008,7 +1020,7 @@ key: SUPPLIER_JIRA_PROJECT
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan run-supplier
 file: core
-file-why: wanted supplier, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, vmscan lane(s)
+file-why: wanted supplier, also read by the appowners, appscan, defender, digest, domains, mailbox, patchtuesday, vmscan lane(s)
 
 key: SUPPLIER_JIRA_STATUS
 section: not in fleet.d.example
@@ -1161,7 +1173,7 @@ key: VMSCAN_SCANS
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-jira cti-vmscan
 file: core
-file-why: wanted vmscan, also read by the appscan, digest, domains lane(s)
+file-why: wanted vmscan, also read by the appscan, defender, digest, domains lane(s)
 
 key: VMSCAN_SLA_DAYS_SEV3
 section: 4. RECIPIENTS AND THE SEND GATE - required
@@ -1224,7 +1236,7 @@ key: VM_ALLOW_TO
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-supplier cti-vmscan dev-run run-vmscan
 file: core
-file-why: wanted digest, also read by the appowners, appscan, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
+file-why: wanted digest, also read by the appowners, appscan, defender, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: WAS_ALLOW_TO
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send

@@ -131,6 +131,8 @@ runs: local
 risk: --commit-state writes
 risk: --state-out writes
 risk: --health-out writes
+risk: --tickets-out writes
+risk: --stamp-tickets writes
 flag: --check | read-only: sign in as the app, count the subscriptions it can read, the attack paths, and the subscriptions without Defender CSPM (where no path can show); print counts and exit
 flag: --out FILE | write the HTML report here
 flag: --text-out FILE | write the plain-text report here
@@ -142,6 +144,9 @@ flag: --health-out FILE | write the lane health report here: subscriptions witho
 flag: --expected-gaps FILE | the organization's declared gaps (the org pack's expected-gaps.txt, installed)
 flag: --from DIR | read saved Resource Graph results from this folder (paths.json, assessments.json, vms.json, containers.json, pricings.json; az graph query output or a JSON array) instead of Azure, for testing
 flag: --min-risk STRING | report paths at this risk or above: Low, Medium, High or Critical (default DEFENDER_MIN_RISK, else High)
+flag: --tickets-out FILE | also write the open and closed paths for cti-jira --defender-paths here (one ticket per path)
+flag: --ticket-slot | leave a Ticket slot on every path in the report, for --stamp-tickets to fill once cti-jira has run
+flag: --stamp-tickets FILE | fill the Ticket slots of the --out and --text-out reports from this cti-jira --ref-out file, then exit; a missing or unreadable file stamps each slot "status unavailable"
 
 command: cti-domains
 about: Probe the domain inventory and render the weekly report
@@ -230,6 +235,7 @@ flag: --appscan-test STRING | with --appscan-tickets: preview, or with --for-rea
 flag: --appscan-tickets STRING | file or update ONE ticket per application from this cti-appscan --tickets-out JSON, assigned to the owner in app-owners.txt
 flag: --check | read-only: verify credentials, project, issue type and required fields
 flag: --domains-actions STRING | file the DNS changes in this cti-domains --actions-out JSON as ONE lock-down ticket, or comment on the one already open when the list has changed
+flag: --defender-paths STRING | file or update ONE ticket per Defender for Cloud attack path from this cti-defender --tickets-out JSON (URGENT when a CVE on it is on CISA KEV), and comment on the ticket of a path that closed
 flag: --vmscan-fixes STRING | file the spreadsheet rows in this cti-vmscan --fixes-out JSON as ONE ticket for the help desk to assign to the network team, or comment on the one already open when the list has changed
 flag: --json | with --list: machine-readable output
 flag: --list | read-only: list the fleet's tickets (key, status, age, assignee, kind, summary): open ones, or every one with --all. Needs no mode and not the write gate
@@ -237,7 +243,7 @@ flag: --follow-up | with --from-enriched: also re-check every open fleet ticket 
 flag: --for-real | write to Jira: create, comment, close
 flag: --from-enriched STRING | file tickets for the present KEV, Sev5 and CVSS 9.0+ findings in this enriched JSON
 flag: --post-fix-steps | comment ONCE on each open fleet CVE ticket that has no fix steps yet (filed before they were added) with the scanner's fix steps and today's host CSV; recorded on the ticket so it is never posted twice. The dry run prints each comment
-flag: --ref-out STRING | with --domains-actions: write what happened to the lock-down ticket (key, status, action) here as JSON, for cti-domains --stamp-ticket; with --vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with --appscan-tickets, one entry per application for cti-appscan --stamp-tickets
+flag: --ref-out STRING | with --domains-actions: write what happened to the lock-down ticket (key, status, action) here as JSON, for cti-domains --stamp-ticket; with --vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with --appscan-tickets, one entry per application for cti-appscan --stamp-tickets; with --defender-paths, one entry per path for cti-defender --stamp-tickets
 flag: --test-ticket | build a clearly-labelled test ticket
 flag: --dry-run | show what would be written to Jira, write nothing
 
@@ -534,11 +540,11 @@ sub: daily | the morning digest
 sub: weekly | the Monday weekly
 
 command: run-defender
-about: Defender for Cloud attack paths every 4 hours: email when a path is new, worse or closed
+about: Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, worse or closed
 runs: effect
 modes: --dry-run --for-real --to-dev
-flag: --dry-run | read and render, print the subject, send and record nothing
-flag: --for-real | send when something changed and record the paths as reported
+flag: --dry-run | read and render, preview the tickets, print the subject; send, file and record nothing
+flag: --for-real | file or update each path's ticket, send when something changed and record the paths as reported
 flag: --to-dev | test send to FLEET_DEV_EMAIL only; records nothing
 
 command: run-domains

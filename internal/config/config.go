@@ -108,6 +108,11 @@ type Config struct {
 	// puts tickets (the help desk), unassigned, for the help desk to assign.
 	JiraVMScanProject   string
 	JiraVMScanIssueType string
+	// JiraDefenderProject and JiraDefenderIssueType send the Defender lane's
+	// attack-path tickets elsewhere; unset, they go where JiraProjectKey puts
+	// tickets.
+	JiraDefenderProject   string
+	JiraDefenderIssueType string
 	// JiraSupplierProject is where the supplier lane files its Kanban items
 	// (SUPPLIER_JIRA_PROJECT), so the daily follow-up can list them too.
 	JiraSupplierProject string
@@ -203,6 +208,22 @@ func (c Config) VMScanProject() string {
 // follows its project.
 func (c Config) VMScanIssueType() string {
 	if t := strings.TrimSpace(c.JiraVMScanIssueType); t != "" {
+		return t
+	}
+	return c.JiraIssueType
+}
+
+// DefenderProject is where the Defender lane files its attack-path tickets.
+func (c Config) DefenderProject() string {
+	if k := strings.TrimSpace(c.JiraDefenderProject); k != "" {
+		return k
+	}
+	return c.JiraProjectKey
+}
+
+// DefenderIssueType is those tickets' issue type; it follows its project.
+func (c Config) DefenderIssueType() string {
+	if t := strings.TrimSpace(c.JiraDefenderIssueType); t != "" {
 		return t
 	}
 	return c.JiraIssueType
@@ -430,11 +451,13 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 		JiraIssueType:   os.Getenv("JIRA_ISSUE_TYPE"),
 		JiraAllowCreate: os.Getenv("JIRA_ALLOW_CREATE"),
 
-		JiraDomainsProject:   os.Getenv("JIRA_DOMAINS_PROJECT_KEY"),
-		JiraDomainsIssueType: os.Getenv("JIRA_DOMAINS_ISSUE_TYPE"),
-		JiraVMScanProject:    os.Getenv("JIRA_VMSCAN_PROJECT_KEY"),
-		JiraVMScanIssueType:  os.Getenv("JIRA_VMSCAN_ISSUE_TYPE"),
-		JiraSupplierProject:  os.Getenv("SUPPLIER_JIRA_PROJECT"),
+		JiraDomainsProject:    os.Getenv("JIRA_DOMAINS_PROJECT_KEY"),
+		JiraDomainsIssueType:  os.Getenv("JIRA_DOMAINS_ISSUE_TYPE"),
+		JiraVMScanProject:     os.Getenv("JIRA_VMSCAN_PROJECT_KEY"),
+		JiraDefenderProject:   os.Getenv("JIRA_DEFENDER_PROJECT_KEY"),
+		JiraDefenderIssueType: os.Getenv("JIRA_DEFENDER_ISSUE_TYPE"),
+		JiraVMScanIssueType:   os.Getenv("JIRA_VMSCAN_ISSUE_TYPE"),
+		JiraSupplierProject:   os.Getenv("SUPPLIER_JIRA_PROJECT"),
 
 		JiraAllowClose:       os.Getenv("JIRA_ALLOW_CLOSE"),
 		JiraTrustedReporters: os.Getenv("JIRA_TRUSTED_REPORTERS"),

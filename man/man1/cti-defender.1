@@ -21,6 +21,16 @@ cti-defender \- report Microsoft Defender for Cloud attack paths from Azure, rea
 .IR LEVEL ]
 .RB [ \-\-from
 .IR DIR ]
+.RB [ \-\-tickets\-out
+.IR FILE ]
+.RB [ \-\-ticket\-slot ]
+.PP
+.B cti-defender \-\-stamp\-tickets
+.I FILE
+.B \-\-out
+.I FILE
+.B \-\-text\-out
+.I FILE
 .PP
 .B cti-defender \-\-commit\-state
 .I FILE
@@ -58,6 +68,14 @@ hands the files to
 and runs
 .B \-\-commit\-state
 only after the send, so a path counts as reported once the email went out.
+It files no ticket either:
+.B \-\-tickets\-out
+lists every open path at the minimum risk or above, and the paths that closed,
+for
+.BR "cti\-jira \-\-defender\-paths" ,
+and
+.B \-\-stamp\-tickets
+puts what that did in each path's Ticket line.
 .SH OPTIONS
 .TP
 .B \-\-check
@@ -107,6 +125,29 @@ Read saved Resource Graph results from this folder (paths.json,
 assessments.json, vms.json, containers.json, pricings.json; the output of
 .B az graph query
 or a JSON array) instead of Azure, for testing.
+.TP
+.BI \-\-tickets\-out " FILE"
+Also write the open paths (at the minimum risk or above) and the paths that
+closed this run, for
+.B cti\-jira \-\-defender\-paths
+(one ticket per path). Written on every run, even one with nothing to send.
+.TP
+.B \-\-ticket\-slot
+Leave a Ticket line on every path in the report, for
+.B \-\-stamp\-tickets
+to fill once
+.B cti\-jira
+has run.
+.TP
+.BI \-\-stamp\-tickets " FILE"
+Fill the Ticket lines of the
+.B \-\-out
+and
+.B \-\-text\-out
+reports already written, from this
+.B cti\-jira \-\-ref\-out
+file: the key and its link, its status, or why there is none. A missing or
+unreadable file stamps each line "status unavailable". Then exit.
 .SH ENVIRONMENT
 .TP
 .BR TENANT_ID ", " DEFENDER_CLIENT_ID ", " DEFENDER_CLIENT_SECRET
@@ -145,5 +186,6 @@ sudo cti-agent run-defender --dry-run
 .fi
 .SH SEE ALSO
 .BR cti-mailer (1),
+.BR cti-jira (1),
 .BR cti-agent-secrets (1),
 .BR cti-enrich (1)

@@ -181,6 +181,7 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		{cfg.DomainsProject(), domainsLabel, "the domains lock-down ticket"},
 		{cfg.VMScanProject(), vmscanFixesLabel, "the spreadsheet ticket"},
 		{cfg.JiraSupplierProject, supplierLabel, "the supplier-request items"},
+		{cfg.DefenderProject(), defenderLabel, "the Defender attack-path tickets"},
 	} {
 		if strings.TrimSpace(extra.project) == "" || searched[strings.ToUpper(extra.project)] {
 			continue
@@ -193,7 +194,7 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		}
 		for _, is := range more {
 			if hasLabel(is.Fields.Labels, domainsLabel) || hasLabel(is.Fields.Labels, vmscanFixesLabel) ||
-				hasLabel(is.Fields.Labels, supplierLabel) {
+				hasLabel(is.Fields.Labels, supplierLabel) || hasLabel(is.Fields.Labels, defenderLabel) {
 				issues = append(issues, is)
 			}
 		}
@@ -214,7 +215,7 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		}
 	}
 
-	var checked, already, other, unanswered, lockdown, sheet, supplier int
+	var checked, already, other, unanswered, lockdown, sheet, supplier, defenderN int
 	for _, issue := range issues {
 		// The domains lane's lock-down ticket carries the cti-agent label
 		// too. It is not about a CVE and is kept current by run-domains
@@ -247,6 +248,16 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 			r.Outcome = "a supplier-request item - kept current by the supplier lane"
 			r.Kind = "supplier-request"
 			refs["supplier:"+issue.Key] = r
+			continue
+		}
+		// A Defender attack-path ticket: run-defender files it and comments
+		// when the path changes or closes; one row each, listed here only.
+		if hasLabel(issue.Fields.Labels, defenderLabel) {
+			defenderN++
+			r := refFor(c, issue, "Defender path")
+			r.Outcome = "a Defender for Cloud attack path - kept current by the Defender lane"
+			r.Kind = defenderRefKind
+			refs["defender:"+issue.Key] = r
 			continue
 		}
 		cve := cveFromLabels(issue.Fields.Labels)
@@ -336,9 +347,9 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		checked++
 	}
 	logf("follow-up: %d fleet ticket(s) found, %d re-checked, %d already handled "+
-		"this run, %d domains lock-down, %d spreadsheet, %d supplier, %d other fleet ticket(s) listed, "+
+		"this run, %d domains lock-down, %d spreadsheet, %d supplier, %d Defender path, %d other fleet ticket(s) listed, "+
 		"%d left alone because the scanner could not answer",
-		len(issues), checked, already, lockdown, sheet, supplier, other, unanswered)
+		len(issues), checked, already, lockdown, sheet, supplier, defenderN, other, unanswered)
 	return refs
 }
 

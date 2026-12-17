@@ -258,7 +258,7 @@ Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM
 | `cti-agent-defender` | `run-defender --for-real` | `*-*-* 00,04,08,12,16,20:40:00`, catches up after downtime | 15 min |
 
 - **Settings in `fleet.d/defender.env`** (with the shared ones in `00-core.env`): `DEFENDER_ALLOW_TO`, `DEFENDER_MIN_RISK`, `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_TO`.
-- **A new setting goes in that file** when its name starts with `DEFENDER_`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `TENANT_ID`.
+- **A new setting goes in that file** when its name starts with `DEFENDER_`, `JIRA_DEFENDER_`.
+- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-defender --check`
 - **Health report:** `reports/health/defender.json`, written by `cti-agent-defender`, stale after 9h; gap kinds `no_cspm`, `vm_unresolved`, `kev_unavailable`, `unreadable_row`.

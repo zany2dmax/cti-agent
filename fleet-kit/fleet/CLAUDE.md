@@ -124,7 +124,7 @@ escalation rather than run:
 | `$FLEET_CODE/bin/run-appowners` | no | The owner emails, to people outside the company |
 | `$FLEET_CODE/bin/run-domains` | no | The Tuesday domains check; a run advances the week-over-week baseline |
 | `$FLEET_CODE/bin/run-vmscan` | no | The weekly VM scan report |
-| `$FLEET_CODE/bin/run-defender` | no | The Defender for Cloud attack-path email; a real run records the paths as reported |
+| `$FLEET_CODE/bin/run-defender` | no | The Defender for Cloud attack-path email and one Jira ticket per path; a real run files the tickets and records the paths as reported |
 | `$FLEET_CODE/bin/run-supplier` | no | The supplier-request lane; it files Jira items |
 | `$FLEET_CODE/bin/run-mailbox-cleanup` | no | Moves mail in a shared mailbox other people read |
 | `$FLEET_CODE/bin/cti-proton` | no | The Proton Mail intake for the digest, through Bridge |
@@ -473,7 +473,10 @@ vulnerable software, a higher risk) or closed. A run with nothing new sends
 nothing, so no email is normal; a run that could not read Azure exits non-zero
 and the failure alert fires. Its health report lists subscriptions without
 Defender CSPM, where no path can ever show. `cti-defender --check` says whether
-the app can sign in and what it can read. The report never goes to a model and
+the app can sign in and what it can read. Each open path at the minimum risk
+also has one Jira ticket (`cti-defender-<path ID>`), URGENT when a CVE on it is
+on KEV, commented when the path closes but never closed by the fleet; a closed
+path's ticket stays open until a person confirms the fix. The report never goes to a model and
 the journal line carries counts only; do not quote a VM name or IP on the board.
 
 **Supplier requests** (`@supplier`). It reads new supplier-request mail and

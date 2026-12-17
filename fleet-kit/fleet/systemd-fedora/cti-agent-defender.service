@@ -60,8 +60,14 @@ ImportCredential=CLIENT_ID
 ImportCredential=CLIENT_SECRET
 ImportCredential=DEFENDER_CLIENT_ID
 ImportCredential=DEFENDER_CLIENT_SECRET
+ImportCredential=JIRA_API_TOKEN
+ImportCredential=JIRA_BASE_URL
+ImportCredential=JIRA_CLOUD_ID
+ImportCredential=JIRA_EMAIL
 ImportCredential=NVD_API_KEY
 ImportCredential=QUALYS_BASE_URL
+ImportCredential=QUALYS_PASSWORD
+ImportCredential=QUALYS_USERNAME
 ImportCredential=TENANT_ID
 # END credentials
 ExecStart=/opt/cti-agent/bin/run-defender --for-real
