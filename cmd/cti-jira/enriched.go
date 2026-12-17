@@ -32,7 +32,9 @@ type enrichedRow struct {
 	KEV     any    `json:"kev"`  // 1/0, sometimes true/false
 	KEVDue  string `json:"kev_due"`
 	KEVName string `json:"kev_name"`
-	Product string `json:"product"` // "Google Chrome"; "" when not identified
+	// KEVAction is CISA's requiredAction, printed on the ticket's fix steps.
+	KEVAction string `json:"kev_action"`
+	Product   string `json:"product"` // "Google Chrome"; "" when not identified
 	// ProductSource is where Product came from: "CISA KEV", "NVD", "Qualys".
 	ProductSource string `json:"product_source"`
 	Priority      string `json:"priority"` // "Sev5".."Sev1"
@@ -146,6 +148,7 @@ func (r enrichedRow) toFinding() jira.Finding {
 		Severity:      severity(r.Priority),
 		CVSS:          asText(r.CVSS),
 		Title:         strings.TrimSpace(r.KEVName),
+		KEVAction:     strings.TrimSpace(r.KEVAction),
 		Product:       strings.TrimSpace(r.Product),
 		ProductSource: strings.TrimSpace(r.ProductSource),
 		QDS:           r.QDS,

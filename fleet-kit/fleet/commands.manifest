@@ -218,6 +218,7 @@ flag: --list | read-only: list the fleet's tickets (key, status, age, assignee, 
 flag: --follow-up | with --from-enriched: also re-check every open fleet ticket against the scanner, whether or not its CVE is in today's mail, and comment on spread, on reaching zero, or once on closed-but-still-detected
 flag: --for-real | write to Jira: create, comment, close
 flag: --from-enriched STRING | file tickets for the present KEV, Sev5 and CVSS 9.0+ findings in this enriched JSON
+flag: --post-fix-steps | comment ONCE on each open fleet CVE ticket that has no fix steps yet (filed before they were added) with the scanner's fix steps and today's host CSV; recorded on the ticket so it is never posted twice. The dry run prints each comment
 flag: --ref-out STRING | with --domains-actions: write what happened to the lock-down ticket (key, status, action) here as JSON, for cti-domains --stamp-ticket; with --vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with --appscan-tickets, one entry per application for cti-appscan --stamp-tickets
 flag: --test-ticket | build a clearly-labelled test ticket
 flag: --dry-run | show what would be written to Jira, write nothing

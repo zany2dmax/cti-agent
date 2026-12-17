@@ -34,6 +34,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 	"github.com/zany2dmax/cti-agent/internal/jira"
 	"github.com/zany2dmax/cti-agent/internal/safelog"
+	"github.com/zany2dmax/cti-agent/internal/vulnlookup"
 	"github.com/zany2dmax/cti-agent/internal/vulnlookup/providers"
 )
 
@@ -106,10 +107,18 @@ func run() int {
 			"needs no mode and not the write gate")
 	listAll := flag.Bool("all", false, "with --list: include closed tickets too")
 	listJSON := flag.Bool("json", false, "with --list: machine-readable output")
+	postFixSteps := flag.Bool("post-fix-steps", false,
+		"comment ONCE on each open fleet CVE ticket that has no fix steps yet (filed before "+
+			"they were added) with the scanner's fix steps and today's host CSV; recorded on the "+
+			"ticket so it is never posted twice. The dry run prints each comment")
 	flag.Parse()
 
 	if (*listAll || *listJSON) && !*list {
 		return die("--all and --json go with --list")
+	}
+	if *postFixSteps && (*list || *check || *testTicket || *fromEnriched != "" || *followUpFlag ||
+		*domainsActions != "" || *vmscanFixes != "" || *appscanTickets != "" || *appscanCloseTest != "") {
+		return die("--post-fix-steps runs on its own: it cannot be combined with another action")
 	}
 	if *list && (*check || *testTicket || *fromEnriched != "" || *followUpFlag || *domainsActions != "" || *vmscanFixes != "" ||
 		*appscanTickets != "" || *appscanCloseTest != "" || *dryRun || *forReal) {
@@ -122,10 +131,10 @@ func run() int {
 		return die("--appscan-test needs --appscan-tickets (the cti-appscan --tickets-out file)")
 	}
 	if !*check && !*list && !*testTicket && *fromEnriched == "" && !*followUpFlag && *domainsActions == "" &&
-		*vmscanFixes == "" && *appscanTickets == "" && *appscanCloseTest == "" {
+		*vmscanFixes == "" && *appscanTickets == "" && *appscanCloseTest == "" && !*postFixSteps {
 		flag.Usage()
 		return die("nothing to do - pass --check, --list, --test-ticket, --from-enriched, --follow-up, " +
-			"--domains-actions, --vmscan-fixes, --appscan-tickets or --appscan-close-test")
+			"--domains-actions, --vmscan-fixes, --appscan-tickets, --appscan-close-test or --post-fix-steps")
 	}
 	// --check and --list only read. Everything else writes tickets, so it is told how.
 	if !*check && !*list {
@@ -168,7 +177,7 @@ func run() int {
 	// a deadline that cut it off part-way would re-check a sample while the
 	// log said the pass ran.
 	budget := 2 * time.Minute
-	if *followUpFlag {
+	if *followUpFlag || *postFixSteps {
 		budget = 15 * time.Minute
 	}
 	// Up to six Jira calls per application, one application after another.
@@ -188,6 +197,9 @@ func run() int {
 	}
 	if *testTicket {
 		return doTestTicket(ctx, c, cfg, *forReal)
+	}
+	if *postFixSteps {
+		return doPostFixSteps(ctx, c, cfg, *forReal, time.Now().UTC())
 	}
 	if *domainsActions != "" {
 		return doDomainsActions(ctx, c, cfg, *domainsActions, *forReal, time.Now(), *refOut)
@@ -831,7 +843,58 @@ var scannerFor = func(ctx context.Context, cfg config.Config) (hostFiller, error
 	if err != nil {
 		return nil, err
 	}
-	return p.LookupCVE, nil
+	// Tickets carry what the scanner saw on each host, and how it says to fix
+	// each detected QID. Only this lane asks for either.
+	if e, ok := p.(interface{ EnableEvidence() }); ok {
+		e.EnableEvidence()
+	}
+	ff, _ := p.(vulnlookup.FixFetcher)
+	return withFixes(p.LookupCVE, ff), nil
+}
+
+// withFixes adds the scanner's fix record for each detected ID to a lookup.
+//
+// Each ID is fetched once per run, whatever number of tickets carry it. A
+// failed fetch costs the fix steps, never the lookup: the ticket says the fix
+// records could not be read, and the host list and counts are as before.
+func withFixes(look hostFiller, ff vulnlookup.FixFetcher) hostFiller {
+	if ff == nil {
+		return look
+	}
+	cache := map[string]vulnlookup.Fix{}
+	tried := map[string]bool{}
+	return func(ctx context.Context, cve string) (vulnlookup.Result, error) {
+		res, err := look(ctx, cve)
+		if err != nil || len(res.DetectedIDs) == 0 {
+			return res, err
+		}
+		var want []string
+		for _, id := range res.DetectedIDs {
+			if !tried[id] {
+				tried[id] = true
+				want = append(want, id)
+			}
+		}
+		if len(want) > 0 {
+			got, ferr := ff.Fixes(ctx, want)
+			if ferr != nil {
+				logf("WARNING: %s: fix steps unavailable for some QIDs: %s",
+					cve, safelog.Line(ferr.Error()))
+			}
+			for id, f := range got {
+				cache[id] = f
+			}
+		}
+		for _, id := range res.DetectedIDs {
+			if f, ok := cache[id]; ok {
+				if res.Fixes == nil {
+					res.Fixes = map[string]vulnlookup.Fix{}
+				}
+				res.Fixes[id] = f
+			}
+		}
+		return res, nil
+	}
 }
 
 // fileOrUpdate creates a ticket, or updates the one that already exists.
@@ -924,6 +987,9 @@ func fileOrUpdate(ctx context.Context, c *jira.Client, cfg config.Config,
 	st := jira.StateFrom(f, res.Key, now)
 	st.LastReportedAt = now // the description and CSV are the first report
 	st.Summary = summary
+	if f.HasFixSteps() {
+		st.FixStepsAt = now // so --post-fix-steps leaves it alone
+	}
 	if err := c.SetProperty(ctx, res.Key, jira.PropertyKey, st); err != nil {
 		logf("WARNING: could not record exposure state on %s: %s",
 			res.Key, safelog.Line(err.Error()))

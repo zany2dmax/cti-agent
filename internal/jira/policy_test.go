@@ -177,8 +177,8 @@ func TestHostCSVSurvivesAHostnameWithAComma(t *testing.T) {
 		t.Fatalf("got %d rows, want header + 2", len(rows))
 	}
 	for _, r := range rows {
-		if len(r) != 3 {
-			t.Errorf("row %v has %d columns, want 3", r, len(r))
+		if len(r) != 6 {
+			t.Errorf("row %v has %d columns, want 6", r, len(r))
 		}
 	}
 }
@@ -542,7 +542,8 @@ func TestTheTicketNamesDetectedQIDsAndEachHostItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(b)
-	for _, want := range []string{"host-a.example.com,CVE-2026-1,200 1000\n", "host-b.example.com,CVE-2026-1,1000\n"} {
+	for _, want := range []string{"host-a.example.com,CVE-2026-1,200,,,\n",
+		"host-a.example.com,CVE-2026-1,1000,,,\n", "host-b.example.com,CVE-2026-1,1000,,,\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("CSV missing %q:\n%s", want, got)
 		}
@@ -555,7 +556,7 @@ func TestTheTicketNamesDetectedQIDsAndEachHostItsOwn(t *testing.T) {
 		t.Errorf("mapped QIDs labelled as detected:\n%s", desc)
 	}
 	b, _ = HostCSV(f)
-	if !strings.Contains(string(b), "host-b.example.com,CVE-2026-1,1000 200\n") {
+	if !strings.Contains(string(b), "host-b.example.com,CVE-2026-1,1000 200,,,\n") {
 		t.Errorf("fallback CSV row wrong:\n%s", b)
 	}
 }

@@ -20,6 +20,9 @@ cti-jira \- file and follow one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ o
 .B cti-jira \-\-follow\-up
 .RB [ \-\-for\-real ]
 .PP
+.B cti-jira \-\-post\-fix\-steps
+.RB [ \-\-for\-real ]
+.PP
 .B cti-jira \-\-domains\-actions
 .I FILE
 .RB [ \-\-for\-real ]
@@ -206,6 +209,23 @@ the title the fleet wrote, so a ticket a person has renamed in Jira keeps
 its title. The dry run says
 .B WOULD RETITLE
 with the new title.
+.PP
+Each ticket says how to fix the problem, under
+.BR "How to fix" ,
+for each QID detected on our hosts: the update each host is missing, from the
+scanner's evidence on that host (for Windows and .NET, a table of KB, host
+count and an example of found and required versions; for other software, the
+versions found), the vendor's references as links, Qualys's solution text from
+the KnowledgeBase and, on a KEV ticket, CISA's required action. The text is
+the scanner's and the vendor's; when the KnowledgeBase cannot be read the
+ticket says so. The host CSV has one row per host and QID:
+.BR hostname ,
+.BR cve ,
+.BR qid ,
+.BR qid_title ,
+.BR missing_kb ,
+.BR evidence .
+A follow-up comment about a newly detected QID carries that QID's fix steps.
 .SS The follow-up
 .B \-\-follow\-up
 starts from Jira rather than from the mail: every ticket in
@@ -307,6 +327,18 @@ With
 .BR \-\-list :
 print a JSON array (key, status, done, age_days, assignee, kind, summary)
 instead of a table.
+.TP
+.B \-\-post\-fix\-steps
+Comment once on each open fleet CVE ticket that has no fix steps yet (one
+filed before they were added) with the same
+.B How to fix
+steps a new ticket carries and today's host CSV, and record
+.B fix_steps_at
+in the ticket's exposure state so it is never posted twice. Closed tickets,
+tickets with no detections left and tickets the scanner could not answer for
+are skipped. The dry run prints each comment. Runs on its own: it cannot be
+combined with another mode.
+Default:\~off.
 .TP
 .B \-\-test\-ticket
 Build an obviously synthetic ticket for

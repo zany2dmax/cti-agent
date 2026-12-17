@@ -86,6 +86,11 @@ type ExposureState struct {
 	// empty is every host, which is also what state written before scopes
 	// existed holds. Counts under different scopes are not compared.
 	Scope string `json:"scope,omitempty"`
+
+	// FixStepsAt is when the ticket was given fix steps: in its description
+	// when filed, or by cti-jira --post-fix-steps on a ticket filed before
+	// them. Zero means it has none, and --post-fix-steps may post them once.
+	FixStepsAt time.Time `json:"fix_steps_at,omitempty"`
 }
 
 // countWords is a finding's host count for a comment, "at least" when the
@@ -428,6 +433,11 @@ func DriftComment(d Drift, f Finding, csvName string, now time.Time) string {
 	if len(d.NewQIDs) > 0 {
 		_, _ = fmt.Fprintf(&b, "h4. %d new QID(s): %s\n\n",
 			len(d.NewQIDs), strings.Join(d.NewQIDs, ", "))
+		// A newly detected QID is a new thing to fix: say how, as the
+		// description does for the ones it was filed with.
+		if f.QIDsDetected && (len(f.Fixes) > 0 || len(f.Evidence) > 0) {
+			b.WriteString(FixStepsFor(f, d.NewQIDs))
+		}
 	}
 
 	// Remediated hosts are reported when something else already earned a

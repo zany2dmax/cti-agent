@@ -37,6 +37,13 @@ type Client struct {
 	tagIDs   []string
 	tagLabel string
 
+	// evidence, when set by EnableEvidence, asks Host List Detection for
+	// each detection's RESULTS (what the scanner saw on the host: the
+	// missing KB, the installed version, the file path) and keeps it. Off by
+	// default: only ticketing reads it, and a Patch Tuesday sweep over the
+	// whole estate has no use for a few hundred bytes per detection.
+	evidence bool
+
 	// Populated by LoadOrBuildKBCache so LookupCVE can tell the difference
 	// between "Qualys has no QID for this CVE" and "our mapping is too old to
 	// know about this CVE". Those look identical in the output otherwise, and
@@ -80,6 +87,10 @@ type DetectionSummary struct {
 	// "some names to show a human" and "the set to do arithmetic on" cannot be
 	// confused for each other again.
 	SampleHosts []string
+	// Evidence maps a name in Hosts to the scanner's RESULTS text for this
+	// QID on that host, cleaned and cut to maxEvidence. Only filled when the
+	// client's evidence is on (EnableEvidence); nil otherwise.
+	Evidence map[string]string
 }
 
 const (
@@ -293,9 +304,19 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 			res.LastSeen = d.LastSeen
 		}
 		for _, h := range d.Hosts {
+			raw := h
 			if h = strings.TrimSpace(strings.ToLower(h)); h != "" {
 				hostUnion[h] = true
 				hostQIDs[h] = append(hostQIDs[h], qid)
+				if e := d.Evidence[raw]; e != "" {
+					if res.Evidence == nil {
+						res.Evidence = map[string]map[string]string{}
+					}
+					if res.Evidence[h] == nil {
+						res.Evidence[h] = map[string]string{}
+					}
+					res.Evidence[h][strconv.Itoa(qid)] = e
+				}
 			}
 		}
 		res.SampleHosts = appendCapped(res.SampleHosts, d.SampleHosts, sampleHostsPer)
@@ -732,6 +753,10 @@ func (c *Client) HostDetections(ctx context.Context, qids []int) (map[int]Detect
 	params.Set("status", "New,Active,Re-Opened")
 	params.Set("qids", joinInts(qids))
 	params.Set("truncation_limit", strconv.Itoa(detectionPageSize))
+	if c.evidence {
+		// Said outright rather than left to the API's default.
+		params.Set("show_results", "1")
+	}
 	c.addTagScope(params)
 	endpoint := c.baseURL + "/api/4.0/fo/asset/host/vm/detection/?" + params.Encode()
 
@@ -739,7 +764,7 @@ func (c *Client) HostDetections(ctx context.Context, qids []int) (map[int]Detect
 	if err != nil {
 		return nil, err
 	}
-	out, err := parseHostDetections(pages...)
+	out, err := parseHostDetectionsWith(c.evidence, pages...)
 	if err != nil {
 		return nil, err
 	}
@@ -906,13 +931,16 @@ const (
 	maxErrorBodyRunes = 300
 )
 
-// parseHostDetections reads Host List Detection responses - one per page -
+// parseHostDetectionsWith reads Host List Detection responses - one per page -
 // into per-QID summaries. A host is counted once per QID across all pages.
-func parseHostDetections(bodies ...[]byte) (map[int]DetectionSummary, error) {
+//
+// keepEvidence also keeps each detection's RESULTS text (EnableEvidence).
+func parseHostDetectionsWith(keepEvidence bool, bodies ...[]byte) (map[int]DetectionSummary, error) {
 	type detection struct {
 		QID      int    `xml:"QID"`
 		QDS      string `xml:"QDS"`
 		LastSeen string `xml:"LAST_FOUND_DATETIME"`
+		Results  string `xml:"RESULTS"`
 	}
 	type host struct {
 		IP         string      `xml:"IP"`
@@ -955,6 +983,14 @@ func parseHostDetections(bodies ...[]byte) (map[int]DetectionSummary, error) {
 				}
 				if len(s.SampleHosts) < sampleHostsPer {
 					s.SampleHosts = append(s.SampleHosts, name)
+				}
+			}
+			if keepEvidence && s.Evidence == nil {
+				s.Evidence = map[string]string{}
+			}
+			if keepEvidence && len(s.Evidence) < maxHostsPerQID {
+				if e := cleanEvidence(d.Results); e != "" && s.Evidence[name] == "" {
+					s.Evidence[name] = e
 				}
 			}
 			if qds, err := strconv.Atoi(strings.TrimSpace(d.QDS)); err == nil && qds > s.MaxQDS {

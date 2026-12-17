@@ -109,6 +109,20 @@ func applyLookup(f *jira.Finding, res vulnlookup.Result) {
 	if len(f.QIDs) > 0 {
 		f.QQL = "vulnerabilities.vulnerability.qid:[" + strings.Join(f.QIDs, ",") + "]"
 	}
+	// What the scanner saw on each host, and how it says to fix each QID.
+	f.Evidence = res.Evidence
+	f.Fixes = nil
+	if len(res.Fixes) > 0 {
+		f.Fixes = make(map[string]jira.Fix, len(res.Fixes))
+		for id, x := range res.Fixes {
+			fx := jira.Fix{QID: id, Title: x.Title, Solution: x.Solution,
+				Patchable: x.Patchable, Software: x.Software}
+			for _, r := range x.VendorRefs {
+				fx.Refs = append(fx.Refs, jira.Ref{ID: r.ID, URL: r.URL})
+			}
+			f.Fixes[id] = fx
+		}
+	}
 }
 
 // followUpVerdict decides whether a scanner answer may be compared with a

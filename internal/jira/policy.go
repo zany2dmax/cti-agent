@@ -57,11 +57,20 @@ type Finding struct {
 	// HostQIDs maps each name in Hosts to the QIDs detected on it. Nil when
 	// the scanner could not say; the CSV then lists every QID on every row.
 	HostQIDs map[string][]string
-	KEV      bool
-	KEVDueOn time.Time // zero when not a KEV entry
-	Severity int       // 5..1, 5 highest
-	CVSS     string
-	Title    string
+	// Evidence maps a name in Hosts, then a QID, to what the scanner saw on
+	// that host: the missing KB with installed and required versions, or a
+	// path and version. Nil when the scanner was not asked.
+	Evidence map[string]map[string]string
+	// Fixes is the KnowledgeBase fix record of each detected QID, keyed by
+	// QID. Nil when it could not be read; the ticket then says so.
+	Fixes map[string]Fix
+	// KEVAction is CISA's required action for a KEV entry, word for word.
+	KEVAction string
+	KEV       bool
+	KEVDueOn  time.Time // zero when not a KEV entry
+	Severity  int       // 5..1, 5 highest
+	CVSS      string
+	Title     string
 	// Product is what the CVE is about - "Google Chrome", "PHP" - from the
 	// CISA KEV catalog, NVD's CPE data, or failing both the scanner's titles
 	// for the QIDs on our hosts, named by cti-enrich. Empty when none had one.
@@ -370,6 +379,10 @@ func Description(f Finding, now time.Time, csvName string) string {
 		_, _ = fmt.Fprintf(&b, "The full host list is attached as [^%s].\n\n", csvName)
 	}
 
+	// After the facts and before the console query: what IT came to the
+	// ticket for. See remediation.go.
+	b.WriteString(FixSection(f, csvName))
+
 	if q := strings.TrimSpace(f.QQL); q != "" {
 		b.WriteString("h3. Reproduce in the Qualys console\n")
 		b.WriteString("{code}\n" + q + "\n{code}\n\n")
@@ -426,19 +439,32 @@ func CSVName(cve string, now time.Time) string {
 func HostCSV(f Finding) ([]byte, error) {
 	var b strings.Builder
 	w := csv.NewWriter(&b)
-	if err := w.Write([]string{"hostname", "cve", "qids"}); err != nil {
+	if err := w.Write([]string{"hostname", "cve", "qid", "qid_title", "missing_kb", "evidence"}); err != nil {
 		return nil, fmt.Errorf("writing CSV header: %w", err)
 	}
 	all := strings.Join(sortedCopy(f.QIDs), " ")
 	for _, h := range sortedCopy(f.Hosts) {
-		// Each host's own QIDs, so whoever patches can sort by what a machine
-		// needs. Every QID on every row only when the scanner could not say.
-		qids := all
-		if own, ok := f.HostQIDs[strings.ToLower(strings.TrimSpace(h))]; ok && len(own) > 0 {
-			qids = strings.Join(own, " ")
+		key := strings.ToLower(strings.TrimSpace(h))
+		own := f.HostQIDs[key]
+		if len(own) == 0 {
+			// The scanner could not say which QID is on which host: one row,
+			// every QID.
+			if err := w.Write(csvRow(h, f.CVE, all, "", "", "")); err != nil {
+				return nil, fmt.Errorf("writing CSV row for %q: %w", h, err)
+			}
+			continue
 		}
-		if err := w.Write([]string{h, f.CVE, qids}); err != nil {
-			return nil, fmt.Errorf("writing CSV row for %q: %w", h, err)
+		// One row per host and QID, so whoever patches can sort and filter
+		// by what each machine needs.
+		for _, q := range own {
+			e := f.Evidence[key][q]
+			title := ""
+			if fx, ok := f.Fixes[q]; ok {
+				title = fx.Title
+			}
+			if err := w.Write(csvRow(h, f.CVE, q, title, strings.Join(MissingKBs(e), " "), e)); err != nil {
+				return nil, fmt.Errorf("writing CSV row for %q: %w", h, err)
+			}
 		}
 	}
 	w.Flush()
@@ -446,6 +472,21 @@ func HostCSV(f Finding) ([]byte, error) {
 		return nil, fmt.Errorf("flushing CSV: %w", err)
 	}
 	return []byte(b.String()), nil
+}
+
+// csvRow makes scanner text safe for a spreadsheet: one line per cell, and a
+// cell that starts like a formula (= + - @) prefixed with ' so a spreadsheet
+// shows it rather than running it.
+func csvRow(cells ...string) []string {
+	out := make([]string, len(cells))
+	for i, c := range cells {
+		c = strings.Join(strings.Fields(strings.ReplaceAll(c, "\n", " | ")), " ")
+		if c != "" && strings.ContainsRune("=+-@", rune(c[0])) {
+			c = "'" + c
+		}
+		out[i] = c
+	}
+	return out
 }
 
 // CheckAllowed is the write gate, and it is the same decision as the mailer's

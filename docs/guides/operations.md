@@ -338,6 +338,14 @@ reverses a human decision every night is software that gets switched off.
 The ticket and its CSV name only the QIDs detected on our hosts, and the CSV
 gives each host its own, not every QID the KnowledgeBase maps to the CVE.
 
+Each ticket has a **How to fix** section built from the scanner: for each
+detected QID, the update each host is missing (for Windows and .NET, the KB
+and the found and required versions, from the detection's own evidence), the
+vendor's references as links, Qualys's solution text and, on a KEV ticket,
+CISA's required action. The CSV has one row per host and QID with the missing
+KB and the evidence. Tickets filed before fix steps get them once with
+`cti-jira --post-fix-steps` (`--dry-run` prints each comment first).
+
 The previous host and QID set is stored as a property **on the ticket**, not in
 a file on this box, for the same reason the duplicate key is a label: a ticket
 can be closed, cloned, moved or bulk-edited in the UI, and any local record

@@ -138,6 +138,44 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   The window fills up over its first 30 days: older reports kept only the
   indicators already seen.
 
+- **CVE tickets say how to fix the problem.** A new "How to fix" section,
+  after the field table, has one block per QID detected on our hosts (most
+  hosts first, five in full, the rest one line each):
+  - the QID's title from the Qualys KnowledgeBase, and a "No vendor patch:
+    mitigate or retire" line when Qualys says there is no patch;
+  - **the update each host is missing**, from what the scanner found on it:
+    for Windows and .NET a table of KB, host count and an example of found
+    and required versions ("KB5143583, 9 hosts, iisutil.dll 10.0.19041.5737
+    -> 10.0.19041.7943"); for other software the versions it found;
+  - the vendor's references as links (the VMware advisory, the MSRC page, the
+    Oracle alert), which are the fix documents;
+  - Qualys's own solution text, word for word;
+  - on a KEV ticket, CISA's required action.
+
+  Nothing in the section is written by the fleet: the text is Qualys's and the
+  vendor's. When the KnowledgeBase can't be read, the ticket says so and is
+  filed as before. The host CSV is now one row per host and QID:
+  `hostname,cve,qid,qid_title,missing_kb,evidence`, with the scanner's
+  evidence cleaned and cut to 400 characters, and any cell that starts like a
+  spreadsheet formula prefixed with `'`. A follow-up comment about a newly
+  detected QID carries that QID's fix block.
+
+  For this, `cti-jira` asks Host List Detection for each detection's
+  `RESULTS` (`show_results=1`) and reads the KnowledgeBase record of each
+  detected QID once per run. Other lanes' detection calls are unchanged. The
+  exposure state stored on a ticket gains `fix_steps_at`.
+
+- **`cti-jira --post-fix-steps`**: gives each open CVE ticket filed before
+  fix steps the same steps, once, as a comment with today's host CSV, and
+  records it on the ticket so it is never posted twice. Closed tickets and
+  tickets with no detections left are skipped. The dry run prints each
+  comment.
+
+  **Upgrade:** after installing, preview and then post the fix steps on the
+  open tickets:
+  `sudo cti-agent cti-jira --post-fix-steps --dry-run`, then
+  `--for-real`. New tickets need nothing.
+
 ### Changed
 
 - **CVE tickets name only the QIDs found on our hosts.** The ticket's QID row

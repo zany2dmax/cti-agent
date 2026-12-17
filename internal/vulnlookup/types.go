@@ -80,6 +80,44 @@ type Result struct {
 	// sorted. Nil when the provider cannot say. Built from the same per-ID
 	// host lists as Hosts, so it is partial exactly when Hosts is.
 	HostIDs map[string][]string
+	// Evidence maps a name in Hosts, then a detection ID, to what the
+	// scanner saw there: "Missing Patch/KB: KB5143583 ... Installed Version:
+	// 10.0.19041.5737", or a file path and version. Cleaned and bounded. Nil
+	// unless the provider was asked for it (Qualys: EnableEvidence).
+	Evidence map[string]map[string]string
+	// Fixes is the provider's own fix record for each ID in DetectedIDs,
+	// filled by the caller from a FixFetcher. Nil when none was fetched.
+	Fixes map[string]Fix
+}
+
+// Fix is how the provider says to fix one detection: for Qualys, the
+// KnowledgeBase record of a QID. Plain text, already bounded.
+type Fix struct {
+	ID    string
+	Title string
+	// Solution is the provider's fix text, converted from HTML.
+	Solution string
+	// Patchable is "1" when the vendor has a patch, "0" when not, "" when
+	// the provider does not say.
+	Patchable string
+	// VendorRefs are the vendor's identifiers with their links: KB5143583,
+	// VMSA-2023-0013, the Oracle alert. The link is the fix document. URL is
+	// empty unless it is http(s).
+	VendorRefs []VendorRef
+	// Software is "vendor/product", lower case: what the fix is to.
+	Software []string
+}
+
+// VendorRef is one vendor identifier and its link.
+type VendorRef struct {
+	ID  string
+	URL string
+}
+
+// FixFetcher is a provider that can say how to fix its detections. Optional:
+// a provider without it files tickets without fix steps.
+type FixFetcher interface {
+	Fixes(ctx context.Context, ids []string) (map[string]Fix, error)
 }
 
 // LookupProvider defines the swappable VM/EDR/backend boundary.
