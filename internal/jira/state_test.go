@@ -429,3 +429,33 @@ func TestATicketNamesItsHostScope(t *testing.T) {
 		t.Error("the ticket does not say which hosts it counts")
 	}
 }
+
+// A ticket's stored QIDs from before detected-only QIDs are every QID mapped
+// to the CVE. Compared with today's detected ones they would read as dozens
+// of QIDs "no longer detected" that were never on a host.
+func TestStoredMappedQIDsAreNotDiffedAgainstDetectedOnes(t *testing.T) {
+	hosts := []string{"a.example.com", "b.example.com"}
+	prev := stateWith(hosts, []string{"1", "2", "3", "4"}, true) // the old, full mapping
+	f := finding(hosts, []string{"2"})
+	f.QIDsDetected = true
+	d := DiffExposure(prev, f, now)
+	if len(d.NewQIDs) != 0 || len(d.GoneQIDs) != 0 {
+		t.Errorf("mapped vs detected QIDs were diffed: new %v, gone %v", d.NewQIDs, d.GoneQIDs)
+	}
+	if d.Material() {
+		t.Error("switching to detected QIDs alone must not comment")
+	}
+	// The next stored state says what kind of list it holds, so later runs
+	// compare detected with detected.
+	st := StateFrom(f, "CR-1", now)
+	if !st.QIDsDetected {
+		t.Fatal("state did not record that its QIDs are detected ones")
+	}
+	f2 := finding(hosts, []string{"2", "5"})
+	f2.QIDsDetected = true
+	st.LastReportedAt = now.Add(-30 * 24 * time.Hour)
+	d = DiffExposure(&st, f2, now)
+	if len(d.NewQIDs) != 1 || d.NewQIDs[0] != "5" || !d.Material() {
+		t.Errorf("a newly detected QID: NewQIDs = %v, material %v", d.NewQIDs, d.Material())
+	}
+}

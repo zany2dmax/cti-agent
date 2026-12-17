@@ -43,9 +43,20 @@ const MaxSummary = 255
 // dependency on the report format, or changing a column in the email becomes a
 // change to the ticketing contract.
 type Finding struct {
-	CVE      string
-	QIDs     []string
-	Hosts    []string
+	CVE string
+	// QIDs are the scanner's detection IDs for the CVE. When QIDsDetected is
+	// set they are only the ones found on at least one host; otherwise every
+	// QID the KnowledgeBase maps to the CVE (an older lookup, or a provider
+	// that cannot say which are on hosts).
+	QIDs []string
+	// QIDsDetected says QIDs holds only detected QIDs. Kept in the ticket's
+	// stored state too, so a list of every mapped QID is never diffed against
+	// a list of detected ones and reported as QIDs "no longer detected".
+	QIDsDetected bool
+	Hosts        []string
+	// HostQIDs maps each name in Hosts to the QIDs detected on it. Nil when
+	// the scanner could not say; the CSV then lists every QID on every row.
+	HostQIDs map[string][]string
 	KEV      bool
 	KEVDueOn time.Time // zero when not a KEV entry
 	Severity int       // 5..1, 5 highest
@@ -325,7 +336,14 @@ func Description(f Finding, now time.Time, csvName string) string {
 	}
 
 	if len(f.QIDs) > 0 {
-		b.WriteString(row("Qualys QIDs", strings.Join(sortedCopy(f.QIDs), ", ")))
+		label := "Qualys QIDs"
+		if f.QIDsDetected {
+			// Only the QIDs on our hosts. The full CVE-to-QID mapping ran to
+			// 250 QIDs for one host's kernel bug, most of them for systems
+			// we do not run.
+			label = "Detected QIDs"
+		}
+		b.WriteString(row(label, strings.Join(sortedCopy(f.QIDs), ", ")))
 	}
 
 	if f.KEV {
@@ -411,8 +429,14 @@ func HostCSV(f Finding) ([]byte, error) {
 	if err := w.Write([]string{"hostname", "cve", "qids"}); err != nil {
 		return nil, fmt.Errorf("writing CSV header: %w", err)
 	}
-	qids := strings.Join(sortedCopy(f.QIDs), " ")
+	all := strings.Join(sortedCopy(f.QIDs), " ")
 	for _, h := range sortedCopy(f.Hosts) {
+		// Each host's own QIDs, so whoever patches can sort by what a machine
+		// needs. Every QID on every row only when the scanner could not say.
+		qids := all
+		if own, ok := f.HostQIDs[strings.ToLower(strings.TrimSpace(h))]; ok && len(own) > 0 {
+			qids = strings.Join(own, " ")
+		}
 		if err := w.Write([]string{h, f.CVE, qids}); err != nil {
 			return nil, fmt.Errorf("writing CSV row for %q: %w", h, err)
 		}

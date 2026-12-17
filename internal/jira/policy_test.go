@@ -526,3 +526,36 @@ func TestEveryFleetLookupRequiresTheBotAsReporter(t *testing.T) {
 		t.Errorf("a JQL injection through the setting was accepted: %v %s", bad, ReporterClause())
 	}
 }
+
+func TestTheTicketNamesDetectedQIDsAndEachHostItsOwn(t *testing.T) {
+	f := Finding{CVE: "CVE-2026-1", Severity: 5, KEV: true,
+		QIDs: []string{"200", "1000"}, QIDsDetected: true,
+		Hosts:    []string{"host-a.example.com", "host-b.example.com"},
+		HostQIDs: map[string][]string{"host-a.example.com": {"200", "1000"}, "host-b.example.com": {"1000"}},
+	}
+	desc := Description(f, time.Now(), "x.csv")
+	if !strings.Contains(desc, "|Detected QIDs|") || strings.Contains(desc, "|Qualys QIDs|") {
+		t.Errorf("detected QIDs not labelled as such:\n%s", desc)
+	}
+	b, err := HostCSV(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(b)
+	for _, want := range []string{"host-a.example.com,CVE-2026-1,200 1000\n", "host-b.example.com,CVE-2026-1,1000\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("CSV missing %q:\n%s", want, got)
+		}
+	}
+
+	// Without per-host QIDs (another provider, an older lookup): the old label
+	// and every QID on every row.
+	f.QIDsDetected, f.HostQIDs = false, nil
+	if desc := Description(f, time.Now(), ""); !strings.Contains(desc, "|Qualys QIDs|") {
+		t.Errorf("mapped QIDs labelled as detected:\n%s", desc)
+	}
+	b, _ = HostCSV(f)
+	if !strings.Contains(string(b), "host-b.example.com,CVE-2026-1,1000 200\n") {
+		t.Errorf("fallback CSV row wrong:\n%s", b)
+	}
+}

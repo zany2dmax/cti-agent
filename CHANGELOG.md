@@ -138,6 +138,29 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   The window fills up over its first 30 days: older reports kept only the
   indicators already seen.
 
+### Changed
+
+- **CVE tickets name only the QIDs found on our hosts.** The ticket's QID row
+  listed every QID in the Qualys KnowledgeBase that mentions the CVE: every
+  Linux distribution, appliance and old Windows build. One host with a kernel
+  bug got about 250 (CR-26369), the VMware Tools ticket 52 for 24 hosts
+  (CR-27009). The row is now **Detected QIDs**, only those with a detection,
+  and the console query uses the same list. The host CSV's `qids` column is
+  each host's own QIDs, where every row used to carry the whole list, so IT
+  can sort by what a machine needs. This is the groundwork for fix steps on
+  the ticket, which will come from these QIDs.
+
+  The exposure state stored on each ticket gains `qids_detected`. When it is
+  set, `qids` holds detected QIDs only. State without it still holds the full
+  mapping; the follow-up doesn't compare the two kinds, so the open tickets
+  aren't told dozens of QIDs are "no longer detected". Each ticket's state
+  switches at its next comment. A newly detected QID still earns a comment,
+  as a new mapped QID did; it now means a new detection on our hosts, not a
+  new KnowledgeBase entry.
+
+  **Upgrade:** nothing. Open tickets keep their old QID row until they're
+  next commented on, and new tickets use the new one.
+
 ### Fixed
 
 - **Advisory triage's indicator cap counted candidates, not lookups.** The

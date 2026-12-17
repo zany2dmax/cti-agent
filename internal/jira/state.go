@@ -45,14 +45,19 @@ const MaxPropertyHosts = 800
 
 // ExposureState is what the fleet believed about a CVE when it last looked.
 type ExposureState struct {
-	CVE       string    `json:"cve"`
-	Hosts     []string  `json:"hosts,omitempty"`
-	HostsHash string    `json:"hosts_hash"`
-	HostCount int       `json:"host_count"`
-	HostsKept bool      `json:"hosts_kept"`
-	QIDs      []string  `json:"qids"`
-	UpdatedAt time.Time `json:"updated_at"`
-	TicketKey string    `json:"ticket_key"`
+	CVE       string   `json:"cve"`
+	Hosts     []string `json:"hosts,omitempty"`
+	HostsHash string   `json:"hosts_hash"`
+	HostCount int      `json:"host_count"`
+	HostsKept bool     `json:"hosts_kept"`
+	QIDs      []string `json:"qids"`
+	// QIDsDetected says QIDs holds only the QIDs detected on hosts, not
+	// every QID mapped to the CVE (Finding.QIDsDetected). State written
+	// before this existed holds the full mapping; QIDs are compared only
+	// between two lists of the same kind.
+	QIDsDetected bool      `json:"qids_detected,omitempty"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	TicketKey    string    `json:"ticket_key"`
 
 	// ClosedButDetectedAt records that the fleet has already said a closed
 	// ticket still has live detections. Without it, every run says it again,
@@ -138,10 +143,11 @@ func StateFrom(f Finding, ticketKey string, now time.Time) ExposureState {
 		// Count() not len(Hosts): when the scanner truncates, the number of
 		// NAMES it returned moves around independently of the estate, and a
 		// drift report built on that reads a short scan as remediation.
-		HostCount: f.Count(),
-		QIDs:      sortedCopy(f.QIDs),
-		UpdatedAt: now,
-		TicketKey: ticketKey,
+		HostCount:    f.Count(),
+		QIDs:         sortedCopy(f.QIDs),
+		QIDsDetected: f.QIDsDetected,
+		UpdatedAt:    now,
+		TicketKey:    ticketKey,
 		// Summary is set by the caller that knows what the title is.
 		ProductSource: f.ProductSource,
 		Scope:         f.Scope,
@@ -231,7 +237,13 @@ func DiffExposure(prev *ExposureState, f Finding, now time.Time) Drift {
 	}
 	d.Resolved = f.Count() == 0 && prev.HostCount > 0
 
-	d.NewQIDs, d.GoneQIDs = diffSets(prev.QIDs, f.QIDs)
+	// Only like with like. A ticket's stored list from before detected-only
+	// QIDs is every QID mapped to the CVE; diffing it against today's
+	// detected ones would report dozens of QIDs "no longer detected" that
+	// were never on a host. It is replaced at the next comment.
+	if prev.QIDsDetected == f.QIDsDetected {
+		d.NewQIDs, d.GoneQIDs = diffSets(prev.QIDs, f.QIDs)
+	}
 
 	if !prev.HostsKept {
 		d.HostsUnknown = true

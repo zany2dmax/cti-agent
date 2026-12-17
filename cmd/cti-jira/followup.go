@@ -97,8 +97,16 @@ func applyLookup(f *jira.Finding, res vulnlookup.Result) {
 		// Today's QDS, not the morning report's.
 		f.QDS = res.MaxScore
 	}
-	if len(res.ExternalIDs) > 0 {
-		f.QIDs = res.ExternalIDs
+	switch {
+	case res.DetectedIDs != nil:
+		// Only the QIDs on our hosts, and which host has which. Non-nil but
+		// empty when nothing is detected: the ticket then names no QIDs
+		// rather than every one the KnowledgeBase maps to the CVE.
+		f.QIDs, f.QIDsDetected, f.HostQIDs = res.DetectedIDs, true, res.HostIDs
+	case len(res.ExternalIDs) > 0:
+		f.QIDs, f.QIDsDetected, f.HostQIDs = res.ExternalIDs, false, nil
+	}
+	if len(f.QIDs) > 0 {
 		f.QQL = "vulnerabilities.vulnerability.qid:[" + strings.Join(f.QIDs, ",") + "]"
 	}
 }

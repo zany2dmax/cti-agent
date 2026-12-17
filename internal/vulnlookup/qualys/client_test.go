@@ -544,3 +544,45 @@ func TestTitlesComeFromTheQIDsOnOurHosts(t *testing.T) {
 		t.Errorf("no detections: titles = %q", got)
 	}
 }
+
+// CR-26369: one host with a kernel bug got a ticket naming ~250 QIDs, every
+// QID the KnowledgeBase maps to the CVE. The lookup now also says which QIDs
+// are on our hosts, and which host has which.
+func TestOnlyDetectedQIDsAreNamedAndEachHostKeepsItsOwn(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		det := func(q int) string {
+			return fmt.Sprintf(`<DETECTION><QID>%d</QID><QDS>70</QDS>`+
+				`<LAST_FOUND_DATETIME>2026-12-01T00:00:00Z</LAST_FOUND_DATETIME></DETECTION>`, q)
+		}
+		_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?><HOST_LIST_VM_DETECTION_OUTPUT><RESPONSE><HOST_LIST>`+
+			`<HOST><IP>192.0.2.1</IP><DNS>Host-A.example.com</DNS><DETECTION_LIST>`+det(1000)+det(200)+`</DETECTION_LIST></HOST>`+
+			`<HOST><IP>192.0.2.2</IP><DNS>host-b.example.com</DNS><DETECTION_LIST>`+det(1000)+`</DETECTION_LIST></HOST>`+
+			`</HOST_LIST></RESPONSE></HOST_LIST_VM_DETECTION_OUTPUT>`)
+	}))
+	defer srv.Close()
+	path := writeCache(t, t.TempDir(), KBCache{"CVE-2026-1": {200, 300, 1000}}, time.Hour)
+	c := New(srv.URL, "u", "p", path, 168*time.Hour)
+
+	res, err := c.LookupCVE(context.Background(), "CVE-2026-1")
+	if err != nil {
+		t.Fatalf("LookupCVE: %v", err)
+	}
+	if got := strings.Join(res.ExternalIDs, ","); got != "200,300,1000" {
+		t.Errorf("ExternalIDs = %s, want every mapped QID", got)
+	}
+	// Numeric order, not string order: 200 before 1000.
+	if got := strings.Join(res.DetectedIDs, ","); got != "200,1000" {
+		t.Errorf("DetectedIDs = %s, want only the QIDs on a host", got)
+	}
+	if got := strings.Join(res.HostIDs["host-a.example.com"], ","); got != "200,1000" {
+		t.Errorf("host-a QIDs = %s", got)
+	}
+	if got := strings.Join(res.HostIDs["host-b.example.com"], ","); got != "1000" {
+		t.Errorf("host-b QIDs = %s", got)
+	}
+	for _, h := range res.Hosts {
+		if _, ok := res.HostIDs[h]; !ok {
+			t.Errorf("host %s has no entry in HostIDs", h)
+		}
+	}
+}

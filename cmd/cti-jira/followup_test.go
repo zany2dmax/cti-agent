@@ -927,3 +927,26 @@ func TestAScopeChangeRecountsTheTicketOnce(t *testing.T) {
 		t.Errorf("the next run commented again: %d comments", n)
 	}
 }
+
+// The ticket names the QIDs on our hosts, not every QID mapped to the CVE.
+func TestApplyLookupUsesDetectedQIDs(t *testing.T) {
+	f := jira.Finding{CVE: "CVE-2026-1", QIDs: []string{"1", "2", "3"}}
+	applyLookup(&f, vulnlookup.Result{
+		Status: vulnlookup.StatusPresent, ExternalIDs: []string{"1", "2", "3"},
+		DetectedIDs: []string{"2"}, Hosts: []string{"a"}, HostCount: 1,
+		HostIDs: map[string][]string{"a": {"2"}},
+	})
+	if strings.Join(f.QIDs, ",") != "2" || !f.QIDsDetected || len(f.HostQIDs["a"]) != 1 {
+		t.Errorf("QIDs %v detected %v hostQIDs %v", f.QIDs, f.QIDsDetected, f.HostQIDs)
+	}
+	if f.QQL != "vulnerabilities.vulnerability.qid:[2]" {
+		t.Errorf("QQL = %q", f.QQL)
+	}
+
+	// A provider that cannot say which are detected: the full list, as before.
+	g := jira.Finding{CVE: "CVE-2026-1"}
+	applyLookup(&g, vulnlookup.Result{Status: vulnlookup.StatusPresent, ExternalIDs: []string{"1", "2"}})
+	if strings.Join(g.QIDs, ",") != "1,2" || g.QIDsDetected || g.HostQIDs != nil {
+		t.Errorf("fallback: QIDs %v detected %v", g.QIDs, g.QIDsDetected)
+	}
+}

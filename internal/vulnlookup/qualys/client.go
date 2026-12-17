@@ -268,6 +268,8 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 	// The sum is still available as a count of detections; it is not a count
 	// of machines, and the two were being used interchangeably.
 	hostUnion := map[string]bool{}
+	hostQIDs := map[string][]int{}
+	var detected []int
 	largestSingleQID := 0
 	truncated := false
 	for _, qid := range qids {
@@ -276,6 +278,7 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 			continue
 		}
 		res.Status = vulnlookup.StatusPresent
+		detected = append(detected, qid)
 		res.Detections += d.HostCount
 		if d.HostCount > largestSingleQID {
 			largestSingleQID = d.HostCount
@@ -292,6 +295,7 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 		for _, h := range d.Hosts {
 			if h = strings.TrimSpace(strings.ToLower(h)); h != "" {
 				hostUnion[h] = true
+				hostQIDs[h] = append(hostQIDs[h], qid)
 			}
 		}
 		res.SampleHosts = appendCapped(res.SampleHosts, d.SampleHosts, sampleHostsPer)
@@ -304,6 +308,15 @@ func (c *Client) LookupCVE(ctx context.Context, cve string) (vulnlookup.Result, 
 		res.Hosts = append(res.Hosts, h)
 	}
 	sort.Strings(res.Hosts)
+	// Only the QIDs found on a host, and which host has which: what a ticket
+	// names, rather than every QID the KnowledgeBase maps to the CVE.
+	sort.Ints(detected)
+	res.DetectedIDs = qidStrings(dedupeInts(detected))
+	res.HostIDs = make(map[string][]string, len(hostQIDs))
+	for h, ids := range hostQIDs {
+		sort.Ints(ids)
+		res.HostIDs[h] = qidStrings(dedupeInts(ids))
+	}
 
 	res.HostCount = len(hostUnion)
 	// A union built from truncated lists can come out smaller than a single

@@ -335,6 +335,9 @@ That last row is deliberate. Somebody closed the ticket on purpose — an
 exception, a compensating control, a replacement ticket — and software that
 reverses a human decision every night is software that gets switched off.
 
+The ticket and its CSV name only the QIDs detected on our hosts, and the CSV
+gives each host its own, not every QID the KnowledgeBase maps to the CVE.
+
 The previous host and QID set is stored as a property **on the ticket**, not in
 a file on this box, for the same reason the duplicate key is a label: a ticket
 can be closed, cloned, moved or bulk-edited in the UI, and any local record
