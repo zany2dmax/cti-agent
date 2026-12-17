@@ -98,7 +98,8 @@ class TheOrchestratorKnowsEveryLane(unittest.TestCase):
         lanes = [u["name"] for m in module().overseen(self.lanes) for u in m["unit"]]
         example = re.findall(r'\{"lane": "([a-z]+)"', self.skill)
         self.assertEqual(sorted(example), sorted(lanes), "the checkin skill's example verdict lists other lanes")
-        words = {8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
+        words = {8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen",
+                 15: "fifteen", 16: "sixteen"}
         self.assertIn(f"**all {words[len(lanes)]}, every beat, once each**", self.skill,
                       "the checkin skill says a different number of lanes")
 

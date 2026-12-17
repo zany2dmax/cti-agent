@@ -1,6 +1,6 @@
-.TH CTI-FALCON 1 "2026-11-18" "cti-agent" "CTI Fleet Manual"
+.TH CTI-FALCON 1 "2026-12-16" "cti-agent" "CTI Fleet Manual"
 .SH NAME
-cti-falcon \- check the fleet's CrowdStrike Falcon API client, and ask Falcon Discover what we run
+cti-falcon \- check the fleet's CrowdStrike Falcon API client, ask Falcon Discover what we run, and look recent advisories' indicators up again
 .SH SYNOPSIS
 .B cti\-falcon \-\-check
 .RB [ \-\-json ]
@@ -24,11 +24,27 @@ cti-falcon \- check the fleet's CrowdStrike Falcon API client, and ask Falcon Di
 .br
 .B cti\-falcon \-\-fields
 .RB [ \-\-json ]
+.br
+.B cti\-falcon \-\-recheck \-\-reports
+.I DIR
+.B \-\-out
+.I FILE
+.B \-\-state
+.I FILE
+.RB [ \-\-save\-state ]
+.RB [ \-\-days
+.IR N ]
+.RB [ \-\-max\-lookups
+.IR N ]
 .PP
 .B sudo cti\-agent cti\-falcon \-\-check
 .SH DESCRIPTION
 .B cti-falcon
-is a read-only check, run by hand. It is the first step of advisory triage
+only ever reads Falcon. It is run by hand, except
+.BR \-\-recheck ,
+which
+.BR run\-iocrecheck (1)
+runs every 4 hours (below). It was the first step of advisory triage
 from the organisation's own data. Triage will read three things from Falcon:
 the applications we run, which hosts saw an indicator, and which ATT&CK
 techniques our detections fired on. Before any of that is built,
@@ -97,14 +113,52 @@ digits, space and
 .BR ". _ - ( ) / &" ,
 2 to 80 characters; anything else is refused before a request, so a name
 cannot change the query.
+.SS The indicator re-check
+Advisory triage
+.RB ( cti\-triage (1))
+looks each indicator in an advisory up once, when the advisory arrives, so
+"not seen" then means only "not seen yet".
+.B \-\-recheck
+reads the last
+.B \-\-days
+of daily triage reports
+.RI ( enriched\-DAY\-advisories.json
+in
+.BR \-\-reports ),
+each of which keeps the indicators it looked up, and asks Falcon again how
+many hosts saw each one, newest advisories first, at most
+.B \-\-max\-lookups
+of them. Every saved value is checked again for its exact shape (a domain,
+IPv4 or IPv6 address, MD5 or SHA\-256 hash) and the type it claims before it
+is looked up; one that fails is counted and skipped.
+.PP
+An indicator now seen on more hosts than the last answer said \(em at triage,
+or at an earlier re\-check recorded in
+.B \-\-state
+\(em is a new sighting. The result, every sighting noticed within the window
+included, goes to
+.B \-\-out
+(schema
+.BR cti\-ioc\-recheck/1 ),
+and each new one is printed as a
+.B NEW SIGHTING:
+line. With
+.BR \-\-save\-state ,
+what was noticed is recorded, so a sighting is reported once and only a
+further rise again; without it nothing but
+.B \-\-out
+is written. It only reads Falcon: it never adds an indicator to a block list.
+.BR run\-iocrecheck (1)
+runs it every 4 hours and tells the operator.
 .SH OPTIONS
 Go's flag syntax: each option may also be written with a single dash.
 Exactly one of
 .BR \-\-check ,
 .BR \-\-find\-app ,
-.B \-\-new\-apps
-or
+.BR \-\-new\-apps ,
 .B \-\-fields
+or
+.B \-\-recheck
 is required.
 .TP
 .B \-\-check
@@ -132,6 +186,57 @@ days.
 .B \-\-fields
 Print one Discover record's field names.
 .TP
+.B \-\-recheck
+Look the indicators of recent triage reports up again (above). Needs
+.BR \-\-reports ,
+.B \-\-out
+and
+.BR \-\-state ;
+those and
+.BR \-\-days ,
+.B \-\-max\-lookups
+and
+.B \-\-save\-state
+are refused without it, and
+.B \-\-json
+is refused with it (the result is
+.BR \-\-out ).
+.TP
+.BI \-\-reports " DIR"
+With
+.BR \-\-recheck :
+the folder holding the daily triage reports, normally
+.IR /var/lib/cti\-agent/state .
+.TP
+.BI \-\-days " N"
+With
+.BR \-\-recheck :
+how many days of reports, up to and including today, 1 to 90. Default:\~\fB30\fR.
+.TP
+.BI \-\-max\-lookups " N"
+With
+.BR \-\-recheck :
+at most this many lookups, newest advisories first; the rest are counted as
+not looked up. 1 to 2000. Default:\~\fB500\fR.
+.TP
+.BI \-\-out " FILE"
+With
+.BR \-\-recheck :
+write the result here, 0600, atomically.
+.TP
+.BI \-\-state " FILE"
+With
+.BR \-\-recheck :
+what earlier runs noticed. Read always (missing is empty; unreadable stops
+the run, never resets it); written only with
+.BR \-\-save\-state .
+.TP
+.B \-\-save\-state
+With
+.BR \-\-recheck :
+record what this run noticed in
+.BR \-\-state .
+.TP
 .BI \-\-max\-rows " N"
 Stop reading after
 .I N
@@ -145,7 +250,9 @@ Print the result as JSON instead of text.
 .TP
 .BI \-\-timeout " DURATION"
 Give up after this long. Default: 2m, and at least 15m for
-.BR \-\-new\-apps .
+.B \-\-new\-apps
+and
+.BR \-\-recheck .
 .SH ENVIRONMENT
 Read from the environment, or from the settings files
 .B FLEET_ENV_FILES
@@ -174,10 +281,22 @@ the token and all four scopes work.
 .BR \-\-find\-app ,
 .BR \-\-new\-apps :
 the lookup finished, whether or not anything matched.
+.BR \-\-recheck :
+it ran and nothing new was seen.
+.TP
+.B 3
+.BR \-\-recheck :
+it ran, and at least one indicator is now seen on more hosts than before.
 .TP
 .B 1
 A setting is missing or refused, the token failed, a scope is denied or
-failed, a name was refused, or a lookup failed.
+failed, a name was refused, or a lookup failed. With
+.BR \-\-recheck :
+every lookup failed, or
+.B \-\-state
+or
+.B \-\-out
+could not be read or written.
 .TP
 .B 2
 Bad usage: no mode, two modes, or a
@@ -208,6 +327,16 @@ What appeared today that we never had before?
 .RS
 .B sudo cti\-agent cti\-falcon \-\-new\-apps 1
 .RE
+.PP
+Rehearse the indicator re\-check without recording anything (what
+.B run\-iocrecheck \-\-dry\-run
+does):
+.PP
+.RS
+.B sudo cti\-agent run\-iocrecheck \-\-dry\-run
+.RE
 .SH SEE ALSO
 .BR cti\-agent (1),
+.BR run\-iocrecheck (1),
+.BR cti\-triage (1),
 RUNBOOK.md section 11j, SECURITY.md.

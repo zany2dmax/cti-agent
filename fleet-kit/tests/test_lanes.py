@@ -3463,6 +3463,101 @@ class RunnersToDev(unittest.TestCase):
                          "a dry run must not mail the operator")
         self.assertIn("would alert the operator", r.stdout)
 
+    def _fake_falcon(self, exit_code=0, lines=()):
+        # Like the real one, it writes --state only with --save-state.
+        f = self.code / "bin" / "cti-falcon"
+        body = "".join(f"echo '{l}'\n" for l in lines)
+        f.write_text('#!/usr/bin/env bash\necho "cti-falcon $*" >> "$STUB_LOG"\n'
+                     'st=""; save=""; while [ $# -gt 0 ]; do case "$1" in --state) st="$2"; shift ;; '
+                     '--save-state) save=1 ;; esac; shift; done\n'
+                     'if [ -n "$save" ]; then echo "{\\"run\\":$$}" > "$st"; fi\n'
+                     + body + f"exit {exit_code}\n")
+        f.chmod(0o755)
+
+    def test_iocrecheck_says_how_to_run_and_checks_its_window(self):
+        self._fake_falcon()
+        r, calls = self.run_lane("run-iocrecheck")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(calls, [])
+        for bad in ("0", "91", "abc", "7d", ""):
+            with self.subTest(days=bad):
+                self.log.write_text("")
+                r, calls = self.run_lane("run-iocrecheck", "--for-real", env=f"TRIAGE_RECHECK_DAYS={bad}\n")
+                if bad == "":
+                    # Unset-by-empty is the default window, not an error.
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                    self.assertIn("--days 30", calls[0])
+                    continue
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(calls, [], "a bad window must stop the run before any lookup")
+        self.log.write_text("")
+        r, calls = self.run_lane("run-iocrecheck", "--for-real", env="TRIAGE_RECHECK_DAYS=07\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("--days 7 ", calls[0])
+
+    def test_iocrecheck_records_and_alerts_only_on_a_real_new_sighting(self):
+        state = self.home / "state"
+        self._fake_falcon()
+        r, calls = self.run_lane("run-iocrecheck", "--for-real")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # A real run works on a pending copy, moved into place once done.
+        self.assertEqual(calls, [f"cti-falcon --recheck --reports {state} --days 30 "
+                                 f"--out {state}/ioc-recheck-latest.json --state {state}/.ioc-recheck.pending.json --save-state"])
+        self.assertTrue((state / "ioc-recheck.json").exists(), "a clean run records its state")
+        self.assertFalse((state / ".ioc-recheck.pending.json").exists())
+
+        sighting = 'NEW SIGHTING: c2.evil.example (domain) now on 2 host(s), was 0 - from "Vendor flash" (2026-12-15)'
+        self._fake_falcon(3, [sighting])
+        self.log.write_text("")
+        r, calls = self.run_lane("run-iocrecheck", "--for-real")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        alerts = [c for c in calls if c.startswith("cti-alert ")]
+        self.assertEqual(len(alerts), 1, calls)
+        self.assertIn("--unit cti-agent-iocrecheck.service --kind ESCALATION --for-real", alerts[0])
+        self.assertIn("c2[.]evil[.]example (domain) now on 2 host(s)", alerts[0])
+        self.assertNotIn("c2.evil.example", alerts[0], "the indicator must reach mail defanged")
+        reason = alerts[0].split("--reason ", 1)[1]
+        self.assertLessEqual(len(reason), 560, "cti-alert keeps 600 characters")
+        self.assertLess(reason.index("Full list:"), reason.index("c2[.]"), "the path must come before what may be cut")
+
+        out = self.home / "dryrun" / "iocrecheck"
+        for mode, alert_mode in (("--dry-run", "--dry-run"), ("--to-dev", "--to-dev")):
+            with self.subTest(mode=mode):
+                self.log.write_text("")
+                r, calls = self.run_lane("run-iocrecheck", mode)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertFalse(any("--save-state" in c for c in calls), "a rehearsal must record nothing")
+                self.assertIn(f"--out {out}/ioc-recheck-latest.json", calls[0])
+                alerts = [c for c in calls if c.startswith("cti-alert ")]
+                self.assertEqual(len(alerts), 1, calls)
+                self.assertIn(f"--kind ESCALATION {alert_mode} ", alerts[0])
+                pending = self.home / "state" / ".ioc-recheck.pending.json"
+                pending.write_text("a real run's")
+                r, calls = self.run_lane("run-iocrecheck", mode)
+                self.assertEqual(pending.read_text(), "a real run's", "a rehearsal removed a real run's pending state")
+                pending.unlink()
+
+    def test_iocrecheck_records_nothing_when_the_alert_cannot_go_out(self):
+        state = self.home / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "ioc-recheck.json").write_text("before")
+        self._fake_falcon(3, ['NEW SIGHTING: 203.0.113.9 (ipv4) now on 1 host(s), was 0 - from "x" (2026-12-15)'])
+        (self.code / "bin" / "cti-alert").unlink(missing_ok=True)
+        r, calls = self.run_lane("run-iocrecheck", "--for-real")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("NOT escalated and not recorded", r.stderr)
+        self.assertEqual((state / "ioc-recheck.json").read_text(), "before",
+                         "a sighting nobody was told about must be reported again next run")
+        self.assertFalse((state / ".ioc-recheck.pending.json").exists())
+
+    def test_iocrecheck_fails_loudly_when_the_recheck_cannot_run(self):
+        self._fake_falcon(1, ["lookups: 3 of 3 indicators - 3 FAILED"])
+        r, calls = self.run_lane("run-iocrecheck", "--for-real")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("cti-falcon --recheck exited 1", r.stderr)
+        self.assertFalse(any(c.startswith("cti-alert ") for c in calls),
+                         "a failure is the unit's OnFailure alert, not a sighting alert")
+
     def _fake_audit(self, exit_code=0):
         a = self.code / "bin" / "cti-audit"
         a.write_text('#!/usr/bin/env bash\necho "cti-audit $*" >> "$STUB_LOG"\n'
@@ -4266,11 +4361,15 @@ class DryRunsLeaveTheRealRunAlone(unittest.TestCase):
         cases = (("run-digest", ["daily"], "digest-daily"), ("run-digest", ["weekly"], "digest-weekly"),
                  ("run-appscan", [], "appscan"), ("run-domains", [], "domains"),
                  ("run-appowners", [], "appowners"), ("run-vmscan", [], "vmscan"),
-                 ("run-patchtuesday", [], "patchtuesday"))
+                 ("run-patchtuesday", [], "patchtuesday"), ("run-iocrecheck", [], "iocrecheck"))
         for runner, pre, lane in cases:
             for mode in ("--dry-run", "--to-dev"):
                 with self.subTest(runner=runner, lane=lane, mode=mode), hold_lane_lock(self.home, lane):
                     self.log.write_text("")
+                    falcon = self.code / "bin" / "cti-falcon"
+                    if not falcon.exists():
+                        falcon.write_text('#!/usr/bin/env bash\necho "cti-falcon $*" >> "$STUB_LOG"\n')
+                        falcon.chmod(0o755)
                     r, calls = self.run_lane(runner, *pre, mode, env="OWNER_ALLOW_DOMAINS=example.com\n")
                     self.assertEqual(r.returncode, 75, r.stdout + r.stderr)
                     self.assertIn("pid 4242", r.stderr, "the refusal must say which run holds the lane")
@@ -5137,7 +5236,7 @@ class AuditTrailUnits(unittest.TestCase):
     itself accountable to, so its events fall back to the journal."""
 
     UNITS = KIT / "fleet" / "systemd-fedora"
-    WITH = ("alert@", "appowners", "appscan", "digest", "domains", "mailbox",
+    WITH = ("alert@", "appowners", "appscan", "digest", "domains", "iocrecheck", "mailbox",
             "mailbrief", "mailclean", "patchtuesday", "supplier", "vmscan", "weekly")
     WITHOUT = ("checkin", "credcheck", "appaudit", "scout", "proton")
 

@@ -4,7 +4,10 @@ cti-brief \- the @brief lane: render enriched findings as the daily or weekly CT
 .SH SYNOPSIS
 .B cti\-brief
 .BI \-\-enriched " FILE"
-.RB [ \-\-daily | \-\-weekly ]
+.RB [ \-\-daily
+.RB [ \-\-ioc\-recheck
+.IR FILE ]
+.RB | \-\-weekly ]
 .BI \-\-out " FILE"
 .RB [ \-\-text\-out
 .IR FILE ]
@@ -126,6 +129,19 @@ in the same folder or
 and rolls them up: what was seen on our hosts, then
 what was judged likely or possible, each with its day, then one line
 counting the rest. It runs no model.
+.TP
+.BI \-\-ioc\-recheck " FILE"
+Daily only:
+.BR run\-iocrecheck (1)'s
+result
+.RI ( state/ioc\-recheck\-latest.json ).
+Each indicator it noticed on our hosts in about the last day heads FLEET
+ADVISORIES as
+.BR "SEEN SINCE TRIAGE" ,
+before anything triaged today; a result older than 26 hours is said to be
+stale instead. A missing file shows nothing.
+.B run\-digest
+passes the real state folder's file, even on a dry run.
 .TP
 .BI \-\-advisories\-dir " DIR"
 Weekly only: the folder holding the dailies'

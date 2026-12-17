@@ -165,14 +165,20 @@ What happens:
 1. **Code extracts** CVEs, ATT&CK IDs, defanged indicators and links (no
    model).
 2. **The reader**, a model started with no tools, sees only the advisory. It
-   names the vendors, products, versions and techniques it concerns. It never
-   sees our data, so a poisoned advisory can at worst make it name a wrong
-   product.
+   names the vendors, products, versions and techniques it concerns, and
+   copies out the advisory's own passages on what to do (`mitigations`) and
+   what to look for (`detection`). It never sees our data, so a poisoned
+   advisory can at worst make it name a wrong product.
 3. **Code removes** every claim the advisory doesn't support: a product,
    vendor or fixed version not in the text as a whole word (`1.0` doesn't
    count because `131.0` is there, nor `SQL` because `MySQL` is), a product
-   too short or too common to look up, a quote not in the text word for
-   word, a technique that isn't an ATT&CK ID. Techniques the reader added are
+   too short or too common to look up, a quote, mitigation or detection
+   passage not in the text word for word. Mitigation and detection passages
+   must also be whole passages (not cut mid-word, and not cut from a
+   sentence that negates them, like "do **not** allow ..."), at least 10
+   characters, with no link, domain or IP address, and nothing that would
+   switch off or get past a defence (disable a sensor, allow traffic, add an
+   exclusion). A technique that isn't an ATT&CK ID. Techniques the reader added are
    marked *inferred*. The title, affected-versions text and any refusal
    reason are printed as the reader's words.
 4. **Falcon lookups**, capped per advisory (5 products, 25 indicators, 10
@@ -212,9 +218,12 @@ sudo cti-agent cti-triage --judge --message adv.txt --subject "the mail's subjec
 
 This runs everything above, then a second no-tools model, the judge. It sees
 the fact sheet as numbered facts (`F1`, `F2`...) and the reader's subjects
-(`S1`, `S2`...). It never sees the advisory. For each subject it says
-`LIKELY`, `POSSIBLE`, `UNLIKELY` or `UNKNOWN`, why, and which facts it relied
-on. `TRIAGE_JUDGE_MODEL` picks its model (default: `TRIAGE_MODEL`).
+(`S1`, `S2`...), with each subject's verified mitigation and detection
+passages. It never sees the rest of the advisory. For each subject it says
+`LIKELY`, `POSSIBLE`, `UNLIKELY` or `UNKNOWN`, why, which facts it relied
+on, and up to five checks: what to do first, tying our facts to the
+advisory's own guidance ("patch the 9 hosts below 131.0.6778.86; until
+then, the advisory's workaround is to disable the JIT compiler"). `TRIAGE_JUDGE_MODEL` picks its model (default: `TRIAGE_MODEL`).
 
 Code then checks the answer:
 
@@ -230,6 +239,10 @@ Code then checks the answer:
   - every subject is at least `possible` when one of our hosts saw an
     indicator;
   - `unlikely` becomes `unknown` when that subject's inventory lookup failed.
+- **Checks**: at most five, 300 characters each. Code removes any check with
+  a link, domain or IP address, any that would switch off or get past a
+  defence, and any that says whether we're affected. A subject still
+  `unlikely` after code raised it keeps one check.
 - **A skipped subject is `unknown`**, never left out.
 
 **`SIGHTINGS` comes first, from code.** It's printed even when the judge
@@ -307,7 +320,9 @@ What the daily does with it:
 3. **The brief** lists every one under **FLEET ADVISORIES**: sightings
    first (`SEEN ON OUR HOSTS`), then likely and possible with reason, facts
    and checks, then one line each for the rest, then any not triaged and
-   why. Nothing in it is a link.
+   why. Nothing in it is a link. An advisory with more indicators,
+   techniques or products than the caps (25, 10 and 5) says how many were
+   not looked up, in a `Note:` line.
 
 A dry run triages too, in its own directory, so the preview is the real
 thing. It pays for the same model calls. The brief prints the day's model
@@ -323,3 +338,49 @@ sudo cti-agent cti-triage --batch /var/lib/cti-agent/state/enriched-$(date +%F)-
 
 To turn it off, remove `TRIAGE_ENABLED` or set it to `0`. Nothing else
 changes.
+
+### Looking indicators up again: `run-iocrecheck`
+
+Triage looks each indicator up once, when its advisory arrives, so "not
+seen" then only means "not seen yet". Each daily report keeps every
+indicator it looked up (`indicators_checked`), and `run-iocrecheck` asks
+Falcon about them again every 4 hours, at :45
+(`cti-agent-iocrecheck.timer`). It reads the last `TRIAGE_RECHECK_DAYS`
+days of reports (default 30, set in `fleet.d/digest.env`) and makes at most
+500 lookups a run, newest advisories first. It only reads Falcon.
+
+An indicator now seen on more hosts than the most it was ever seen on, at
+triage or at an earlier re-check, is a new sighting. It compares counts, not
+which hosts: new hosts replacing ones that aged out of Falcon are reported
+only once the count passes the old most.
+
+- **You're told at once** through `cti-alert`, as an `ESCALATION`, with the
+  first three named and defanged (`c2[.]example`).
+- **The next daily brief** lists it at the top of FLEET ADVISORIES as
+  `SEEN SINCE TRIAGE`, with the advisory it came from.
+- **It's recorded** in `state/ioc-recheck.json`, so it's reported once. Only
+  a further rise is reported again. It's recorded only after `cti-alert` has
+  run: if `cti-alert` is missing or refuses the call, the unit fails and the
+  next run reports it again.
+
+Treat each one as an incident lead, like `SEEN ON OUR HOSTS`.
+
+To turn it on, after triage has run for a week:
+
+```bash
+sudo cti-agent cti-falcon --check
+sudo cti-agent run-iocrecheck --dry-run
+sudo systemctl enable --now cti-agent-iocrecheck.timer
+```
+
+A dry run records nothing, writes under `dryrun/iocrecheck/`, and shows what
+`cti-alert` would send. Reports from before this release kept only the
+indicators already seen at triage, so the window fills up over its first
+30 days.
+
+| What you see | What it means |
+|---|---|
+| `lookups: N of M indicators - K NOT looked up` | More than 500 indicators in the window. The oldest advisories wait for a quieter run. The brief says so under FLEET ADVISORIES (`Indicator re-check: K not looked up again`). Lower `TRIAGE_RECHECK_DAYS` if it persists. |
+| `K FAILED` on the `lookups:` line | Those lookups failed and read as not seen until a later run works. Every lookup failing fails the unit, and its own alert goes out. |
+| `WARNING: report not used` | That day's triage report couldn't be read. Its indicators weren't looked up again. |
+| The brief says the re-check `last ran at ...` | The timer stopped, or every run since has failed. Check `systemctl status cti-agent-iocrecheck`. |

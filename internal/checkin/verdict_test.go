@@ -143,10 +143,17 @@ func TestALaneNotInUseMustBeOff(t *testing.T) {
 		}
 		return out
 	}
-	// Every lane "ok": digest and weekly (the digest lane's) and scout are in
-	// use, so the other seven are reported.
-	if got := offProblems(good()); len(got) != len(Lanes)-3 {
-		t.Errorf("%d lanes reported, want %d: %v", len(got), len(Lanes)-3, got)
+	// Every lane "ok": the digest lane's units and scout's are in use, so
+	// every other unit is reported. Counted, not written down, so a unit added
+	// to either lane does not break the test.
+	inUse := 0
+	for _, u := range Lanes {
+		if l := LaneOf[u]; l == "digest" || l == "scout" {
+			inUse++
+		}
+	}
+	if got := offProblems(good()); len(got) != len(Lanes)-inUse {
+		t.Errorf("%d lanes reported, want %d: %v", len(got), len(Lanes)-inUse, got)
 	}
 	v := good()
 	for _, l := range v["lanes"].([]map[string]any) {
@@ -163,7 +170,7 @@ func TestALaneNotInUseMustBeOff(t *testing.T) {
 	if err := SetLanesInUse("digest,nosuch"); err == nil || !strings.Contains(err.Error(), `"nosuch"`) {
 		t.Errorf("an unknown lane: %v", err)
 	}
-	if len(notInUse) != len(Lanes)-3 {
+	if len(notInUse) != len(Lanes)-inUse {
 		t.Error("a refused FLEET_LANES changed the lanes in use")
 	}
 	// Opt-in lanes: unset or empty is no lanes, so every lane must be off.

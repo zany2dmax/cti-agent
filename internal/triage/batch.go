@@ -27,6 +27,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/zany2dmax/cti-agent/internal/falcon"
 )
 
 // Schemas for the two files.
@@ -220,6 +222,10 @@ type AdvisoryResult struct {
 	NotIntel bool     `json:"not_threat_intel,omitempty"`
 	Problems []string `json:"problems,omitempty"` // a stage that failed; the verdicts say what survived
 	Skipped  string   `json:"not_triaged,omitempty"`
+	// Checked is every indicator looked up for this advisory, seen or not,
+	// with what Falcon said then (Checked). cti-falcon --recheck reads it to
+	// look them up again later. Code only; the brief does not print it.
+	Checked []IndicatorFact `json:"indicators_checked,omitempty"`
 }
 
 // AdvisoryReport is the whole day.
@@ -267,6 +273,7 @@ func WriteAdvisoryReport(path string, r AdvisoryReport) error {
 		for j := range res.CVEItems {
 			res.CVEItems[j] = cleanLine(res.CVEItems[j], maxResultFieldLen)
 		}
+		res.Checked = cleanChecked(res.Checked)
 		out[i] = res
 	}
 	r.Results = out
@@ -274,6 +281,29 @@ func WriteAdvisoryReport(path string, r AdvisoryReport) error {
 		r.Gaps[j] = cleanLine(r.Gaps[j], maxResultFieldLen)
 	}
 	return writeFileAtomic(path, r)
+}
+
+// maxCheckedPerResult bounds the indicators saved for one advisory: the
+// sheet's own cap is far below it, so it only matters if that cap grows.
+const maxCheckedPerResult = 200
+
+// cleanChecked keeps only entries that are still exactly an indicator of
+// the type they claim, at most maxCheckedPerResult of them. The values came
+// from mail anyone can send; whatever reads the report next re-checks them
+// too.
+func cleanChecked(in []IndicatorFact) []IndicatorFact {
+	var out []IndicatorFact
+	for _, i := range in {
+		if len(out) == maxCheckedPerResult {
+			break
+		}
+		typ, val, err := falcon.ClassifyIndicator(i.Value)
+		if err != nil || typ != i.Type || i.Hosts < 0 {
+			continue
+		}
+		out = append(out, IndicatorFact{Value: val, Type: typ, Hosts: i.Hosts})
+	}
+	return out
 }
 
 func writeFileAtomic(path string, v any) error {

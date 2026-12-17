@@ -41,6 +41,10 @@ const (
 	alertWindow         = 30 * 24 * time.Hour
 )
 
+// overCap starts every "not looked up" reason that is the cap's doing, so
+// CapNotes can count them.
+const overCap = "over the cap of"
+
 // FactSource is what the sheet is gathered from: *falcon.Client in use, a
 // fake in tests.
 type FactSource interface {
@@ -132,7 +136,7 @@ func Gather(ctx context.Context, src FactSource, body string, ex Extraction, sub
 			case s.Product == "":
 				sf.Skipped = "no product named"
 			case i >= maxProductLookups:
-				sf.Skipped = fmt.Sprintf("over the cap of %d product lookups", maxProductLookups)
+				sf.Skipped = fmt.Sprintf("%s %d product lookups", overCap, maxProductLookups)
 			default:
 				name, err := falcon.Literal(s.Product)
 				if err != nil {
@@ -157,15 +161,19 @@ func Gather(ctx context.Context, src FactSource, body string, ex Extraction, sub
 	}
 
 	// Indicators: what code extracted, plus hashes and defanged URL hosts.
-	for i, ind := range indicators(body, ex) {
+	// The cap counts lookups made, not candidates: a link or a word that is
+	// no indicator at all must not use up a place a real one needed.
+	looked := 0
+	for _, ind := range indicators(body, ex) {
 		f := IndicatorFact{Value: ind}
 		typ, val, err := falcon.ClassifyIndicator(ind)
 		switch {
 		case err != nil:
 			f.Skipped = "not a domain, IP or hash Falcon can look up"
-		case i >= maxIndicatorLookups:
-			f.Type, f.Skipped = typ, fmt.Sprintf("over the cap of %d indicator lookups", maxIndicatorLookups)
+		case looked >= maxIndicatorLookups:
+			f.Type, f.Value, f.Skipped = typ, val, fmt.Sprintf("%s %d indicator lookups", overCap, maxIndicatorLookups)
 		default:
+			looked++
 			f.Type, f.Value = typ, val
 			if n, err := src.SeenOn(ctx, val); err != nil {
 				f.Error = err.Error()
@@ -187,7 +195,7 @@ func Gather(ctx context.Context, src FactSource, body string, ex Extraction, sub
 		seen[t] = true
 		f := TechniqueFact{ID: t, Source: source}
 		if len(fs.Techniques) >= maxTechniqueLookups {
-			f.Skipped = fmt.Sprintf("over the cap of %d technique lookups", maxTechniqueLookups)
+			f.Skipped = fmt.Sprintf("%s %d technique lookups", overCap, maxTechniqueLookups)
 		} else if n, asked, err := src.TechniqueAlerts(ctx, t, since); err != nil {
 			f.Asked, f.Error = asked, err.Error()
 		} else {
@@ -342,6 +350,53 @@ func indicators(body string, ex Extraction) []string {
 		if u, err := url.Parse(Refang(l)); err == nil && u.Hostname() != "" {
 			add(u.Hostname())
 		}
+	}
+	return out
+}
+
+// Checked is every indicator the sheet looked up and got an answer for,
+// seen or not: what cti-falcon --recheck looks up again later, so a host
+// that meets an indicator after the advisory was triaged is still found.
+// A failed or skipped lookup is not in it: there is no answer to compare.
+func Checked(sheet FactSheet) []IndicatorFact {
+	out := []IndicatorFact{}
+	for _, i := range sheet.Indicators {
+		if i.Error == "" && i.Skipped == "" && i.Type != "" {
+			out = append(out, IndicatorFact{Value: i.Value, Type: i.Type, Hosts: i.Hosts})
+		}
+	}
+	return out
+}
+
+// CapNotes says what the per-advisory caps left out, one line per kind, or
+// nothing. It goes into the advisory's problems, which the brief prints, so
+// an advisory that was only partly looked up says so where it is read.
+func CapNotes(sheet FactSheet) []string {
+	var ind, tech, prod int
+	for _, i := range sheet.Indicators {
+		if strings.HasPrefix(i.Skipped, overCap) {
+			ind++
+		}
+	}
+	for _, t := range sheet.Techniques {
+		if strings.HasPrefix(t.Skipped, overCap) {
+			tech++
+		}
+	}
+	for _, s := range sheet.Subjects {
+		if strings.HasPrefix(s.Skipped, overCap) {
+			prod++
+		}
+	}
+	var out []string
+	if ind > 0 {
+		out = append(out, fmt.Sprintf("%d indicator(s) not looked up: over the cap of %d per advisory", ind, maxIndicatorLookups))
+	}
+	if tech > 0 {
+		out = append(out, fmt.Sprintf("%d technique(s) not looked up: over the cap of %d per advisory", tech, maxTechniqueLookups))
+	}
+	if prod > 0 {
+		out = append(out, fmt.Sprintf("%d product(s) not looked up: over the cap of %d per advisory", prod, maxProductLookups))
 	}
 	return out
 }

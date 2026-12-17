@@ -61,7 +61,7 @@ anticipated was superseded by those two and removed in 1.7.
 | Output channel that cannot be redirected | `cti-alert` (no `--to`; recipient fixed by configuration) |
 | Shared memory | `fleet-board`, `state/memory.db` through `fleet-db` |
 | Cost and quota control | `cti-budget` (gate before the beat, `record` after; rate limit vs. out of credit, see `internal/budget/classify.go`) |
-| Schema-checked model output | `internal/triage` (`cti-subjects/2`, `cti-judgement/1`), `internal/supplier`, `internal/checkin` (`cti-checkin/1`), `internal/mailbrief` (one JSON object with one of five categories; anything else is Not sorted) |
+| Schema-checked model output | `internal/triage` (`cti-subjects/3`, `cti-judgement/1`), `internal/supplier`, `internal/checkin` (`cti-checkin/1`), `internal/mailbrief` (one JSON object with one of five categories; anything else is Not sorted) |
 
 This is the part most projects skip, and the fleet has it.
 

@@ -115,6 +115,7 @@ flag: --counts | print the five band counts and the total as integers, for run-d
 flag: --out FILE | HTML output path
 flag: --text-out FILE | plain-text output path
 flag: --advisories-dir FILE | weekly: the folder holding the dailies' enriched-DAY-advisories.json (default: the --enriched file's)
+flag: --ioc-recheck FILE | daily: run-iocrecheck's result (ioc-recheck-latest.json); its sightings since triage head FLEET ADVISORIES
 flag: --week-days INT | weekly: how many days, up to yesterday, FLEET ADVISORIES rolls up (default 7)
 
 command: cti-budget
@@ -156,17 +157,26 @@ flag: --no-db | skip the upsert into the memory database
 flag: --skip-nvd | EPSS and KEV only (fast)
 
 command: cti-falcon
-about: CrowdStrike Falcon: check the API client, find installed apps, list apps new to the estate
-runs: read
+about: CrowdStrike Falcon: check the API client, find installed apps, list apps new to the estate, look recent advisories' indicators up again
+runs: local
 flag: --check | get a token and run one read per scope; prints counts only
+flag: --days INT | with --recheck: how many days of reports, up to today (1-90) (default 30)
 flag: --exact | with --find-app: name and vendor must match exactly, not contain
 flag: --fields | print the field names of one Discover record (no values)
 flag: --find-app STRING | list installed applications whose name contains this, with host counts
 flag: --json | print the result as JSON
+flag: --max-lookups INT | with --recheck: at most this many lookups, newest advisories first (1-2000) (default 500)
 flag: --max-rows INT | stop reading after this many records (default 2000 for --find-app, 10000 for --new-apps)
 flag: --new-apps INT | list applications first seen in the last N days that the estate never had before
-flag: --timeout DURATION | give up after this long (--new-apps: at least 15m) (default 2m0s)
+flag: --out STRING | with --recheck: write the result here (cti-ioc-recheck/1)
+flag: --recheck | look the indicators of the last --days of triage reports up again; report those now seen on more hosts
+flag: --reports STRING | with --recheck: the folder holding the daily triage reports (enriched-DAY-advisories.json)
+flag: --save-state | with --recheck: record what this run noticed in --state
+flag: --state STRING | with --recheck: what earlier runs noticed; read always, written only with --save-state
+flag: --timeout DURATION | give up after this long (--new-apps and --recheck: at least 15m) (default 2m0s)
 flag: --vendor STRING | with --find-app: the vendor must contain this too
+risk: --out writes
+risk: --save-state writes
 
 command: cti-triage
 about: Advisory triage: the reader's answer, the Falcon fact sheet and the judge's checked verdicts for one advisory, or the digest's batch
@@ -552,6 +562,14 @@ modes: --dry-run --for-real --to-dev
 flag: --dry-run | judge and render, file and send nothing, record nothing
 flag: --for-real | judge, file the Kanban items, send the digest, record the requests as reported and their mail for the cleanup
 flag: --to-dev | test send of the digest to FLEET_DEV_EMAIL only; no items filed
+
+command: run-iocrecheck
+about: Every 4 hours: look recent advisories' indicators up in Falcon again; alert the operator when one is now on our hosts
+runs: effect
+modes: --dry-run --for-real --to-dev
+flag: --dry-run | look up and print; record nothing, send nothing (shows what cti-alert would send)
+flag: --for-real | look up, record what was noticed, and alert the operator on a new sighting
+flag: --to-dev | look up, record nothing, send the alert to FLEET_DEV_EMAIL only
 
 command: run-vmscan
 about: Weekly Qualys VM scan report: the two scheduled scans combined into one email

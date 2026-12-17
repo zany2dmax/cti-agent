@@ -8,6 +8,7 @@ package checkin
 var Lanes = []string{
 	"digest",
 	"weekly",
+	"iocrecheck",
 	"scout",
 	"patchtuesday",
 	"appscan",
@@ -26,6 +27,7 @@ var Lanes = []string{
 var LaneOf = map[string]string{
 	"digest":       "digest",
 	"weekly":       "digest",
+	"iocrecheck":   "digest",
 	"scout":        "scout",
 	"patchtuesday": "patchtuesday",
 	"appscan":      "appscan",

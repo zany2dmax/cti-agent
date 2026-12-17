@@ -1,0 +1,15 @@
+[Unit]
+Description=CTI indicator re-check every 4 hours
+# At :45, on the hours between the scout's: the 06:45 run follows the 06:00
+# digest, so the day's new advisories are looked up again before noon, and
+# a host that meets an indicator later is found within about 4 hours.
+
+[Timer]
+OnCalendar=*-*-* 02,06,10,14,18,22:45:00
+AccuracySec=5min
+RandomizedDelaySec=300
+Persistent=true
+Unit=cti-agent-iocrecheck.service
+
+[Install]
+WantedBy=timers.target

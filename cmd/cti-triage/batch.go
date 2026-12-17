@@ -100,9 +100,9 @@ func runBatch(inPath, outPath string, perItem, whole time.Duration, logf func(st
 			continue
 		}
 		ctx, cancel := context.WithTimeout(batchCtx, perItem)
-		v, problems, cveItems, notIntel, u := triageOne(ctx, src, a, readerInstr, logf)
+		v, problems, cveItems, notIntel, checked, u := triageOne(ctx, src, a, readerInstr, logf)
 		cancel()
-		r.Verdicts, r.Problems, r.CVEItems, r.NotIntel = &v, problems, cveItems, notIntel
+		r.Verdicts, r.Problems, r.CVEItems, r.NotIntel, r.Checked = &v, problems, cveItems, notIntel, checked
 		rep.Triaged++
 		rep.CostUSD += u.CostUSD
 		rep.Tokens += u.InputTokens + u.OutputTokens + u.CacheRead + u.CacheWrite
@@ -124,7 +124,10 @@ func runBatch(inPath, outPath string, perItem, whole time.Duration, logf func(st
 // and code still reports any indicator our hosts saw. When code has nothing
 // to look up either, the message is not threat intel (notIntel) and nothing
 // more is spent on it.
-func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, readerInstr string, logf func(string, ...any)) (triage.Verdicts, []string, []string, bool, triage.Usage) {
+//
+// checked is every indicator looked up and answered (triage.Checked), for
+// cti-falcon --recheck.
+func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, readerInstr string, logf func(string, ...any)) (triage.Verdicts, []string, []string, bool, []triage.IndicatorFact, triage.Usage) {
 	var problems []string
 	var total triage.Usage
 	addUsage := func(u triage.Usage) {
@@ -161,7 +164,7 @@ func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, re
 	nothingFound := subj != nil && subj.Refusal == nil && len(subj.Items) == 0
 	if nothingFound && len(cveItems) == 0 && !triage.HasLookups(a.Body, ex) {
 		return triage.Verdicts{Schema: triage.VerdictsSchema, MessageID: a.ID, Sightings: []triage.IndicatorFact{},
-			Verdicts: []triage.Verdict{}}, problems, nil, true, total
+			Verdicts: []triage.Verdict{}}, problems, nil, true, nil, total
 	}
 	sheet := triage.Gather(ctx, src, a.Body, ex, subj, removed, now(), os.Getenv("TRIAGE_BLIND_SPOTS"))
 	if ctx.Err() != nil {
@@ -170,9 +173,11 @@ func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, re
 	if f := triage.LookupFailures(sheet); f != "" {
 		problems = append(problems, f)
 	}
+	problems = append(problems, triage.CapNotes(sheet)...)
+	checked := triage.Checked(sheet)
 	if nothingFound {
 		return triage.Verdicts{Schema: triage.VerdictsSchema, MessageID: a.ID, Sightings: triage.Sightings(sheet),
-			Gaps: triage.Gaps(sheet), Verdicts: []triage.Verdict{}}, problems, cveItems, false, total
+			Gaps: triage.Gaps(sheet), Verdicts: []triage.Verdict{}}, problems, cveItems, false, checked, total
 	}
 	in := triage.BuildJudgeInput(msg, sheet)
 	saved := ""
@@ -184,7 +189,7 @@ func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, re
 	if down != "" {
 		problems = append(problems, s(down))
 	}
-	return triage.VerifyJudgement(j, in, sheet, a.ID, down), problems, cveItems, false, total
+	return triage.VerifyJudgement(j, in, sheet, a.ID, down), problems, cveItems, false, checked, total
 }
 
 // refusedGap is the report line that says some of the day's input was not

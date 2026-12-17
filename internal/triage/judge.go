@@ -46,8 +46,8 @@ const VerdictsSchema = "cti-verdicts/1"
 
 const (
 	maxReasonRunes = 400
-	maxChecks      = 3
-	maxCheckRunes  = 200
+	maxChecks      = 5
+	maxCheckRunes  = 300
 )
 
 // Fact kinds. Strong facts are the only ones that can carry "likely".
@@ -81,6 +81,10 @@ type SubjectRef struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Name  string `json:"name"`
+	// The advisory's own words on what to do and what to look for, checked
+	// word for word against it by VerifySubjects.
+	Mitigations []string `json:"mitigations,omitempty"`
+	Detection   []string `json:"detection,omitempty"`
 }
 
 // JudgeInput is everything the judge is shown, as code built it.
@@ -108,7 +112,14 @@ func BuildJudgeInput(m Message, sheet FactSheet) JudgeInput {
 		if sf.Vendor != "" && name != "" {
 			name = sf.Vendor + " / " + name
 		}
-		in.Subjects = append(in.Subjects, SubjectRef{ID: id, Title: safeField(sf.Title, maxSubjectFieldN), Name: safeField(name, maxSubjectFieldN)})
+		ref := SubjectRef{ID: id, Title: safeField(sf.Title, maxSubjectFieldN), Name: safeField(name, maxSubjectFieldN)}
+		for _, x := range firstOf(sf.Mitigations, maxQuotes) {
+			ref.Mitigations = append(ref.Mitigations, safeField(x, maxQuoteRunes))
+		}
+		for _, x := range firstOf(sf.Detection, maxQuotes) {
+			ref.Detection = append(ref.Detection, safeField(x, maxQuoteRunes))
+		}
+		in.Subjects = append(in.Subjects, ref)
 		switch {
 		case sf.Error != "":
 			add(FactGap, id, "the inventory lookup failed, so whether we run it is unknown", 0, nil)
@@ -274,6 +285,12 @@ func renderJudgeInput(m Message, in JudgeInput) string {
 	b.WriteString("\n" + BeginContent + " (the reader's subjects: words from the advisory)\n")
 	for _, s := range in.Subjects {
 		fmt.Fprintf(&b, "%s title=%q name=%q\n", s.ID, s.Title, s.Name)
+		for _, x := range s.Mitigations {
+			fmt.Fprintf(&b, "%s mitigation=%q\n", s.ID, x)
+		}
+		for _, x := range s.Detection {
+			fmt.Fprintf(&b, "%s detection=%q\n", s.ID, x)
+		}
 	}
 	b.WriteString(EndContent + "\n")
 	return b.String()
@@ -449,7 +466,16 @@ func VerifyJudgement(j *Judgement, in JudgeInput, sheet FactSheet, messageID, do
 				if len(v.Checks) == maxChecks {
 					break
 				}
-				if c = safeField(c, maxCheckRunes); c != "" {
+				c = safeField(c, maxCheckRunes)
+				why := unsafeGuidance(c)
+				if why == "" && verdictWordRE.MatchString(affectedVersionsRE.ReplaceAllString(c, "")) {
+					why = "said whether we are affected"
+				}
+				switch {
+				case c == "":
+				case why != "":
+					removed("%s: a check removed: it %s", s.ID, why)
+				default:
 					v.Checks = append(v.Checks, c)
 				}
 			}
@@ -482,10 +508,31 @@ func VerifyJudgement(j *Judgement, in JudgeInput, sheet FactSheet, messageID, do
 			}
 		}
 		raise(&v, in.Facts, sighted)
+		limitUnlikelyChecks(&v, removed)
 		out.Verdicts = append(out.Verdicts, v)
 	}
 	sortVerdicts(out.Verdicts)
 	return out
+}
+
+// limitUnlikelyChecks: a subject still unlikely after code raised what it
+// knows needs little work. It keeps one check, for what Falcon can't see
+// ("confirm the sites without a sensor don't run it"); there is always such
+// a blind spot. Run after raise, so a subject raised to possible keeps all
+// its checks.
+func limitUnlikelyChecks(v *Verdict, removed func(string, ...any)) {
+	if v.Relevance == RelevanceUnlikely && len(v.Checks) > 1 {
+		removed("%s: unlikely, so %d check(s) removed (one is kept)", v.Subject, len(v.Checks)-1)
+		v.Checks = v.Checks[:1]
+	}
+}
+
+// firstOf is at most n of xs.
+func firstOf(xs []string, n int) []string {
+	if len(xs) > n {
+		return xs[:n]
+	}
+	return xs
 }
 
 // raise applies what code knows, whatever the judge said.

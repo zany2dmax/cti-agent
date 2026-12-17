@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# run-iocrecheck - look the indicators of recent advisories up in Falcon
+# again, and tell the operator when one is now on our hosts.
+#
+# Advisory triage looks each indicator (a domain, IP or hash in the threat-intel
+# mail) up once, when the advisory arrives. "Not seen"
+# then only means "not seen yet". Every 4 hours this asks Falcon again about
+# every indicator triage looked up in the last TRIAGE_RECHECK_DAYS days
+# (default 30), through cti-falcon --recheck, which only reads Falcon. An
+# indicator now seen on more hosts than the last answer said is a new
+# sighting:
+#
+#   - the operator is told at once, through cti-alert (ESCALATION: mail and
+#     the board), with each indicator defanged;
+#   - the next daily brief lists it under FLEET ADVISORIES, SEEN SINCE TRIAGE;
+#   - it is recorded in state/ioc-recheck.json, so it is reported once, and
+#     only a further rise is reported again.
+#
+# USAGE (one of the three is required; with none it prints usage and exits 2)
+#   run-iocrecheck --dry-run    look up and print; record nothing, send nothing
+#                               (cti-alert --dry-run shows what it would send)
+#   run-iocrecheck --for-real   look up, record, and tell the operator
+#   run-iocrecheck --to-dev     look up, record nothing, send the alert to
+#                               FLEET_DEV_EMAIL only
+#
+# A dry run and a test send write their result under $FLEET_HOME/dryrun/,
+# never state/: the brief reads only the real run's.
+#
+# It fails (and the unit's OnFailure alert fires) when cti-falcon cannot run
+# the re-check: no Falcon credentials, every lookup refused, or a broken
+# state file - which must not read as a quiet day.
+set -euo pipefail
+# shellcheck source=../share/fleet-mode.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../share/fleet-mode.sh"
+
+FLEET_HOME="${FLEET_HOME:-$HOME}"
+_inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
+set -a
+for _f in ${FLEET_ENV_FILES:-}; do
+  # shellcheck source=/dev/null
+  if [ -f "$_f" ]; then . "$_f"; fi
+done
+set +a
+# Secrets systemd provided as credentials: drop the environment copy (fleet-mode.sh).
+fleet_secrets_from_credentials
+[ -n "$_inj_home" ] && FLEET_HOME="$_inj_home"
+[ -n "$_inj_code" ] && FLEET_CODE="$_inj_code"
+FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
+export FLEET_HOME FLEET_CODE
+STATE="$FLEET_HOME/state"
+
+fail() { echo "[run-iocrecheck] error: $*" >&2; exit 1; }
+log()  { echo "[run-iocrecheck] $*" >&2; }
+
+DRY=""
+REAL=""
+TODEV=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)  DRY="--dry-run" ;;
+    --for-real) REAL=1 ;;
+    --to-dev)   TODEV=1 ;;
+    *)          fail "unknown argument: $1 (only --dry-run, --for-real and --to-dev are accepted)" ;;
+  esac
+  shift
+done
+fleet_require_mode run-iocrecheck "$DRY" "$REAL" "$TODEV" allow-dev
+if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
+fi
+
+DAYS="${TRIAGE_RECHECK_DAYS:-30}"
+case "$DAYS" in
+  ''|*[!0-9]*) fail "TRIAGE_RECHECK_DAYS='$DAYS' is not a whole number of days (1 to 90)" ;;
+esac
+DAYS=$((10#$DAYS))
+{ [ "$DAYS" -ge 1 ] && [ "$DAYS" -le 90 ]; } || fail "TRIAGE_RECHECK_DAYS=$DAYS is outside 1 to 90"
+
+FALCON="$FLEET_CODE/bin/cti-falcon"
+ALERT="$FLEET_CODE/bin/cti-alert"
+[ -x "$FALCON" ] || fail "cti-falcon not found at $FALCON - rerun the installer"
+
+mkdir -p "$STATE"
+chmod 0700 "$STATE" 2>/dev/null || true
+
+# One run at a time: two real runs could both report the same sighting.
+if [ -n "$REAL" ]; then
+  fleet_lock iocrecheck real || fail "another run of run-iocrecheck is still going - this one did not start"
+else
+  fleet_lock iocrecheck dry
+fi
+
+OUTDIR="$STATE"
+SAVE=()
+if [ -n "$REAL" ]; then
+  SAVE=(--save-state)
+else
+  OUTDIR="$(fleet_dryrun_dir iocrecheck)" || fail "no rehearsal directory - nothing was run"
+fi
+OUT="$OUTDIR/ioc-recheck-latest.json"
+
+# A real run records what it saw in a pending copy of the state, and only
+# moves it into place once the alert has gone out: if cti-alert is missing
+# or refuses the call, this run fails (OnFailure fires) and the next one sees
+# the same rise and tries again, rather than finding it already recorded and
+# saying nothing. (cti-alert itself exits 0 when only the mail fails: the
+# message board always gets the post.)
+STATEFILE="$STATE/ioc-recheck.json"
+PENDING="$STATE/.ioc-recheck.pending.json"
+tmp="$(mktemp "$OUTDIR/.iocrecheck.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+USE="$STATEFILE"
+# Only a real run touches the pending file: a rehearsal may outlast its lock
+# wait and run beside a real run, and must not remove the real run's copy.
+if [ -n "$REAL" ]; then
+  trap 'rm -f "$tmp" "$PENDING"' EXIT
+  rm -f "$PENDING"
+  if [ -f "$STATEFILE" ]; then
+    cp -p "$STATEFILE" "$PENDING" || fail "could not copy $STATEFILE - nothing was run"
+  fi
+  USE="$PENDING"
+fi
+commit_state() {
+  [ -n "$REAL" ] || return 0
+  [ -f "$PENDING" ] || return 0
+  mv -f "$PENDING" "$STATEFILE" || fail "could not record what was seen in $STATEFILE - the next run reports it again"
+}
+rc=0
+"$FALCON" --recheck --reports "$STATE" --days "$DAYS" --out "$OUT" \
+  --state "$USE" ${SAVE[@]+"${SAVE[@]}"} > "$tmp" < /dev/null || rc=$?
+cat "$tmp"
+case "$rc" in
+  0) commit_state; log "nothing new on our hosts${DRY:+ (dry run: nothing recorded)}"; exit 0 ;;
+  3) ;;
+  *) fail "cti-falcon --recheck exited $rc - see its lines above (no Falcon credentials, every lookup refused, or a broken state file)" ;;
+esac
+
+# What to tell the operator: the count, and the first three sightings with
+# each line defanged (a dot becomes [.]), so no mail client makes a live link
+# of an attacker's domain. cti-falcon already cleaned the lines of control
+# characters.
+n="$(grep -c '^NEW SIGHTING: ' "$tmp" || true)"
+first="$(grep '^NEW SIGHTING: ' "$tmp" | head -3 | sed -e 's/^NEW SIGHTING: //' -e 's/\./[.]/g' | tr '\n' ';' | sed 's/;$//' || true)"
+# The count, what to do and where the list is come first: cti-alert keeps
+# 600 characters of a reason, so the sightings are what gets cut.
+reason="$n indicator(s) from recent advisories now seen on our hosts after triage - treat each as an incident lead. Full list: $OUT. First: ${first}"
+reason="$(printf '%s' "$reason" | tr -cd '[:print:]' | cut -c1-560)"
+
+if [ ! -x "$ALERT" ]; then
+  fail "cti-alert not found at $ALERT - $n sighting(s) NOT escalated and not recorded, so the next run tries again; they are in $OUT"
+fi
+if [ -n "$REAL" ]; then
+  MODE=--for-real
+elif [ -n "$TODEV" ] && [ -z "$DRY" ]; then
+  MODE=--to-dev
+else
+  MODE=--dry-run
+fi
+"$ALERT" --unit cti-agent-iocrecheck.service --kind ESCALATION "$MODE" --reason "$reason" \
+  || fail "cti-alert failed - $n sighting(s) NOT escalated and not recorded, so the next run tries again; they are in $OUT"
+commit_state
+exit 0

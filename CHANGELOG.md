@@ -78,10 +78,82 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Added
 
+- **Triage recommendations use the advisory's own guidance.** The reader now
+  copies out, word for word, what each advisory says to do (`mitigations`)
+  and what to look for (`detection`), up to three each per item. Code
+  removes any passage not in the advisory, or under 10 characters, like
+  quotes. The judge sees those passages (still inside the untrusted fence,
+  still never the advisory itself) and turns them into checks tied to our
+  facts: "patch the 9 hosts below 131.0.6778.86; until then, the advisory's
+  workaround is to disable the JIT compiler". The reader's answer is now
+  `cti-subjects/3`; the reader's instructions ship with it. A saved `/2`
+  answer given to `--subjects-file` is refused; read the advisory again.
+
+  Because an advisory is mail anyone can send, code holds those passages and
+  every check to what a person can safely act on: a whole passage (not cut
+  mid-word, nor from a sentence that negates it), no link, domain or IP
+  address, nothing that would switch off or get past a defence ("disable the
+  sensor", "allow traffic from"), and no check that says whether we are
+  affected.
+- **Up to five checks per verdict, 300 characters each** (were three and 200),
+  and the brief shows all five. A verdict still `unlikely` after code raised
+  what it knows keeps one check, for what Falcon can't see ("confirm the
+  sites without a sensor don't run it"); code removes the rest, which the
+  judge's instructions always asked for but code didn't enforce.
+
 - **What's new in 2.1.0**
   ([docs/release-2.1-announcement.md](docs/release-2.1-announcement.md)): the
   release announcement, written after the 2.1.0 tag. `task docs:pdf` builds
   its PDF.
+
+  **Upgrade:** nothing.
+
+- **The indicator re-check: advisories' indicators are looked up again every
+  4 hours.** Advisory triage looked each indicator in the threat-intel mail
+  (a domain, IP or hash from a threat-intel feed) up in Falcon once,
+  when the advisory arrived. A host that met it on a later day was never
+  found. The daily triage report now keeps every indicator it looked up
+  (`indicators_checked`, new in `cti-advisories/1`). The new
+  `run-iocrecheck` (`cti-agent-iocrecheck.timer`, every 4 hours at :45, in
+  the digest lane) runs the new `cti-falcon --recheck` over the last
+  `TRIAGE_RECHECK_DAYS` days of them (new setting, default 30). An indicator
+  now seen on more hosts than before:
+  - is mailed to the operator at once through `cti-alert` (`ESCALATION`),
+    defanged;
+  - heads the next daily brief's FLEET ADVISORIES as `SEEN SINCE TRIAGE`
+    (new `cti-brief --ioc-recheck`);
+  - is recorded in `state/ioc-recheck.json` once the alert has gone out, so
+    it's reported once, and again only if it spreads further.
+
+  Indicators the run could not look up (over its 500-lookup cap, or a
+  failed lookup) are noted in the brief.
+
+  It only reads Falcon, and its unit holds the Falcon and Graph credentials,
+  not the model's.
+
+  **Upgrade:** off until you turn it on. After triage has run for a week:
+  `sudo cti-agent run-iocrecheck --dry-run`, then
+  `sudo systemctl enable --now cti-agent-iocrecheck.timer`
+  ([docs/lanes/triage.md](docs/lanes/triage.md#looking-indicators-up-again-run-iocrecheck)).
+  The window fills up over its first 30 days: older reports kept only the
+  indicators already seen.
+
+### Fixed
+
+- **Advisory triage's indicator cap counted candidates, not lookups.** The
+  25-lookup cap per advisory counted every candidate, including values
+  that aren't a domain, IP or hash and are never looked up (a defanged
+  address like `192[.]0[.]2[.]300`, say). An advisory with 25 of those ahead
+  of its real indicators had none of them looked up, and said nothing. The
+  cap now counts lookups made.
+
+  **Upgrade:** nothing.
+
+- **An advisory that hits a lookup cap says so in the brief.** When an
+  advisory had more than 25 indicators, 10 techniques or 5 products, the
+  rest were silently not looked up: the report didn't record it, and
+  nothing said so. The advisory now carries a `Note:` line, such as
+  `3 indicator(s) not looked up: over the cap of 25 per advisory`.
 
   **Upgrade:** nothing.
 

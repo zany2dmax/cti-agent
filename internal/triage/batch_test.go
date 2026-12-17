@@ -1,6 +1,7 @@
 package triage
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,5 +107,35 @@ func TestAdvisoryReportIsCheckedBeforeItIsWritten(t *testing.T) {
 		if err := WriteAdvisoryReport(filepath.Join(t.TempDir(), "r.json"), r); err == nil {
 			t.Errorf("%s was written", name)
 		}
+	}
+}
+
+// The saved indicators are checked again on the way out: only a value that
+// is still exactly an indicator of the type it claims is written.
+func TestReportKeepsOnlyCleanCheckedIndicators(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/adv.json"
+	r := AdvisoryReport{Schema: AdvisoryReportSchema, Read: 1, Triaged: 1, Results: []AdvisoryResult{{
+		MessageID: "m1", Checked: []IndicatorFact{
+			{Value: "C2.Example", Type: "domain", Hosts: 0},
+			{Value: "203.0.113.9", Type: "domain"}, // wrong type
+			{Value: "evil.example\nx", Type: "domain"},
+			{Value: "bad.example", Type: "domain", Hosts: -1},
+			{Value: strings.Repeat("a", 64), Type: "sha256", Hosts: 3},
+		}}}}
+	if err := WriteAdvisoryReport(path, r); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got AdvisoryReport
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	c := got.Results[0].Checked
+	if len(c) != 2 || c[0].Value != "c2.example" || c[1].Hosts != 3 {
+		t.Errorf("saved checked = %+v, want c2.example and the hash only", c)
 	}
 }

@@ -36,7 +36,11 @@ import (
 //
 // /2 added cves per item: an item that names a CVE is the CVE digest's, and
 // triage sets it aside rather than judging it twice.
-const SubjectsSchema = "cti-subjects/2"
+//
+// /3 added mitigations and detection per item: the advisory's own words on
+// what to do and what to look for, checked word for word like quotes, so the
+// judge can turn them into checks without ever seeing the advisory.
+const SubjectsSchema = "cti-subjects/3"
 
 // Caps on what one advisory can make code do.
 const (
@@ -45,6 +49,7 @@ const (
 	maxTechniques    = 10
 	maxSubjectFieldN = 120
 	maxQuoteRunes    = 300
+	minGuidanceRunes = 10 // a mitigation or detection shorter than this says nothing
 	minProductRunes  = 3
 )
 
@@ -66,6 +71,11 @@ type Subject struct {
 	Techniques []string `json:"techniques"`
 	CVEs       []string `json:"cves"`
 	Quotes     []string `json:"quotes"`
+	// The advisory's own words, copied exactly: what to do about it
+	// (patch, workaround, configuration) and what to look for (logs,
+	// files, behaviour). Checked like quotes; at most 3 each.
+	Mitigations []string `json:"mitigations"`
+	Detection   []string `json:"detection"`
 
 	// Set by VerifySubjects, never by the model.
 	Inferred []string `json:"inferred_techniques,omitempty"` // named by the reader, not by the advisory
@@ -172,23 +182,52 @@ func VerifySubjects(s *Subjects, body string, extracted []string) []SubjectViola
 			drop("fixed_in", "not a whole version number found in the advisory")
 			it.FixedIn = ""
 		}
-		var quotes []string
-		for _, q := range it.Quotes {
-			if len(quotes) == maxQuotes {
-				break
+		// Quotes, mitigations and detection: the advisory's own words, or
+		// nothing. A sentence the reader wrote itself is removed.
+		verbatim := func(field string, qs []string, min int) []string {
+			var out []string
+			for _, q := range qs {
+				if len(out) == maxQuotes {
+					drop(field, fmt.Sprintf("more than %d, only the first %d kept", maxQuotes, maxQuotes))
+					break
+				}
+				q = strings.TrimSpace(q)
+				if runeCount(q) > maxQuoteRunes {
+					drop(field, fmt.Sprintf("longer than %d characters", maxQuoteRunes))
+					continue
+				}
+				if q == "" {
+					continue
+				}
+				if min == 0 { // a quote: evidence, shown as the reader's words
+					if in(q) {
+						out = append(out, q)
+					} else {
+						drop(field, "not in the advisory word for word")
+					}
+					continue
+				}
+				// Guidance becomes a recommendation: a whole passage, not
+				// cut from a negation, nothing a person shouldn't act on.
+				if runeCount(q) < min {
+					drop(field, fmt.Sprintf("shorter than %d characters", min))
+					continue
+				}
+				if why := unsafeGuidance(q); why != "" {
+					drop(field, why)
+					continue
+				}
+				if ok, why := passageIn(src, fold(q)); ok {
+					out = append(out, q)
+				} else {
+					drop(field, why)
+				}
 			}
-			q = strings.TrimSpace(q)
-			if runeCount(q) > maxQuoteRunes {
-				drop("quote", fmt.Sprintf("longer than %d characters", maxQuoteRunes))
-				continue
-			}
-			if in(q) {
-				quotes = append(quotes, q)
-			} else if q != "" {
-				drop("quote", "not in the advisory word for word")
-			}
+			return out
 		}
-		it.Quotes = quotes
+		it.Quotes = verbatim("quote", it.Quotes, 0)
+		it.Mitigations = verbatim("mitigation", it.Mitigations, minGuidanceRunes)
+		it.Detection = verbatim("detection", it.Detection, minGuidanceRunes)
 		var techs []string
 		it.Inferred = nil
 		seen := map[string]bool{}

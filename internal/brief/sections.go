@@ -620,7 +620,7 @@ func advRowHTML(a advResult, when string) string {
 					detail = append(detail, "Fact: "+esc(fo["text"]))
 				}
 			}
-			for _, c := range firstN(asList(or(x["suggested_checks"], []any{})), 3) {
+			for _, c := range firstN(asList(or(x["suggested_checks"], []any{})), 5) {
 				detail = append(detail, "Check: "+esc(c))
 			}
 			parts = append(parts, `<div style="margin-top:4px">`+label+`<br>`+
@@ -654,15 +654,16 @@ func advisoriesSection(data obj) string {
 	var body, summary string
 	rep, ok := data["_advisories"].(obj)
 	if data["_advisories"] == nil || !ok {
-		if !truthy(data["_triage_enabled"]) {
+		if !truthy(data["_triage_enabled"]) && recheckHTML(data) == "" {
 			return ""
 		}
-		body = `<tr><td style="padding:4px 0;color:#4a5568">Advisory triage is on but ` +
+		body = recheckHTML(data) + `<tr><td style="padding:4px 0;color:#4a5568">Advisory triage is on but ` +
 			`reported nothing today: no threat-intel mail arrived, or it failed. ` +
 			`The digest run log says which.</td></tr>`
-		summary = "no report"
+		summary = "no report" + recheckSummary(data)
 	} else {
 		var rows strings.Builder
+		rows.WriteString(recheckHTML(data))
 		for _, a := range advResults(rep) {
 			rows.WriteString(advRowHTML(a, ""))
 		}
@@ -682,7 +683,7 @@ func advisoriesSection(data obj) string {
 		foot += fmt.Sprintf("<br>Model cost: $%.2f.", pyFloat(or(rep["cost_usd"], json0)))
 		rows.WriteString(`<tr><td style="padding:6px 0;color:#718096;font-size:11px">` + foot + `</td></tr>`)
 		body = rows.String()
-		summary = advSummary(rep)
+		summary = advSummary(rep) + recheckSummary(data)
 	}
 	return `
   <tr><td style="padding:4px 20px 14px 20px;border-top:1px solid #e2e8f0">
@@ -729,7 +730,7 @@ func advRowText(a advResult, when string) []string {
 					lines = append(lines, "      Fact: "+str(fo["text"]))
 				}
 			}
-			for _, c := range firstN(asList(or(x["suggested_checks"], []any{})), 3) {
+			for _, c := range firstN(asList(or(x["suggested_checks"], []any{})), 5) {
 				lines = append(lines, "      Check: "+str(c))
 			}
 		}
@@ -757,14 +758,16 @@ func advisoriesText(data obj) []string {
 	}
 	rep, ok := data["_advisories"].(obj)
 	if data["_advisories"] == nil || !ok {
-		if !truthy(data["_triage_enabled"]) {
+		if !truthy(data["_triage_enabled"]) && len(recheckText(data)) == 0 {
 			return nil
 		}
-		return []string{advHeading + " - no report", rule68,
+		lines := append([]string{advHeading + " - no report" + recheckSummary(data), rule68}, recheckText(data)...)
+		return append(lines,
 			"  Advisory triage is on but reported nothing today: no threat-intel",
-			"  mail arrived, or it failed. The digest run log says which.", ""}
+			"  mail arrived, or it failed. The digest run log says which.", "")
 	}
-	lines := []string{advHeading + " - " + advSummary(rep), rule68}
+	lines := []string{advHeading + " - " + advSummary(rep) + recheckSummary(data), rule68}
+	lines = append(lines, recheckText(data)...)
 	for _, a := range advResults(rep) {
 		lines = append(lines, advRowText(a, "")...)
 	}

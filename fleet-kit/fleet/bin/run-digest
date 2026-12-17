@@ -432,11 +432,14 @@ say "brief: rendering $KIND"
 # The weekly's FLEET ADVISORIES rolls up the dailies' triage reports. They
 # are in the real state folder, which a dry run's enriched file is not; the
 # brief only reads them.
-WEEK_ARGS=()
-[ "$KIND" = weekly ] && WEEK_ARGS=(--advisories-dir "$FLEET_HOME/state" --week-days "${WEEKLY_DAYS:-7}")
-"$FLEET_CODE/bin/cti-brief" "--$KIND" ${WEEK_ARGS[@]+"${WEEK_ARGS[@]}"} \
+BRIEF_ARGS=()
+[ "$KIND" = weekly ] && BRIEF_ARGS=(--advisories-dir "$FLEET_HOME/state" --week-days "${WEEKLY_DAYS:-7}")
+# The daily heads FLEET ADVISORIES with what run-iocrecheck has seen on our
+# hosts since triage: the real run's result, read only, even on a dry run.
+[ "$KIND" = daily ] && BRIEF_ARGS=(--ioc-recheck "$FLEET_HOME/state/ioc-recheck-latest.json")
+"$FLEET_CODE/bin/cti-brief" "--$KIND" ${BRIEF_ARGS[@]+"${BRIEF_ARGS[@]}"} \
   --enriched "$ENRICHED" --out "$HTML" --text-out "$TXT" || fail "brief lane failed"
-SUBJECT=$("$FLEET_CODE/bin/cti-brief" "--$KIND" ${WEEK_ARGS[@]+"${WEEK_ARGS[@]}"} --subject-only --enriched "$ENRICHED")
+SUBJECT=$("$FLEET_CODE/bin/cti-brief" "--$KIND" ${BRIEF_ARGS[@]+"${BRIEF_ARGS[@]}"} --subject-only --enriched "$ENRICHED")
 
 # ── 4. send ──────────────────────────────────────────────────────────────────
 say "send: $SUBJECT"

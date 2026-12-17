@@ -45,7 +45,7 @@ func main() {
 	os.Exit(run(os.Args[1:], brief.EnvFromOS(), os.Getenv("TRIAGE_ENABLED"), time.Now(), os.Stdout, os.Stderr))
 }
 
-const usage = "usage: cti-brief --enriched FILE [--daily | --weekly [--advisories-dir DIR] [--week-days N]] [--subject-only | --counts] [--out FILE] [--text-out FILE]"
+const usage = "usage: cti-brief --enriched FILE [--daily [--ioc-recheck FILE] | --weekly [--advisories-dir DIR] [--week-days N]] [--subject-only | --counts] [--out FILE] [--text-out FILE]"
 
 func run(args []string, env brief.Env, triage string, now time.Time, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("cti-brief", flag.ContinueOnError)
@@ -60,7 +60,12 @@ func run(args []string, env brief.Env, triage string, now time.Time, stdout, std
 	advDir := fs.String("advisories-dir", "",
 		"weekly: the folder holding the dailies' enriched-DAY-advisories.json (default: the --enriched file's)")
 	weekDays := fs.Int("week-days", 7, "weekly: how many days, up to yesterday, FLEET ADVISORIES rolls up")
+	recheck := fs.String("ioc-recheck", "", "daily: run-iocrecheck's result (ioc-recheck-latest.json); its sightings since triage head FLEET ADVISORIES")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *recheck != "" && *weekly {
+		_, _ = fmt.Fprintln(stderr, "cti-brief: --ioc-recheck goes with the daily")
 		return 2
 	}
 	if *weekDays < 1 || *weekDays > 31 {
@@ -103,6 +108,9 @@ func run(args []string, env brief.Env, triage string, now time.Time, stdout, std
 		return 0
 	}
 	brief.Prepare(data, *enriched, kind, strings.TrimSpace(triage) == "1", now)
+	if kind == "daily" {
+		brief.SetIOCRecheck(data, *recheck, now)
+	}
 	if kind == "weekly" && (*advDir != "" || *weekDays != 7) {
 		dir := *advDir
 		if dir == "" {

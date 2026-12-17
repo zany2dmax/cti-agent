@@ -1185,3 +1185,59 @@ func TestTheADVMarkIsKeyedOnTheMessageID(t *testing.T) {
 		t.Errorf("the look-alike rows should keep the plain dash:\n%s", html)
 	}
 }
+
+// run-iocrecheck's sightings head the daily's FLEET ADVISORIES: only what
+// was noticed since about the last brief, escaped, never a link; a stale
+// re-check says so (2026-12-16).
+func TestSightingsSinceTriageHeadTheDaily(t *testing.T) {
+	now := time.Date(2026, 12, 16, 6, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "ioc-recheck-latest.json")
+	write := func(body string) {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-16T02:45:00Z","since_triage":[
+		{"value":"c2.example","type":"domain","hosts_seen_on":2,"hosts_before":0,"noticed":"2026-12-15T22:45:00Z",
+		 "advisories":[{"day":"2026-12-12","subject":"Vendor flash <b>","message_id":"m1"}]},
+		{"value":"late.example","type":"domain","hosts_seen_on":1,"hosts_before":0,"noticed":"2026-12-15T00:30:00Z"},
+		{"value":"old.example","type":"domain","hosts_seen_on":1,"hosts_before":0,"noticed":"2026-12-14T23:45:00Z"},
+		{"value":"bad.example","type":"domain","hosts_seen_on":1,"hosts_before":0,"noticed":"yesterday"}]}`)
+	d := advData(t, true, true, "daily")
+	SetIOCRecheck(d, path, now)
+	txt := strings.Join(advisoriesText(d), "\n")
+	// 29.5h back is shown (a late digest), 30.25h back is not.
+	mustContain(t, txt, "1 worth a look, 2 seen on our hosts since triage")
+	mustContain(t, txt, "late[.]example")
+	mustNotContain(t, txt, "bad[.]example")
+	mustContain(t, txt, `SEEN SINCE TRIAGE: c2[.]example (domain) now on 2 host(s), was 0; noticed 2026-12-15 22:45 UTC. From "Vendor flash <b>" (2026-12-12).`)
+	mustNotContain(t, txt, "old[.]example")
+	mustNotContain(t, txt, "c2.example")
+	if a, b := strings.Index(txt, "SEEN SINCE TRIAGE"), strings.Index(txt, "SEEN ON OUR HOSTS"); a < 0 || b < 0 || a > b {
+		t.Errorf("the re-check's sighting (%d) must come before today's (%d)", a, b)
+	}
+	html := advisoriesSection(d)
+	mustContain(t, html, "Vendor flash &lt;b&gt;")
+	mustNotContain(t, html, "<a ")
+
+	// No triage report today, the sighting still shows.
+	d = advData(t, false, true, "daily")
+	SetIOCRecheck(d, path, now)
+	mustContain(t, strings.Join(advisoriesText(d), "\n"), "SEEN SINCE TRIAGE: c2[.]example")
+
+	// Indicators the re-check left unchecked are a blind spot the brief names.
+	write(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-16T02:45:00Z","over_cap":40,"lookups_failed":2,"since_triage":[]}`)
+	d = advData(t, true, true, "daily")
+	SetIOCRecheck(d, path, now)
+	mustContain(t, strings.Join(advisoriesText(d), "\n"),
+		"Indicator re-check: 40 not looked up again (over the lookup cap; the oldest go first); 2 lookup(s) failed.")
+
+	// A re-check that stopped running says so; a missing one says nothing.
+	write(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-14T02:45:00Z","since_triage":[]}`)
+	d = advData(t, true, true, "daily")
+	SetIOCRecheck(d, path, now)
+	mustContain(t, strings.Join(advisoriesText(d), "\n"), "The indicator re-check last ran at 2026-12-14 02:45 UTC")
+	d = advData(t, true, true, "daily")
+	SetIOCRecheck(d, filepath.Join(t.TempDir(), "absent.json"), now)
+	mustNotContain(t, strings.Join(advisoriesText(d), "\n"), "re-check")
+}

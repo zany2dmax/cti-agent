@@ -14,7 +14,7 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | Lane | What it is | Units |
 |---|---|---|
 | [`checkin`](#checkin) | The orchestrator's heartbeat: one /checkin beat of the Claude Code agent that watches the other lanes. | checkin, credcheck |
-| [`digest`](#digest) | The daily threat-intel digest: read the CTI mail, enrich every CVE with exposure on our hosts, and send the brief; on Mondays, the weekly rollup. | digest, weekly |
+| [`digest`](#digest) | The daily threat-intel digest: read the CTI mail, enrich every CVE with exposure on our hosts, and send the brief; on Mondays, the weekly rollup. | digest, weekly, iocrecheck |
 | [`scout`](#scout) | Poll advisory feeds for CVEs the mail has not mentioned yet, to feed the digest. | scout |
 | [`patchtuesday`](#patchtuesday) | The monthly Microsoft Patch Tuesday synopsis, with exposure on our hosts. Run by hand for now; its timer is off on purpose. | patchtuesday |
 | [`appscan`](#appscan) | The weekly application-security report from the web app scanner's results, with Jira tickets per application. | appscan, appaudit |
@@ -57,8 +57,9 @@ The daily threat-intel digest: read the CTI mail, enrich every CVE with exposure
 |---|---|---|---|
 | `cti-agent-digest` | `run-digest daily --for-real` | `*-*-* 06:00:00`, catches up after downtime | 60 min |
 | `cti-agent-weekly` | `run-digest weekly --for-real` | `Mon *-*-* 07:00:00`, catches up after downtime | 60 min |
+| `cti-agent-iocrecheck` | `run-iocrecheck --for-real` | `*-*-* 02,06,10,14,18,22:45:00`, catches up after downtime | 30 min |
 
-- **Settings in `fleet.d/digest.env`** (with the shared ones in `00-core.env`): `TRIAGE_BLIND_SPOTS`, `TRIAGE_ENABLED`, `TRIAGE_JUDGE_INSTRUCTIONS`, `TRIAGE_JUDGE_MODEL`, `TRIAGE_MAX_PER_RUN`, `TRIAGE_MODEL`, `TRIAGE_READER_INSTRUCTIONS`, `TRIAGE_SENDERS`.
+- **Settings in `fleet.d/digest.env`** (with the shared ones in `00-core.env`): `TRIAGE_BLIND_SPOTS`, `TRIAGE_ENABLED`, `TRIAGE_JUDGE_INSTRUCTIONS`, `TRIAGE_JUDGE_MODEL`, `TRIAGE_MAX_PER_RUN`, `TRIAGE_MODEL`, `TRIAGE_READER_INSTRUCTIONS`, `TRIAGE_RECHECK_DAYS`, `TRIAGE_SENDERS`.
 - **A new setting goes in that file** when its name starts with `DIGEST_CC`, `DIGEST_SKIP_SUBJECTS`, `VM_ALLOW_TO`, `FLEET_ALLOW_TO`, `TRIAGE_`.
 - **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `FALCON_BASE_URL`, `FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `REPORT_REDACTION_SALT`, `TENANT_ID`.
 - **Health report:** none yet (planned for a later 2.x release: the advisory mail read and the CVEs the scanner could not map).

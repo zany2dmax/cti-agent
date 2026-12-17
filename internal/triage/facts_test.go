@@ -3,6 +3,7 @@ package triage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +134,61 @@ func TestIndicatorLookupsAreCapped(t *testing.T) {
 	fs := Gather(context.Background(), src, b.String(), Extract(b.String()), nil, nil, time.Now(), "")
 	if len(src.asked) != maxIndicatorLookups || len(fs.Indicators) != 40 {
 		t.Fatalf("asked %d, listed %d", len(src.asked), len(fs.Indicators))
+	}
+}
+
+// The indicator cap counts lookups made: a link or junk value that is not an
+// indicator must not use up a place. What the cap leaves out is said in a
+// note, and Checked lists every answered lookup, seen or not, for the
+// re-check (2026-12-16).
+func TestIndicatorCapCountsLookupsAndIsReported(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 30; i++ { // defanged, so extracted, but neither an IP nor a domain
+		fmt.Fprintf(&b, " 192[.]0[.]2[.]%d", 300+i)
+	}
+	for i := 0; i < maxIndicatorLookups+3; i++ {
+		b.WriteString(" c2-" + strings.Repeat("a", i+1) + "[.]example")
+	}
+	body := b.String()
+	src := &fakeSource{seen: map[string]int{"c2-a.example": 2}}
+	sheet := Gather(context.Background(), src, body, Extract(body), nil, nil, time.Now(), "")
+	junk := 0
+	for _, i := range sheet.Indicators[:30] {
+		if i.Type == "" && i.Skipped != "" {
+			junk++
+		}
+	}
+	if junk != 30 {
+		t.Fatalf("%d of the first 30 candidates are the unusable values, want 30: the test no longer exercises the cap", junk)
+	}
+	if len(src.asked) != maxIndicatorLookups {
+		t.Fatalf("%d lookups made, want the cap of %d", len(src.asked), maxIndicatorLookups)
+	}
+	notes := CapNotes(sheet)
+	if len(notes) != 1 || !strings.HasPrefix(notes[0], "3 indicator(s) not looked up") {
+		t.Errorf("cap notes = %q, want one line counting the 3 left out", notes)
+	}
+	checked := Checked(sheet)
+	if len(checked) != maxIndicatorLookups {
+		t.Fatalf("Checked has %d, want every one of the %d answered lookups", len(checked), maxIndicatorLookups)
+	}
+	if checked[0].Value != "c2-a.example" || checked[0].Hosts != 2 || checked[0].Type != falcon.IOCDomain {
+		t.Errorf("first checked = %+v, want c2-a.example, domain, 2 hosts", checked[0])
+	}
+}
+
+func TestCheckedLeavesOutFailedAndSkippedLookups(t *testing.T) {
+	sheet := FactSheet{Indicators: []IndicatorFact{
+		{Value: "ok.example", Type: falcon.IOCDomain},
+		{Value: "boom.example", Type: falcon.IOCDomain, Error: "falcon down"},
+		{Value: "later.example", Type: falcon.IOCDomain, Skipped: overCap + " 25 indicator lookups"},
+		{Value: "not one", Skipped: "not a domain, IP or hash Falcon can look up"},
+	}}
+	got := Checked(sheet)
+	if len(got) != 1 || got[0].Value != "ok.example" {
+		t.Errorf("Checked = %+v, want only ok.example", got)
+	}
+	if n := CapNotes(FactSheet{}); n != nil {
+		t.Errorf("an uncapped sheet has notes %q", n)
 	}
 }

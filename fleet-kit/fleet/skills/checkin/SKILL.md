@@ -95,6 +95,7 @@ What you owe the schedule instead is **checking it happened**:
 |---|---|---|
 | Daily digest sent | `$FLEET_CODE/bin/fleet-db was-sent YYYY-MM-DD daily`, with today's date written out (the guard refuses a dollar sign, so a date substitution costs a turn) | Post to the board. Look for a `cti-alert` line first — the cause is probably already there |
 | Weekly sent (Mon) | `$FLEET_CODE/bin/fleet-db was-sent YYYY-MM-DD weekly` | Same |
+| Indicator re-check ran (every 4 hours, at :45; only if `cti-agent-iocrecheck.timer` is on) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-iocrecheck.service --since today --no-pager` | A `NEW SIGHTING:` line: the runner **already** alerted the operator (an `ESCALATION`) and the next daily brief lists it under SEEN SINCE TRIAGE - track it on the board, do not re-escalate. No `[run-iocrecheck]` line in the last 5 hours while the timer is on: post to the board. A `FAILED` count on the `lookups:` line means those indicators read as not seen until a later run works: note it; every lookup failing fails the unit, and its own alert has gone |
 | AppSec report ran (Fri, after 07:30) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-appscan.service --since today --no-pager` | No `[run-appscan] done` line: post to the board. An `AUTH FAILED on N scan(s)` line has **already** alerted the operator - track it, do not re-escalate. `0 notification(s)` is a question, not a quiet week |
 | Domains check ran (Tue, after 08:00) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-domains.service --since today --no-pager` | No `[run-domains] done` line: post to the board. `[REGISTRAR NOT CHECKED]` in the subject: note it; the second Tuesday running, escalate - the GoDaddy token has likely expired. (A box with `DOMAINS_REGISTRAR=none` never shows it: no registrar is configured, on purpose.) `WARNING: lock-down ticket not filed or updated`: post it to the board - the email went, only IT's Jira ticket is behind. Its findings already reached the security team; do not re-send |
 | Owner emails ran (daily, after 07:15) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-appowners.service --since today --no-pager` | No `[run-appowners] done` line: post to the board. `held back` lines: the operator was **already emailed** (a `HOLD`) and the scan is recorded as held, not retried - track it on the board, do not re-send. The same application held two days running means its owner or watcher data is still not fixed: one board line |
@@ -237,6 +238,7 @@ against what the guard counted, so report what you did, not what you meant to.
   "lanes": [
     {"lane": "digest", "state": "ok"},
     {"lane": "weekly", "state": "not_due"},
+    {"lane": "iocrecheck", "state": "ok"},
     {"lane": "mailbox", "state": "ok"},
     {"lane": "appowners", "state": "held", "note": "1 report held; the runner already raised the HOLD"},
     {"lane": "supplier", "state": "ok"},
@@ -263,7 +265,7 @@ against what the guard counted, so report what you did, not what you meant to.
   board for the operator but sent no alert), `escalated` (you sent at least one
   `cti-alert`), or `degraded` (you could not check something: a tool failed or
   a call was refused).
-- `lanes`: **all fourteen, every beat, once each**, in any order. `state` is `ok`
+- `lanes`: **all fifteen, every beat, once each**, in any order. `state` is `ok`
   (ran as it should), `not_due` (its time has not come), `held` (it ran and held
   something back), `failed`, `off` (disabled on purpose, like patchtuesday, or
   listed by `fleet-timers` as off on purpose: those must be `off`), or

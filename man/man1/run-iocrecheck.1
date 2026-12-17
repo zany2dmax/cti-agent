@@ -1,0 +1,153 @@
+.TH RUN-IOCRECHECK 1 "2026-12-16" "cti-agent" "CTI Fleet Manual"
+.SH NAME
+run-iocrecheck \- look recent advisories' indicators up in Falcon again, and tell the operator when one is now on our hosts
+.SH SYNOPSIS
+.B run\-iocrecheck
+.RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.PP
+.B sudo cti\-agent run\-iocrecheck
+.RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.SH DESCRIPTION
+Advisory triage looks each indicator in the threat\-intel mail (a domain, IP
+address or file hash) up in Falcon once, when the advisory arrives. A host
+can meet it days later.
+.B run\-iocrecheck
+runs
+.B cti\-falcon \-\-recheck
+(see
+.BR cti\-falcon (1))
+over every indicator triage looked up today and in the
+.B TRIAGE_RECHECK_DAYS
+days before, and asks Falcon again how many hosts saw each one.
+.PP
+An indicator now seen on more hosts than the most it was ever seen on (at
+triage or an earlier re\-check) is a new sighting. It compares counts, not
+which hosts: if old hosts age out of Falcon and new ones see it, that is
+reported only once the count passes the old most. On a real run:
+.IP \(bu 2
+the operator is told at once through
+.BR cti\-alert (1)
+(an
+.BR ESCALATION :
+mail and the board), with the first three sightings named and each one
+defanged (every dot written
+.BR [.] ),
+so no mail client makes a live link of an attacker's domain;
+.IP \(bu 2
+it is recorded in
+.IR /var/lib/cti\-agent/state/ioc\-recheck.json ,
+so it is reported once, and only a further rise is reported again. It is
+recorded only after the alert has gone out;
+.IP \(bu 2
+the next daily brief lists it at the top of FLEET ADVISORIES, as
+.BR "SEEN SINCE TRIAGE" .
+.PP
+It only reads Falcon. It never blocks, quarantines or adds an indicator
+anywhere; what to do about a sighting is a person's call. Treat each one as
+an incident lead.
+.PP
+It is run by
+.B cti\-agent\-iocrecheck.service
+as
+.B run\-iocrecheck \-\-for\-real
+from
+.BR cti\-agent\-iocrecheck.timer ,
+every 4 hours at :45 (02:45, 06:45, and so on). It holds only the Falcon
+credentials and the Graph ones
+.B cti\-alert
+needs: no model token. Reports written before this release kept only the
+indicators already seen at triage, so the window fills up over its first
+.B TRIAGE_RECHECK_DAYS
+days.
+.SH OPTIONS
+Exactly one of the three is required; with none it prints its usage and
+exits 2 without doing anything.
+.TP
+.B \-\-dry\-run
+Look up and print. Records nothing, sends nothing:
+.B cti\-alert \-\-dry\-run
+shows what it would send. The result goes to
+.IR /var/lib/cti\-agent/dryrun/iocrecheck/ ,
+never
+.IR state/ ,
+so the brief never reads a rehearsal.
+.TP
+.B \-\-for\-real
+Look up, record what was noticed, and alert the operator on a new sighting.
+.TP
+.B \-\-to\-dev
+Look up and record nothing; send the alert to
+.B FLEET_DEV_EMAIL
+only.
+.SH ENVIRONMENT
+.TP
+.B TRIAGE_RECHECK_DAYS
+How many days of advisories to look up again, 1 to 90, in
+.IR /etc/cti\-agent/fleet.d/digest.env .
+Default:\~\fB30\fR.
+.TP
+.B FLEET_DEV_EMAIL
+Where
+.B \-\-to\-dev
+sends, in
+.IR /etc/cti\-agent/fleet.d/00\-core.env .
+.TP
+.B FALCON_BASE_URL
+.TQ
+.B FALCON_CLIENT_ID
+.TQ
+.B FALCON_CLIENT_SECRET
+systemd credentials; see
+.BR cti\-falcon (1).
+.SH FILES
+.TP
+.I /var/lib/cti\-agent/state/enriched\-DAY\-advisories.json
+The daily triage reports it reads; each keeps the indicators triage looked
+up (indicators_checked).
+.TP
+.I /var/lib/cti\-agent/state/ioc\-recheck.json
+What earlier runs noticed (0600). An unreadable one stops the run rather
+than being reset, which would report every sighting again.
+.TP
+.I /var/lib/cti\-agent/state/ioc\-recheck\-latest.json
+The last real run's result (0600), which the daily brief reads.
+.SH EXIT STATUS
+.TP
+.B 0
+It ran, whether or not anything new was seen. (When only the mail fails,
+.B cti\-alert
+still posts to the board, and this counts as sent.)
+.TP
+.B 1
+The re\-check could not run: no Falcon credentials, every lookup refused,
+a broken state file, or a bad
+.BR TRIAGE_RECHECK_DAYS .
+Also when
+.B cti\-alert
+is missing or refuses the call: the sightings are then not recorded, so
+the next run reports them again.
+The unit fails, and its OnFailure alert tells the operator.
+.TP
+.B 2
+No mode given.
+.TP
+.B 75
+A rehearsal found a real run going (the lane lock).
+.SH EXAMPLES
+Rehearse it, recording and sending nothing:
+.PP
+.RS
+.B sudo cti\-agent run\-iocrecheck \-\-dry\-run
+.RE
+.PP
+Turn the timer on, after a dry run looks right:
+.PP
+.RS
+.B sudo systemctl enable \-\-now cti\-agent\-iocrecheck.timer
+.RE
+.SH SEE ALSO
+.BR cti\-falcon (1),
+.BR cti\-triage (1),
+.BR cti\-alert (1),
+.BR run\-digest (1),
+docs/lanes/triage.md.

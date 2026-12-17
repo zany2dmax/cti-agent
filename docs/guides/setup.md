@@ -377,6 +377,7 @@ The rest of the lanes, with the gate before each, are in the table below.
 | 1 | `cti-agent-digest.timer` | the threat-intel daily digest | a dry run you have read end to end |
 | 2 | `cti-agent-weekly.timer` | the threat-intel Monday roll-up | one daily digest delivered successfully |
 | 3 | `cti-agent-scout.timer` | vendor advisory sweep | the digest is stable |
+| 3a | `cti-agent-iocrecheck.timer` | looks the indicators of the last 30 days of advisories up in Falcon again, every 4 hours, and alerts the operator when one is now on our hosts | `TRIAGE_ENABLED=1` and a week of triaged dailies, `sudo cti-agent cti-falcon --check` OK, and one `sudo cti-agent run-iocrecheck --dry-run` read ([the indicator re-check](../lanes/triage.md#looking-indicators-up-again-run-iocrecheck)) |
 | 4 | `cti-agent-checkin.timer` | orchestrator heartbeat | Claude Code installed, budget ceilings set |
 | 4a | `cti-agent-credcheck.timer` | the credential checks, daily 05:30; the heartbeat reads its report | none: read-only. The installer turns it on with the heartbeat's timer |
 | 5 | `cti-agent-patchtuesday.timer` | monthly synopsis | a `--month` replay against an email you already sent. **Leave it disabled for now** and run the lane by hand ([section 11](../lanes/patchtuesday.md#11-the-monthly-patch-tuesday-lane)) |

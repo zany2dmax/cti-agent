@@ -6,6 +6,8 @@
 //	cti-falcon --new-apps 1                # apps first seen today that we never had
 //	cti-falcon --fields                    # the field names of one Discover record, no values
 //	add --json to any of them for JSON
+//	cti-falcon --recheck --reports DIR --out FILE --state FILE [--save-state]
+//	                                       # look recent advisories' indicators up again
 //
 // # WHAT IT IS FOR
 //
@@ -28,6 +30,20 @@
 // systemd credentials (or the environment, for a test). There is deliberately no flag for the secret: a
 // flag lands in shell history and the process list.
 //
+// # --recheck
+//
+// Advisory triage looks each indicator up once, when its advisory arrives.
+// --recheck reads the last --days of daily triage reports from --reports
+// (each keeps the indicators it looked up), asks Falcon again, and reports
+// every indicator now seen on more hosts than the last answer said: at
+// triage, or at an earlier re-check (--state). It writes the result to
+// --out (cti-ioc-recheck/1), and with --save-state records what it noticed,
+// so a sighting is reported once and only a further rise again. Without
+// --save-state it changes nothing on disk but --out: a rehearsal. It only
+// reads Falcon. run-iocrecheck runs it every 4 hours and tells the operator.
+// Exit 0 when nothing new was seen, 3 when something was, 1 on an error
+// (including every lookup failing).
+//
 // Exit 0 when the token and every scope work, 1 when anything fails, 2 on
 // bad usage.
 package main
@@ -45,6 +61,7 @@ import (
 
 	"github.com/zany2dmax/cti-agent/internal/falcon"
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
+	"github.com/zany2dmax/cti-agent/internal/iocrecheck"
 	"github.com/zany2dmax/cti-agent/internal/safelog"
 )
 
@@ -52,6 +69,8 @@ const (
 	exitOK    = 0
 	exitErr   = 1
 	exitUsage = 2
+	// exitNew: --recheck ran and saw an indicator on more hosts than before.
+	exitNew = 3
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -80,22 +99,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fields := fs.Bool("fields", false, "print the field names of one Discover record (no values)")
 	maxRows := fs.Int("max-rows", 0, "stop reading after this many records (default 2000 for --find-app, 10000 for --new-apps)")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
-	timeout := fs.Duration("timeout", 2*time.Minute, "give up after this long (--new-apps: at least 15m)")
+	timeout := fs.Duration("timeout", 2*time.Minute, "give up after this long (--new-apps and --recheck: at least 15m)")
+	recheck := fs.Bool("recheck", false, "look the indicators of the last --days of triage reports up again; report those now seen on more hosts")
+	reports := fs.String("reports", "", "with --recheck: the folder holding the daily triage reports (enriched-DAY-advisories.json)")
+	days := fs.Int("days", iocrecheck.DefaultDays, fmt.Sprintf("with --recheck: how many days of reports, up to today (1-%d)", iocrecheck.MaxDays))
+	maxLookups := fs.Int("max-lookups", iocrecheck.DefaultLookups, fmt.Sprintf("with --recheck: at most this many lookups, newest advisories first (1-%d)", iocrecheck.MaxLookups))
+	outFile := fs.String("out", "", "with --recheck: write the result here (cti-ioc-recheck/1)")
+	stateFile := fs.String("state", "", "with --recheck: what earlier runs noticed; read always, written only with --save-state")
+	saveState := fs.Bool("save-state", false, "with --recheck: record what this run noticed in --state")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "usage: cti-falcon --check | --find-app NAME [--vendor V] [--exact] | --new-apps DAYS | --fields  [--json] [--max-rows N] [--timeout D]")
+		_, _ = fmt.Fprintln(stderr, "usage: cti-falcon --check | --find-app NAME [--vendor V] [--exact] | --new-apps DAYS | --fields  [--json] [--max-rows N] [--timeout D]\n       cti-falcon --recheck --reports DIR --out FILE --state FILE [--save-state] [--days N] [--max-lookups N] [--timeout D]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
 	modes := 0
-	for _, on := range []bool{*check, *findApp != "", *newApps != 0, *fields} {
+	for _, on := range []bool{*check, *findApp != "", *newApps != 0, *fields, *recheck} {
 		if on {
 			modes++
 		}
 	}
 	if modes != 1 || fs.NArg() > 0 || *newApps < 0 || *newApps > 90 || *maxRows < 0 ||
-		((*vendor != "" || *exact) && *findApp == "") {
+		((*vendor != "" || *exact) && *findApp == "") || !recheckFlagsOK(fs, *recheck, *reports, *outFile, *stateFile, *days, *maxLookups, *asJSON) {
 		fs.Usage()
 		return exitUsage
 	}
@@ -108,6 +134,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitErr
 	}
 
+	if *recheck {
+		d := *timeout
+		if d < 15*time.Minute {
+			d = 15 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), d)
+		defer cancel()
+		defer revoke(c, logf)
+		return runRecheck(ctx, c, recheckOpts{reports: *reports, out: *outFile, state: *stateFile, save: *saveState,
+			days: *days, maxLookups: *maxLookups}, stdout, logf)
+	}
 	if *fields {
 		ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 		defer cancel()

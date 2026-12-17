@@ -436,7 +436,7 @@ Where each control lives in the built lane:
    and code raises what it knows (`triage.VerifyJudgement`): installed software
    not known to be fixed is never below "possible", and a host that saw an
    indicator is reported by code whatever the judge said.
-3. **Schema-validated.** The reader's answer must parse as `cti-subjects/2` and
+3. **Schema-validated.** The reader's answer must parse as `cti-subjects/3` and
    the judge's as `cti-judgement/1`, strictly; anything else is a failure for that
    advisory, reported in the section, never an empty result.
 4. **Escaped on render.** `cti-brief` escapes every value and makes nothing a
