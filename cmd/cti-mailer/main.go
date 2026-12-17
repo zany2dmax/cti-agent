@@ -568,6 +568,8 @@ var optional = [][2]string{
 	{"DOM_ALLOW_TO", "--lane dom allowlist; NO fallback - unset means it will not send"},
 	{"VMSCAN_TO", "--lane vmscan recipients; the weekly Qualys VM scan report"},
 	{"VMSCAN_ALLOW_TO", "--lane vmscan allowlist; NO fallback - unset means it will not send"},
+	{"DEFENDER_TO", "--lane defender recipients; Defender for Cloud attack paths, security and IT infrastructure"},
+	{"DEFENDER_ALLOW_TO", "--lane defender allowlist; NO fallback - unset means it will not send"},
 	{"SUPPLIER_TO", "--lane supplier recipients; the supplier-request digest, security team only"},
 	{"SUPPLIER_ALLOW_TO", "--lane supplier allowlist; NO fallback - unset means it will not send"},
 	{"WAS_OWNER_CC", "--lane owner: the security team, copied on every owner email; each address must be at an allowed domain"},

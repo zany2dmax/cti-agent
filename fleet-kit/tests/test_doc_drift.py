@@ -22,7 +22,8 @@ NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven",
            "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
            "twenty-one", "twenty-two", "twenty-three", "twenty-four",
            "twenty-five", "twenty-six", "twenty-seven", "twenty-eight",
-           "twenty-nine", "thirty"]
+           "twenty-nine", "thirty", "thirty-one", "thirty-two", "thirty-three",
+           "thirty-four", "thirty-five"]
 
 
 def binaries():

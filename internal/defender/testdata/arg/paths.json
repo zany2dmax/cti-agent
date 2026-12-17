@@ -1,0 +1,28 @@
+{"count": 1, "data": [
+ {"id": "/subscriptions/11111111-2222-3333-4444-555555555555/providers/Microsoft.Security/locations/eastus/attackPaths/aaaaaaaa-0000-5000-8000-000000000001",
+  "name": "aaaaaaaa-0000-5000-8000-000000000001",
+  "subscriptionId": "11111111-2222-3333-4444-555555555555",
+  "properties": {
+   "attackPathId": "aaaaaaaa-0000-5000-8000-000000000001",
+   "attackPathType": "bbbbbbbb-0000-0000-0000-000000000001",
+   "displayName": "Internet exposed Azure VM with high severity vulnerabilities",
+   "riskLevel": "High",
+   "riskFactors": ["Internet exposure", "Vulnerabilities"],
+   "isPartialAttackPath": false,
+   "target": {"entityName": "VM-WEB-01", "entityType": "microsoft.compute/virtualmachines",
+     "entityIdentifiers": {"azureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourcegroups/rg-web/providers/microsoft.compute/virtualmachines/vm-web-01"}},
+   "entryPoint": {"entityName": "VM-WEB-01", "entityType": "microsoft.compute/virtualmachines",
+     "entityIdentifiers": {"azureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourcegroups/rg-web/providers/microsoft.compute/virtualmachines/vm-web-01"}},
+   "graphComponent": {
+    "entities": [
+     {"entityName": "VM-WEB-01", "entityType": "microsoft.compute/virtualmachines", "entityIdentifiers": {"azureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourcegroups/rg-web/providers/microsoft.compute/virtualmachines/vm-web-01"}},
+     {"entityName": "203.0.113.10", "entityType": "IP address", "entityIdentifiers": {"IPv4Address": "203.0.113.10"}},
+     {"entityName": "vm-web-01-nic", "entityType": "microsoft.network/networkinterfaces", "entityIdentifiers": {"azureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourcegroups/rg-web/providers/microsoft.network/networkinterfaces/vm-web-01-nic"}}
+    ],
+    "insights": [
+     {"title": "exposedToInternet", "additionalData": {"exposedToInternet": {"effectiveRules": [{"destinationPortRanges": ["3389"], "protocolRanges": ["6"], "sourceCidr": ["0.0.0.0/0"]}], "exposureWidth": "high", "type": "InternetExposure"}}},
+     {"title": "highRiskVulnerabilityInsights", "additionalData": {"highRiskVulnerabilityInsights": {"hasHighOrCritical": "true", "maxCvssScore": 9.8}}}
+    ]
+   }
+  }}
+]}

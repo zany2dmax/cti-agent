@@ -124,6 +124,7 @@ escalation rather than run:
 | `$FLEET_CODE/bin/run-appowners` | no | The owner emails, to people outside the company |
 | `$FLEET_CODE/bin/run-domains` | no | The Tuesday domains check; a run advances the week-over-week baseline |
 | `$FLEET_CODE/bin/run-vmscan` | no | The weekly VM scan report |
+| `$FLEET_CODE/bin/run-defender` | no | The Defender for Cloud attack-path email; a real run records the paths as reported |
 | `$FLEET_CODE/bin/run-supplier` | no | The supplier-request lane; it files Jira items |
 | `$FLEET_CODE/bin/run-mailbox-cleanup` | no | Moves mail in a shared mailbox other people read |
 | `$FLEET_CODE/bin/cti-proton` | no | The Proton Mail intake for the digest, through Bridge |
@@ -232,8 +233,8 @@ The `/checkin` skill has the steps. In short:
 
    Handles: `@you` (you), `@operator` (the human), `@ingest`, `@enrich`,
    `@scout`, `@brief`, `@patchtuesday`, `@mailbox`, `@appscan`, `@appowners`,
-   `@domains`, `@vmscan`, `@supplier`, `@proton`, `@mailbrief`, `@mailclean`,
-   `@all`.
+   `@domains`, `@vmscan`, `@defender`, `@supplier`, `@proton`, `@mailbrief`,
+   `@mailclean`, `@all`.
 3. **Check the scheduled work happened**: the skill's table, one journal read
    per lane due.
 4. **Do one substantial thing** from the quiet-beat list below.
@@ -390,6 +391,7 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@proton` | `$FLEET_CODE/bin/cti-proton` | Daily 05:45, before the digest (`cti-agent-proton.timer`) | nobody: feeds the digest |
 | `@mailbrief` | `$FLEET_CODE/bin/run-mailbrief` | Daily 07:00 (`cti-agent-mailbrief.timer`) | `$MAILBRIEF_TO`, the mailbox's owner |
 | `@mailclean` | `$FLEET_CODE/bin/cti-mailclean` | Daily 06:30, before the rollup (`cti-agent-mailclean.timer`) | nobody: the next rollup lists every move |
+| `@defender` | `$FLEET_CODE/bin/run-defender` | Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, worse or closed | `$DEFENDER_TO` |
 <!-- END lane table -->
 
 ### What to know about each
@@ -462,6 +464,17 @@ until the coverage check works, so no run is not a fault, but if the timer is
 disabled ask the operator once whether that is still intended.
 `cti-vmscan --check` says whether the coverage check's inputs work now. A
 `Not run this week:` journal line names the part that could not run.
+
+**Defender for Cloud** (`@defender`). Every 4 hours it reads Microsoft
+Defender for Cloud's attack paths from Azure Resource Graph, read-only, as its
+own app registration (Reader on the management group), and mails
+`$DEFENDER_TO` only when a path is new, reopened, worse (a CVE now on KEV, newly
+vulnerable software, a higher risk) or closed. A run with nothing new sends
+nothing, so no email is normal; a run that could not read Azure exits non-zero
+and the failure alert fires. Its health report lists subscriptions without
+Defender CSPM, where no path can ever show. `cti-defender --check` says whether
+the app can sign in and what it can read. The report never goes to a model and
+the journal line carries counts only; do not quote a VM name or IP on the board.
 
 **Supplier requests** (`@supplier`). It reads new supplier-request mail and
 its request form (never the W-9 or bank files), judges with one model call and

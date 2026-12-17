@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+#
+# run-defender - Microsoft Defender for Cloud attack paths, every 4 hours.
+#
+# cti-defender reads Azure Resource Graph (read-only, as the app
+# cti-agent-defender) and writes a report only when an attack path is new,
+# reopened, worse or closed. This hands it to cti-mailer --lane defender and,
+# once it is sent, records the paths as reported (--commit-state). A run with
+# nothing new sends nothing and only records when it last saw each path.
+#
+# Recipients are DEFENDER_TO, checked against DEFENDER_ALLOW_TO, which has no
+# fallback: unset means the mailer refuses. See cti-mailer(1).
+#
+# USAGE (one of the three is required; with none it prints usage and exits 2)
+#   run-defender --for-real   read, send when something changed, record the paths
+#   run-defender --dry-run    read and render, print the subject, send and record nothing
+#   run-defender --to-dev     test send: FLEET_DEV_EMAIL only, [DEV TEST] subject;
+#                             records nothing, so the real run still reports the paths
+#
+# The lane health report (reports/health/defender.json) is written by every
+# real run: subscriptions without Defender CSPM, paths whose VM was not found,
+# a KEV catalog that could not be read; or the error, when Azure could not be
+# read. A failed read exits non-zero, so the unit's failure alert fires: a
+# quiet run never hides a broken one.
+set -euo pipefail
+# shellcheck source=../share/fleet-mode.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../share/fleet-mode.sh"
+
+# Sourced here AND loaded by the binary, as every runner does: the `sudo
+# cti-agent` wrapper passes only the layout variables, so the settings can
+# only arrive through the files FLEET_ENV_FILES names.
+FLEET_HOME="${FLEET_HOME:-$HOME}"
+_inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
+set -a
+# The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
+for _f in ${FLEET_ENV_FILES:-}; do
+  # shellcheck source=/dev/null
+  if [ -f "$_f" ]; then . "$_f"; fi
+done
+set +a
+# Secrets systemd provided as credentials: drop the environment copy (fleet-mode.sh).
+fleet_secrets_from_credentials
+[ -n "$_inj_home" ] && FLEET_HOME="$_inj_home"
+[ -n "$_inj_code" ] && FLEET_CODE="$_inj_code"
+FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
+export FLEET_HOME FLEET_CODE
+STATE="$FLEET_HOME/state"
+
+fail() { echo "[run-defender] error: $*" >&2; exit 1; }
+log()  { echo "[run-defender] $*" >&2; }
+
+DRY=""
+REAL=""
+TODEV=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)  DRY="--dry-run" ;;
+    --for-real) REAL=1 ;;
+    --to-dev)   TODEV=1 ;;
+    *)          fail "unknown argument: $1 (only --dry-run, --for-real and --to-dev are accepted)" ;;
+  esac
+  shift
+done
+fleet_require_mode run-defender "$DRY" "$REAL" "$TODEV" allow-dev
+if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
+fi
+
+DEFENDER="$FLEET_CODE/bin/cti-defender"
+MAILER="$FLEET_CODE/bin/cti-mailer"
+[ -x "$DEFENDER" ] || fail "cti-defender not found at $DEFENDER - rerun the installer"
+[ -x "$MAILER" ] || fail "cti-mailer not found at $MAILER - rerun the installer"
+
+mkdir -p "$STATE"
+chmod 0700 "$STATE" 2>/dev/null || true
+
+# One run of this lane at a time; a dry run or test send refuses while a run
+# is active instead of waiting (see fleet_lock in fleet-mode.sh).
+if [ -n "$REAL" ]; then
+  fleet_lock defender real || fail "another run of run-defender is still going - this one did not start"
+else
+  fleet_lock defender dry
+fi
+
+# A dry run or test send has its own files, under $FLEET_HOME/dryrun/defender/,
+# and never writes the state or the health report: a rehearsal must not mark
+# a path as reported that the real run has not sent.
+OUTDIR="$STATE"
+HEALTH="$FLEET_HOME/reports/health/defender.json"
+if [ -z "$REAL" ]; then
+  OUTDIR="$(fleet_dryrun_dir defender)" || fail "no rehearsal directory - nothing was run"
+  HEALTH="$OUTDIR/defender-health.json"
+else
+  mkdir -p "$FLEET_HOME/reports/health"
+  chmod 0700 "$FLEET_HOME/reports/health" 2>/dev/null || true
+fi
+
+STAMP="$(date -u +%Y-%m-%dT%H%M)"
+HTML="$OUTDIR/defender-$STAMP.html"
+TXT="$OUTDIR/defender-$STAMP.txt"
+SUBJFILE="$OUTDIR/defender-subject-$STAMP.txt"
+NEXT="$OUTDIR/defender-state-$STAMP.json"
+# Mode set before anything is written: the report names VMs and public IPs.
+: > "$HTML"; chmod 0600 "$HTML"
+: > "$TXT";  chmod 0600 "$TXT"
+rm -f "$SUBJFILE" "$NEXT"
+
+"$DEFENDER" --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" \
+  --state "$STATE/defender-paths.json" --state-out "$NEXT" --health-out "$HEALTH" \
+  || fail "cti-defender exited non-zero (check outbound 443 to login.microsoftonline.com and management.azure.com, and the app's secret)"
+
+if [ ! -s "$SUBJFILE" ]; then
+  log "nothing new, worse or closed - no email"
+  if [ -n "$REAL" ]; then
+    "$DEFENDER" --state "$STATE/defender-paths.json" --commit-state "$NEXT" \
+      || fail "could not record the paths as seen"
+  fi
+  rm -f "$NEXT" "$HTML" "$TXT" "$SUBJFILE"
+  log "done"
+  exit 0
+fi
+SUBJECT="$(head -n 1 "$SUBJFILE")"
+log "subject: $SUBJECT"
+
+if [ -n "$TODEV" ]; then
+  # FLEET_DEV_EMAIL only. DEFENDER_TO / DEFENDER_ALLOW_TO are not consulted,
+  # so a test works before the lane's audience is configured.
+  # shellcheck disable=SC2086
+  "$MAILER" --to-dev --html "$HTML" --text "$TXT" --subject "$SUBJECT" $DRY \
+    || fail "test send failed"
+else
+  # shellcheck disable=SC2086
+  "$MAILER" --lane defender --html "$HTML" --text "$TXT" --subject "$SUBJECT" "${DRY:---for-real}" \
+    || fail "send failed - if DEFENDER_TO or DEFENDER_ALLOW_TO is unset the mailer refuses by design"
+  # Sent: only now do the paths count as reported. A failure here is loud:
+  # the next run would mail the same paths again.
+  if [ -n "$REAL" ]; then
+    "$DEFENDER" --state "$STATE/defender-paths.json" --commit-state "$NEXT" \
+      || fail "the email went out but the paths were not recorded - the next run will mail them again"
+  fi
+fi
+rm -f "$NEXT"
+
+if [ -n "$DRY" ]; then
+  log "dry run - nothing was sent or recorded. The rendered report is at $HTML"
+elif [ -n "$TODEV" ]; then
+  log "test send - mailed to FLEET_DEV_EMAIL only, nothing recorded. The rendered report is at $HTML"
+fi
+log "done"

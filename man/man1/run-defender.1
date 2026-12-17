@@ -1,0 +1,91 @@
+.TH RUN-DEFENDER 1 "2026-12-17" "cti-agent 2.1" "CTI Fleet Manual"
+.SH NAME
+run-defender \- Defender for Cloud attack paths every 4 hours: email when a path is new, worse or closed
+.SH SYNOPSIS
+.B run\-defender
+.RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.PP
+.B sudo cti\-agent run\-defender
+.RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.SH DESCRIPTION
+.B run-defender
+runs
+.BR cti\-defender (1),
+which reads Microsoft Defender for Cloud's attack paths from Azure Resource
+Graph (read-only) and writes a report only when a path is new, reopened, worse
+or closed. When there is a report it mails it through
+.BR cti\-mailer (1)
+\-\-lane defender, and only after the send records the paths as reported
+.RB ( "cti\-defender \-\-commit\-state" ).
+A run with nothing new sends nothing and records only when it last saw each
+path. A run that could not read Azure exits non-zero, so the unit's failure
+alert fires; a quiet run never hides a broken one.
+.PP
+Recipients are
+.BR DEFENDER_TO ,
+checked against
+.BR DEFENDER_ALLOW_TO ,
+neither of which has a fallback: unset means the mailer refuses.
+.PP
+It is run by
+.B cti\-agent\-defender.service
+as
+.B run\-defender \-\-for\-real
+from
+.BR cti\-agent\-defender.timer ,
+every 4 hours at 40 minutes past.
+.SH HOW TO RUN
+\fBrun\-defender\fR mails a report, so it has no default: it has to be told how to run. Give exactly one of
+\fB\-\-dry\-run\fR (read and render, print the subject, send and record nothing), \fB\-\-for\-real\fR (send when something changed and record the paths),
+or \fB\-\-to\-dev\fR (a test send to FLEET_DEV_EMAIL only; it may be combined with \fB\-\-dry\-run\fR to rehearse the test send).
+With none it prints a usage message and exits 2 without doing anything, and
+two that contradict each other are refused the same way.
+.SH OPTIONS
+A shell argument, matched exactly. Any other argument is refused.
+.TP
+.B \-\-dry\-run
+Read and render the report, print the subject, send nothing and record
+nothing. Its files go under
+.IR $FLEET_HOME/dryrun/defender/ .
+.TP
+.B \-\-for\-real
+Send the report when something changed, then record the paths as reported,
+and write the lane health report.
+.TP
+.B \-\-to\-dev
+A test send to
+.B FLEET_DEV_EMAIL
+only, with a [DEV TEST] subject. It records nothing, so the real run still
+reports the paths.
+.SH FILES
+.TP
+.I $FLEET_HOME/state/defender-paths.json
+The paths the lane has reported.
+.TP
+.I $FLEET_HOME/reports/health/defender.json
+The lane health report, written by every real run.
+.SH EXIT STATUS
+.TP
+.B 0
+The run finished, with or without a send.
+.TP
+.B 1
+Azure could not be read, the send failed, or the paths could not be recorded
+after a send.
+.TP
+.B 2
+No mode, or two that contradict each other.
+.TP
+.B 75
+A dry run or test send refused because another run of the lane holds the
+lane lock
+.RI ( state/locks/defender.lock ).
+Nothing was done.
+.SH EXAMPLES
+.nf
+sudo cti-agent run-defender --dry-run
+sudo cti-agent run-defender --to-dev
+.fi
+.SH SEE ALSO
+.BR cti\-defender (1),
+.BR cti\-mailer (1)

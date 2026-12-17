@@ -1502,6 +1502,15 @@ if [ "$MODE" != dryrun ]; then
   chmod 0755 "$CODE_DIR/bin/cti-vmscan"
   ok "built $CODE_DIR/bin/cti-vmscan"
 
+  # Defender for Cloud attack paths, read-only from Azure Resource Graph.
+  # Sends through cti-mailer --lane defender, which refuses unless DEFENDER_TO
+  # and DEFENDER_ALLOW_TO are both set, and cannot read Azure until
+  # DEFENDER_CLIENT_ID and DEFENDER_CLIENT_SECRET are stored, so installing it
+  # does not arm it.
+  ( cd "$AGENT_SRC" && go build -ldflags "$LDFLAGS" -o "$CODE_DIR/bin/cti-defender" ./cmd/cti-defender )
+  chmod 0755 "$CODE_DIR/bin/cti-defender"
+  ok "built $CODE_DIR/bin/cti-defender"
+
   # Supplier-request lane: judge each new supplier request, file a Kanban item
   # for the critical or unsure ones, and email one digest. Sends through
   # cti-mailer --lane supplier, which refuses unless SUPPLIER_TO and
@@ -1941,7 +1950,7 @@ for p in "$CODE_DIR/bin/cti-alert" "$CODE_DIR/bin/cti-budget" \
          "$CODE_DIR/bin/cti-kev" "$CODE_DIR/bin/cti-sanitize" "$CODE_DIR/bin/cti-podprobe" "$CODE_DIR/bin/cti-falcon" "$CODE_DIR/bin/cti-triage" \
          "$CODE_DIR/bin/cti-patchtuesday" \
          "$CODE_DIR/bin/cti-mailbox" "$CODE_DIR/bin/cti-mailer" "$CODE_DIR/bin/cti-audit" \
-         "$CODE_DIR/bin/cti-jira" "$CODE_DIR/bin/cti-appscan" "$CODE_DIR/bin/cti-vmscan" "$CODE_DIR/bin/cti-supplier" \
+         "$CODE_DIR/bin/cti-jira" "$CODE_DIR/bin/cti-appscan" "$CODE_DIR/bin/cti-vmscan" "$CODE_DIR/bin/cti-defender" "$CODE_DIR/bin/cti-supplier" \
          "$CODE_DIR/bin/cti-appreport" "$CODE_DIR/bin/cti-domains" \
          "$CODE_DIR/bin/cti-enrich" "$CODE_DIR/bin/cti-brief" "$CODE_DIR/bin/cti-scout" "$CODE_DIR/bin/cti-proton" "$CODE_DIR/bin/cti-mailbrief" "$CODE_DIR/bin/cti-mailclean" "$CODE_DIR/bin/cti-lock" "$CODE_DIR/bin/cti-checkin-check" \
          "$CODE_DIR/bin/checkin-bash-guard" "$CODE_DIR/bin/fleet-trace"; do

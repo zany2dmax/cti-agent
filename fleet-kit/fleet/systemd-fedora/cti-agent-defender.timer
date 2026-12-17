@@ -1,0 +1,15 @@
+[Unit]
+Description=Defender for Cloud attack paths every 4 hours
+
+[Timer]
+# Defender recomputes attack paths a few times a day (design D9). Offset from
+# the scout sweep (:15). Every 4 hours on the system clock; no timezone pin,
+# since the run is not tied to a time of day.
+OnCalendar=*-*-* 00,04,08,12,16,20:40:00
+AccuracySec=5min
+RandomizedDelaySec=300
+Persistent=true
+Unit=cti-agent-defender.service
+
+[Install]
+WantedBy=timers.target

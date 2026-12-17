@@ -78,6 +78,25 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ### Added
 
+- **A Defender for Cloud lane** (`@defender`, `run-defender`, `cti-defender`).
+  Every 4 hours it reads Microsoft Defender for Cloud's attack paths from Azure
+  Resource Graph, read-only, as its own app registration with the Reader role,
+  and mails `DEFENDER_TO` only when a path is new, reopened, worse or closed.
+  Each path leads with its exposure ("RDP 3389/TCP open to any address"),
+  then the VM, its resource group, subscription, public IP, OS, power state
+  and owner tag, then one line per vulnerable package (CVE count, max CVSS,
+  CVEs on CISA KEV, fixed version). "Worse" means a higher risk, a CVE now on
+  KEV or a newly vulnerable package, never a higher CVE count. Azure gives a
+  path no timestamps, so the lane keeps its own first seen in
+  `state/defender-paths.json`. Its health report lists subscriptions without
+  Defender CSPM, where no attack path can show. New settings in
+  `defender.env`: `DEFENDER_TO`, `DEFENDER_ALLOW_TO` (no fallback),
+  `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_MIN_RISK`; new credentials
+  `DEFENDER_CLIENT_ID` and `DEFENDER_CLIENT_SECRET`. Off until `FLEET_LANES`
+  names it and both credentials are stored. Not yet: Jira tickets per path,
+  the Qualys and Falcon cross-checks, and archiving Defender's own
+  notification emails.
+
 - **Triage recommendations use the advisory's own guidance.** The reader now
   copies out, word for word, what each advisory says to do (`mitigations`)
   and what to look for (`detection`), up to three each per item. Code

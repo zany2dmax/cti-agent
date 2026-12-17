@@ -1,0 +1,149 @@
+.TH CTI-DEFENDER 1 "2026-12-17" "cti-agent 2.1" "CTI Fleet Manual"
+.SH NAME
+cti-defender \- report Microsoft Defender for Cloud attack paths from Azure, read-only
+.SH SYNOPSIS
+.B cti-defender
+.B \-\-out
+.I FILE
+.B \-\-text\-out
+.I FILE
+.B \-\-subject\-out
+.I FILE
+.B \-\-state\-out
+.I FILE
+.RB [ \-\-state
+.IR FILE ]
+.RB [ \-\-health\-out
+.IR FILE ]
+.RB [ \-\-expected\-gaps
+.IR FILE ]
+.RB [ \-\-min\-risk
+.IR LEVEL ]
+.RB [ \-\-from
+.IR DIR ]
+.PP
+.B cti-defender \-\-commit\-state
+.I FILE
+.RB [ \-\-state
+.IR FILE ]
+.PP
+.B cti-defender \-\-check
+.PP
+.B sudo cti\-agent cti\-defender
+.RI [ options ]
+.SH DESCRIPTION
+.B cti-defender
+reads Microsoft Defender for Cloud through Azure Resource Graph, as its own app
+registration with the Reader role: every attack path, the
+.B "Update <software>"
+assessments that carry each path's CVEs, the VM's OS, size, power state and
+tags, and the names of the subscriptions and resource groups. It changes
+nothing in Azure. CVEs are checked against the CISA KEV catalog that
+.BR cti-enrich (1)
+keeps.
+.PP
+It compares the paths with its state and writes a report only when a path is
+new, reopened, worse (its risk went up, a CVE on it is now on KEV, or it has a
+newly vulnerable package) or closed (no longer returned). A higher CVE count
+alone is not worse. When nothing changed, the subject file is empty and there
+is nothing to send. Each path in the report leads with its exposure (the open
+port and who can reach it), then where it is and its owner tag, then one line
+per vulnerable package, never every CVE. The portal link is built from the
+IDs.
+.PP
+It sends nothing.
+.BR run-defender
+hands the files to
+.BR cti-mailer (1)
+and runs
+.B \-\-commit\-state
+only after the send, so a path counts as reported once the email went out.
+.SH OPTIONS
+.TP
+.B \-\-check
+Read-only: sign in as the app, count the subscriptions it can read, the attack
+paths and the subscriptions without Defender CSPM (where no attack path can
+show); print counts and exit.
+.TP
+.BI \-\-out " FILE"
+Write the HTML report here.
+.TP
+.BI \-\-text\-out " FILE"
+Write the plain-text report here.
+.TP
+.BI \-\-subject\-out " FILE"
+Write the subject line here. The file is empty when nothing is new, worse or
+closed.
+.TP
+.BI \-\-state " FILE"
+The lane's record of the paths it has reported. Default
+.IR $FLEET_HOME/state/defender-paths.json .
+.TP
+.BI \-\-state\-out " FILE"
+Write the state this report leads to here, for
+.B \-\-commit\-state
+after the send.
+.TP
+.BI \-\-commit\-state " FILE"
+Replace the state with this
+.B \-\-state\-out
+file, after checking it; then exit.
+.TP
+.BI \-\-health\-out " FILE"
+Write the lane health report here: subscriptions without Defender CSPM, paths
+whose VM was not found, and a KEV catalog that could not be read; or the
+error, when Azure could not be read.
+.TP
+.BI \-\-expected\-gaps " FILE"
+The organization's declared gaps (the org pack's expected-gaps.txt).
+.TP
+.BI \-\-min\-risk " LEVEL"
+Report paths at this risk or above: Low, Medium, High or Critical. Default
+.BR DEFENDER_MIN_RISK ,
+else High.
+.TP
+.BI \-\-from " DIR"
+Read saved Resource Graph results from this folder (paths.json,
+assessments.json, vms.json, containers.json, pricings.json; the output of
+.B az graph query
+or a JSON array) instead of Azure, for testing.
+.SH ENVIRONMENT
+.TP
+.BR TENANT_ID ", " DEFENDER_CLIENT_ID ", " DEFENDER_CLIENT_SECRET
+The tenant and the app registration, stored as systemd credentials with
+.BR cti-agent-secrets (1).
+.TP
+.B DEFENDER_SUBSCRIPTIONS
+Subscription IDs to read, comma separated. Unset: every subscription the app
+can read.
+.TP
+.B DEFENDER_MIN_RISK
+The lowest risk to report. Default High.
+.SH FILES
+.TP
+.I $FLEET_HOME/state/defender-paths.json
+Every path seen: first and last seen (Azure gives a path no timestamps), risk,
+host, vulnerable software and KEV CVEs. Mode 0600.
+.TP
+.I $FLEET_HOME/reports/health/defender.json
+The lane health report.
+.SH EXIT STATUS
+.TP
+.B 0
+The report was written (possibly empty), or the check passed.
+.TP
+.B 1
+Azure could not be read, the app can read no subscription, the state file is
+damaged, or a file could not be written.
+.TP
+.B 2
+Usage error.
+.SH EXAMPLES
+.nf
+sudo cti-agent cti-defender --check
+sudo cti-agent run-defender --dry-run
+.fi
+.SH SEE ALSO
+.BR cti-mailer (1),
+.BR cti-agent-secrets (1),
+.BR cti-enrich (1)

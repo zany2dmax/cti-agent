@@ -1516,7 +1516,7 @@ print({{"%u": o.get("u", 0), "%a": o.get("a", format(st.st_mode & 0o7777, "o")),
         r, ran = self._checkin_box(lanes_list=True, extra_env={
             "FLEET_LANES": "checkin,digest,scout,patchtuesday,appscan,appowners,domains,vmscan,supplier,mailbox"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("LANES OFF ON PURPOSE (not in FLEET_LANES): proton mailbrief mailclean.", ran)
+        self.assertIn("LANES OFF ON PURPOSE (not in FLEET_LANES): proton mailbrief mailclean defender.", ran)
 
         # A lane with two units names both, as the verdict lists them.
         r, ran = self._checkin_box(lanes_list=True, extra_env={"FLEET_LANES": "checkin"})
@@ -5237,7 +5237,7 @@ class AuditTrailUnits(unittest.TestCase):
 
     UNITS = KIT / "fleet" / "systemd-fedora"
     WITH = ("alert@", "appowners", "appscan", "digest", "domains", "iocrecheck", "mailbox",
-            "mailbrief", "mailclean", "patchtuesday", "supplier", "vmscan", "weekly")
+            "mailbrief", "mailclean", "patchtuesday", "supplier", "vmscan", "defender", "weekly")
     WITHOUT = ("checkin", "credcheck", "appaudit", "scout", "proton")
 
     def test_the_units_that_change_things_get_the_log_directory(self):

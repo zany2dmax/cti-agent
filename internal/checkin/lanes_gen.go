@@ -21,6 +21,7 @@ var Lanes = []string{
 	"proton",
 	"mailbrief",
 	"mailclean",
+	"defender",
 }
 
 // LaneOf is the lane (the name FLEET_LANES uses) each of Lanes belongs to.
@@ -40,4 +41,5 @@ var LaneOf = map[string]string{
 	"proton":       "proton",
 	"mailbrief":    "mailbrief",
 	"mailclean":    "mailclean",
+	"defender":     "defender",
 }

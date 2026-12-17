@@ -1,0 +1,4 @@
+[{"id": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01",
+  "name": "VM-WEB-01", "resourceGroup": "rg-web", "subscriptionId": "11111111-2222-3333-4444-555555555555", "location": "eastus",
+  "tags": {"environment": "prod"}, "vmSize": "Standard_D2s_v3", "powerState": "PowerState/deallocated",
+  "osName": "Windows Server 2022 Datacenter", "osVersion": "10.0", "osType": "Windows"}]

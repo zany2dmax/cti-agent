@@ -2,3 +2,4 @@
 # Installed as /opt/cti-agent/share/health.list; fleet-health and cti-agent-doctor read it.
 # lane<TAB>unit that writes reports/health/<lane>.json<TAB>hours before it is stale<TAB>gap kinds
 appscan	appaudit	26	not_scanned,pending,held,no_owner,unconfirmed,incomplete,login_failed,unreachable
+defender	defender	9	no_cspm,vm_unresolved,kev_unavailable,unreadable_row

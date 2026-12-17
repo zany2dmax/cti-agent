@@ -105,6 +105,7 @@ What you owe the schedule instead is **checking it happened**:
 | Personal mail rollup sent (daily, after 07:00; only if `mailbrief` is in FLEET_LANES) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-mailbrief.service --since today --no-pager` | no `[mailbrief] sent to` line: escalate once, the owner gets no rollup. `nothing is sorted` or many `not sorted` lines mean the model did not run (binary, credential or Ollama): post to the board; the rollup still went out with every message listed as Not sorted |
 | Mailbox cleanup ran (daily, after 07:00) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-mailbox.service --since today --no-pager` | The no-processing-record count climbing is a possible ingest failure (CLAUDE.md, quiet beats) |
 | VM scan report (weekly, on the timer's day: Monday unless `FLEET_VMSCAN_DAY` sets another; `fleet-timers --all` shows its next run) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-vmscan.service --since today --no-pager` | Nothing today is normal on any other day. On its day (the LAST column of `fleet-timers --all` moved to today), no `[run-vmscan] done` line: post to the board. `[NO RESULT]` in the subject: a scheduled scan had not finished, so the report day may be too early - note it, and the second week running, tell the operator. A `Not run this week:` line names the part that could not run |
+| Defender for Cloud (every 4 hours, `cti-agent-defender.timer`) | `$FLEET_CODE/bin/fleet-journal -u cti-agent-defender.service --since today --no-pager` | A `[run-defender] done` line from the last 5 hours is normal, with or without a send: most runs send nothing. No `done` line since the run before last, or an `error` line: post to the board. A `warn` naming DEFENDER_SUBSCRIPTIONS means a subscription it was told to read is out of reach; tell the operator |
 | Patch Tuesday sent (from the Thursday after Patch Tuesday) | `fleet-db was-sent <YYYY-MM> patchtuesday` | Run by hand for now, so nothing fails loudly if it is forgotten. Not sent: remind the operator once, naming the month (CHEATSHEET.md section 7a) |
 | Timers still enabled | `$FLEET_CODE/bin/fleet-timers --all` | A disabled timer is silent forever. Tell the operator - except a lane `fleet-timers` lists under "Off on purpose" (this box does not run it), `cti-agent-patchtuesday.timer`, which is off on purpose for now, and `cti-agent-vmscan.timer` if the operator has not turned it on yet (if disabled, ask once whether that is still intended) |
 | Credentials still work (once a day) | Read `$FLEET_HOME/reports/credcheck.txt`: `cti-agent-credcheck.timer` writes it at 05:30, one line per check (lane, command, `ok` or `FAIL`, the check's last line), for the lanes this box runs. You do not run the checks: their secrets are not in your unit | A `FAIL` line means that lane's next run will fail or be degraded: one escalation naming the lane and the line, then track it on the board until it reads `ok`. No report, or one not from today: one board line (the credcheck timer is off or failing), and say so in the verdict |
@@ -250,6 +251,7 @@ against what the guard counted, so report what you did, not what you meant to.
     {"lane": "appaudit", "state": "ok"},
     {"lane": "domains", "state": "not_due"},
     {"lane": "vmscan", "state": "not_due"},
+    {"lane": "defender", "state": "ok"},
     {"lane": "patchtuesday", "state": "off"}
   ],
   "credential_checks": "already_today",
@@ -265,7 +267,7 @@ against what the guard counted, so report what you did, not what you meant to.
   board for the operator but sent no alert), `escalated` (you sent at least one
   `cti-alert`), or `degraded` (you could not check something: a tool failed or
   a call was refused).
-- `lanes`: **all fifteen, every beat, once each**, in any order. `state` is `ok`
+- `lanes`: **all sixteen, every beat, once each**, in any order. `state` is `ok`
   (ran as it should), `not_due` (its time has not come), `held` (it ran and held
   something back), `failed`, `off` (disabled on purpose, like patchtuesday, or
   listed by `fleet-timers` as off on purpose: those must be `off`), or

@@ -26,6 +26,7 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | [`proton`](#proton) | Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest. | proton |
 | [`mailbrief`](#mailbrief) | The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge. | mailbrief |
 | [`mailclean`](#mailclean) | Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete. | mailclean |
+| [`defender`](#defender) | Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed. | defender |
 
 ## checkin
 
@@ -244,3 +245,20 @@ Move what the personal mail rollup listed as Junk, a day later, into one folder 
 - **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `PROTON_BRIDGE_PASSWORD`, `PROTON_BRIDGE_USER`.
 - **Credential check,** daily by `run-credcheck`: `cti-mailclean --check`
 - **Health report:** none yet (planned for a later 2.x release: messages kept back, and moves that failed).
+
+## defender
+
+Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed.
+
+- **Handles** on the board: `@defender`
+- **Sends to:** `$DEFENDER_TO`
+
+| Unit | Runs | Schedule | Time limit |
+|---|---|---|---|
+| `cti-agent-defender` | `run-defender --for-real` | `*-*-* 00,04,08,12,16,20:40:00`, catches up after downtime | 15 min |
+
+- **Settings in `fleet.d/defender.env`** (with the shared ones in `00-core.env`): `DEFENDER_ALLOW_TO`, `DEFENDER_MIN_RISK`, `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_TO`.
+- **A new setting goes in that file** when its name starts with `DEFENDER_`.
+- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `TENANT_ID`.
+- **Credential check,** daily by `run-credcheck`: `cti-defender --check`
+- **Health report:** `reports/health/defender.json`, written by `cti-agent-defender`, stale after 9h; gap kinds `no_cspm`, `vm_unresolved`, `kev_unavailable`, `unreadable_row`.

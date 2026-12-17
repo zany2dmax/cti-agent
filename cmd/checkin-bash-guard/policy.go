@@ -23,7 +23,7 @@ import (
 )
 
 var handles = set("@all", "@operator", "@you", "@ingest", "@enrich", "@scout", "@proton", "@mailbrief", "@mailclean", "@brief",
-	"@patchtuesday", "@mailbox", "@appscan", "@appowners", "@domains", "@vmscan", "@supplier")
+	"@patchtuesday", "@mailbox", "@appscan", "@appowners", "@domains", "@vmscan", "@defender", "@supplier")
 
 var boardKinds = set("INFO", "Q", "A", "APPROVE", "P1", "ERROR")
 

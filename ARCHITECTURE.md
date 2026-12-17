@@ -4,7 +4,7 @@ Two pages. The first answers *why would I want this*; the second, *how does it
 actually work*. For the full argument see
 [AGENT-FLEET-PATTERN.md](AGENT-FLEET-PATTERN.md). After them come three
 reference sections for people reading the code: the design decisions that will
-surprise you, the thirty binaries, and the project layout.
+surprise you, the thirty-one binaries, and the project layout.
 
 ---
 
@@ -457,7 +457,7 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 
 ---
 
-## The thirty binaries
+## The thirty-one binaries
 
 | Binary | Run by | Purpose |
 |---|---|---|
@@ -465,6 +465,7 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 | `cti-alert` | systemd `OnFailure=`, and `run-appscan` | Makes a failed unit loud. Always exits 0 — a non-zero exit would mark the *alerter* failed and make `systemctl --failed` misleading |
 | `cti-appscan` | `run-appscan`, weekly | The application-security report for the developers, from the DAST scanner's own completion emails, with the KnowledgeBase fix for each finding. Labels every count *authenticated* or *unauthenticated* scan, because a zero from a scan that never logged in is not the same number. Raises a fault only when a configured credential **failed**, or a scan did not finish. Files no tickets by default: owners get their results by email (`cti-appreport`, `cti-mailer --lane owner`). With `WAS_TICKETS=1` it also writes one ticket per application for `cti-jira --appscan-tickets`, assigned to the owner in `owners.db`, with watchers |
 | `cti-vmscan` | `run-vmscan`, weekly | The Qualys VM scan report. Which scans ran comes from the Qualys API (with each scan's Asset Groups), which should have from every active scan schedule, and host counts from each scan's "Scan Results" notice, matched by scan reference; a scan whose notice was lost is still reported. A schedule that launched nothing is the first thing it says. Then the coverage check: the network team's subnet spreadsheet (read over Graph) against the Asset Groups targeted, by address, with a CSV worksheet. `--fixes-out` writes the sheet's corrections for `cti-jira --vmscan-fixes`, and `--stamp-ticket` names that ticket in the email. Sends nothing itself |
+| `cti-defender` | `run-defender`, every 4 hours | Defender for Cloud attack paths from Azure Resource Graph, read-only, as its own app registration with the Reader role: the exposed VM, its open port and source, its OS, power state and owner tag, and one line per vulnerable package with its CVEs on KEV. Keeps its own first seen (Azure has none) and writes a report only when a path is new, reopened, worse or closed; `--commit-state` after the send records it. Sends nothing itself |
 | `cti-supplier` | `run-supplier`, daily | The supplier-request lane: finds new requests in the shared mailbox (address in To or Cc), reads each one's form (an `.xlsx`; never the tax or bank attachments) and message text, and after a no-tools model has judged each, checks the answer in code (it can only move toward Unsure), files a Kanban item for each Yes or Unsure, and writes one digest. Sends nothing itself; chained to `cti-mailer --lane supplier` |
 | `cti-appreport` | `run-appowners`, daily; `run-appscan` when `WAS_TICKETS=1` and `WAS_ATTACH_REPORT=1`; by hand to test | Fetches the DAST scanner's own per-application report (Qualys WAS: create, poll, download, delete) for the daily owner emails, or as a zip for `cti-jira --appscan-reports` to attach. Writes files only; the report carries the scan account's session cookies, so it is `0600` and deleted after attaching. The scanner is chosen by `APPSCAN_REPORT_PROVIDER` through `appscan.ReportFetcher` |
 | `cti-domains` | `run-domains`, weekly | The domains check: registrar (read-only GoDaddy token, never auth codes), DNS, web, verified TLS, and mail posture by role, diffed against last week's state. Sends nothing; chained to `cti-mailer --lane dom`. `--actions-out` writes the DNS changes for `cti-jira --domains-actions` |
@@ -537,14 +538,14 @@ update.
 `/etc/cti-agent/owners.db` and writes the `owners.json` snapshot `cti-appscan`
 and `cti-mailer --lane owner` read: Go never opens a SQLite file.
 
-All thirty are stdlib-only. `go.mod` has no dependencies, and adding one would make
+All thirty-one are stdlib-only. `go.mod` has no dependencies, and adding one would make
 a C toolchain or a large generated tree a build-time requirement on the
 deployment host. `task sbom` proves it: every `task ship` writes a CycloneDX
 SBOM and fails if a dependency has crept in, and every GitHub Release carries
 one.
 
 ```bash
-task build              # all thirty into bin/
+task build              # all thirty-one into bin/
 task test               # Go tests + Python lane tests
 task ship               # fmt, build, test, lint, scan, gosec, govulncheck, ruff, bandit, shellcheck, then push
 task --list             # everything else
@@ -585,6 +586,7 @@ cmd/cti-agent/                 the agent: mailbox -> CVEs -> scanner -> markdown
 cmd/cti-alert/                 failure alerter, invoked by systemd OnFailure=
 cmd/cti-appscan/               weekly application-security report from DAST email
 cmd/cti-vmscan/                weekly Qualys VM scan report: every scheduled scan, and coverage by address
+cmd/cti-defender/              Defender for Cloud attack paths from Azure, read-only; email when a path changes
 cmd/cti-supplier/              supplier-request lane: find, judge, file Kanban items, digest
 cmd/cti-appreport/             the scanner's own per-application report, for the owner emails
 cmd/cti-triage/                advisory triage: reader, Falcon lookups, judge, FLEET ADVISORIES
@@ -653,7 +655,8 @@ internal/attribution/          the FLEET_ATTRIBUTION / FLEET_REPO_URL credit lin
 internal/report/               markdown report writer, hostname redaction
 internal/triage/               advisory triage: extractor, reader and judge checks, Falcon lookups, the brief section
 internal/iocrecheck/           looks recent advisories' indicators up in Falcon again (cti-falcon --recheck); no model
-internal/defender/             Defender for Cloud attack-path notification parsing
+internal/defender/             Defender for Cloud: attack paths from Resource Graph (join, state, email) and notification parsing
+internal/azure/                read-only Azure client: app-only token and Resource Graph queries
 internal/ticketref/            what a Jira step tells a report: ticket key, action, link (validated)
 internal/safelink/             Proofpoint/redirector unwrapping with a host allowlist
 internal/shellgate/            shell lint: the patterns that make a runner exit quietly
@@ -692,7 +695,7 @@ fleet-kit/update-fedora.sh     cti-agent-update: snapshot, install, roll back on
                                --rollback by hand (snapshots in /var/lib/cti-agent-update)
 fleet-kit/fleet/lanes/         feeds.txt, the feed list cti-scout polls (no code)
 fleet-kit/fleet/bin/           run-digest, run-checkin, run-patchtuesday, run-appscan,
-                               run-appowners, run-vmscan, run-supplier, run-domains, run-mailbrief,
+                               run-appowners, run-vmscan, run-defender, run-supplier, run-domains, run-mailbrief,
                                run-mailbox-cleanup, run-credcheck, run-appaudit, run-iocrecheck, fleet-board, fleet-db, fleet-owners,
                                fleet-journal, fleet-timers, fleet-config
 fleet-kit/fleet/share/         model-lane.sh (the controls every model lane shares),

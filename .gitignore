@@ -47,6 +47,9 @@ config.local.yaml
 # Not output: the owners snapshot both languages' tests read, made from the
 # invented fleet-kit/tests/testdata/app-owners-sample.txt. No real names.
 !internal/appscan/testdata/owners-snapshot.json
+# Not output: Resource Graph rows the defender lane is tested against, in the
+# real shape with every ID, name and address invented.
+!internal/defender/testdata/arg/*.json
 # Not output: the cases internal/sanitize and cti-sanitize are tested against.
 !internal/sanitize/testdata/sanitize-cases.json
 # Not output: the email palette. internal/emailkit embeds it (a clean clone
@@ -173,5 +176,6 @@ app-owners.txt
 /cti-supplier
 /cti-triage
 /cti-vmscan
+/cti-defender
 /fleet-health
 /fleet-trace

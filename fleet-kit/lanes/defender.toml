@@ -1,0 +1,40 @@
+# The defender lane. docs/lane-manifest.md has the schema; scripts/lanes --write
+# generates its systemd unit(s) from this file. Edit here, never the unit.
+lane = "defender"
+handles = ["@defender"]
+summary = "Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed."
+# Settings whose names start with these live in this lane's fleet.d file
+# (scripts/settings-manifest); the longest matching prefix wins.
+setting_prefixes = ["DEFENDER_"]
+
+# Run daily by run-credcheck (the checkin lane's credcheck unit), which
+# writes the result where the beat reads it: would this lane get past its logins?
+credential_checks = ["cti-defender"]
+
+# The lane health report (internal/health): every subscription the app can
+# read should have Defender CSPM, every path's VM should resolve, and the KEV
+# catalog should be read. Written by every real run, every 4 hours.
+[health]
+written_by = "defender"
+fresh_hours = 9
+kinds = ["no_cspm", "vm_unresolved", "kev_unavailable", "unreadable_row"]
+
+# The orchestrator's lane table row (fleet-kit/fleet/CLAUDE.md, generated).
+[orchestrator]
+order = 13
+runs = "`$FLEET_CODE/bin/run-defender`"
+when = "Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, worse or closed"
+sends_to = "`$DEFENDER_TO`"
+
+[[unit]]
+name = "defender"
+description = "CTI Defender for Cloud attack paths (read-only Azure Resource Graph; email when a path is new, worse or closed)"
+exec = "/opt/cti-agent/bin/run-defender --for-real"
+timeout = 900
+nice = 10
+audit_log = true
+
+[unit.timer]
+description = "Defender for Cloud attack paths every 4 hours"
+on_calendar = "*-*-* 00,04,08,12,16,20:40:00"
+persistent = true

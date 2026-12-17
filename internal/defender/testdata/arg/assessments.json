@@ -1,0 +1,24 @@
+[
+ {"id": "x1", "properties": {
+   "displayName": "Update examplesoft",
+   "metadata": {"recommendationCategory": "SoftwareUpdate"},
+   "additionalData": {"SoftwareName": "examplesoft", "SoftwareVendor": "example", "FixedVersion": "2.0.1", "MaxCvssScore": "9.8",
+     "CvesDetails": "[{\"CveId\":\"CVE-2099-0001\",\"Severity\":\"Critical\",\"Tags\":[]},{\"CveId\":\"CVE-2099-0002\",\"Severity\":\"High\",\"Tags\":[]},{\"CveId\":\"CVE-2099-0002\",\"Severity\":\"High\",\"Tags\":[]}]"},
+   "resourceDetails": {"ResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"},
+   "risk": {"attackPathsReferences": ["aaaaaaaa-0000-5000-8000-000000000001"]},
+   "status": {"code": "Unhealthy", "firstEvaluationDate": "2099-01-02T03:04:05.1234567Z"}}},
+ {"id": "x2", "properties": {
+   "displayName": "Update otherlib",
+   "metadata": {"recommendationCategory": "SoftwareUpdate"},
+   "additionalData": {"SoftwareName": "otherlib", "SoftwareVendor": "otherlib", "MaxCvssScore": "7.5",
+     "CvesDetails": "[{\"CveId\":\"CVE-2099-0003\",\"Severity\":\"High\",\"Tags\":[]},{\"CveId\":\"not-a-cve\",\"Severity\":\"High\"}]"},
+   "resourceDetails": {"ResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"},
+   "risk": {},
+   "status": {"code": "Unhealthy"}}},
+ {"id": "x3", "properties": {
+   "displayName": "EDR solution should be installed on Virtual Machines",
+   "metadata": {"recommendationCategory": "Unknown"},
+   "additionalData": {"EdrsFound": "MDE,Crowdstrike"},
+   "resourceDetails": {"ResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"},
+   "status": {"code": "Healthy"}}}
+]

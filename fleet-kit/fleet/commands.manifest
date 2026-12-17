@@ -125,6 +125,24 @@ sub: check | exit 0 to proceed, 3 to skip this beat
 sub: record | record a beat after it ran
 sub: status | what it would do and why
 
+command: cti-defender
+about: Read Defender for Cloud attack paths from Azure Resource Graph (read-only) and render a report when a path is new, worse or closed
+runs: local
+risk: --commit-state writes
+risk: --state-out writes
+risk: --health-out writes
+flag: --check | read-only: sign in as the app, count the subscriptions it can read, the attack paths, and the subscriptions without Defender CSPM (where no path can show); print counts and exit
+flag: --out FILE | write the HTML report here
+flag: --text-out FILE | write the plain-text report here
+flag: --subject-out FILE | write the subject line here; the file is empty when nothing is new, worse or closed (nothing to send)
+flag: --state FILE | the lane's record of the paths it has reported (default $FLEET_HOME/state/defender-paths.json)
+flag: --state-out FILE | write the state this report leads to here, for --commit-state after the send
+flag: --commit-state FILE | replace the state with this --state-out file (validated), after the send; then exit
+flag: --health-out FILE | write the lane health report here: subscriptions without Defender CSPM, paths whose VM was not found, a KEV catalog that could not be read
+flag: --expected-gaps FILE | the organization's declared gaps (the org pack's expected-gaps.txt, installed)
+flag: --from DIR | read saved Resource Graph results from this folder (paths.json, assessments.json, vms.json, containers.json, pricings.json; az graph query output or a JSON array) instead of Azure, for testing
+flag: --min-risk STRING | report paths at this risk or above: Low, Medium, High or Critical (default DEFENDER_MIN_RISK, else High)
+
 command: cti-domains
 about: Probe the domain inventory and render the weekly report
 runs: local
@@ -514,6 +532,14 @@ flag: --no-ai | with --dry-run or --to-dev: skip every model call (the advisory 
 flag: --for-real | send the digest and record it
 sub: daily | the morning digest
 sub: weekly | the Monday weekly
+
+command: run-defender
+about: Defender for Cloud attack paths every 4 hours: email when a path is new, worse or closed
+runs: effect
+modes: --dry-run --for-real --to-dev
+flag: --dry-run | read and render, print the subject, send and record nothing
+flag: --for-real | send when something changed and record the paths as reported
+flag: --to-dev | test send to FLEET_DEV_EMAIL only; records nothing
 
 command: run-domains
 about: Weekly domains check: probe, render, file the lock-down ticket, send
