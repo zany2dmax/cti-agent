@@ -26,6 +26,16 @@ is real, not before. Finished work moves out of this file into
   real Nos into Unsure items. It needs a body with signatures and quoted
   history stripped, or a narrower word list for the body, and an eval run,
   before it is switched on.
+- **One invented org in every example (3.0)** (from the test audit,
+  2026-12-22). The examples don't agree on a made-up organization: some use
+  `Example Industries` and `SEC-123`, others a two-letter org label and
+  ticket keys with that prefix. Pick one invented org name and one ticket
+  prefix and use them everywhere: the tests (Go and Python), comments in the
+  code, the docs and man pages, and the example settings in
+  `fleet-kit/fleet/fleet.d.example/`. Then add a rule to the hygiene test so
+  the old label can't come back. Repo-wide and mechanical, with no change in
+  behavior; it waits for 3.0 because it touches the shipped example
+  settings and nearly every test file at once.
 
 ## Interfaces
 
