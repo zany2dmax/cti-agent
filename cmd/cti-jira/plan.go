@@ -156,6 +156,10 @@ func previewUpdate(ctx context.Context, c *jira.Client, issue jira.Issue,
 	prev, _ := storedState(ctx, c, issue.Key, f.CVE)
 	plan := planUpdate(issue, prev, f, now)
 	s := plan.describe(f)
+	tier, why := jira.CVETier(f)
+	if r := raiseIfDue(ctx, c, prio, issue, tier, why, false); r != "" {
+		s += "; " + r
+	}
 	if plan.kind == planComment {
 		if title, _ := jira.Retitle(issue.Fields.Summary, prev, f); title != "" {
 			s += "; WOULD RETITLE: " + safelog.Line(title)

@@ -149,6 +149,7 @@ func doVMScanFixes(ctx context.Context, c *jira.Client, cfg config.Config,
 			Summary:     vmscanFixesSummary(ff, now),
 			Description: vmscanFixesBody(ff, now),
 			Labels:      []string{"cti-agent", vmscanFixesLabel},
+			Priority:    prio.Name(vmscanTier),
 		})
 		var cont *jira.ContinuationError
 		if errors.As(err, &cont) {
@@ -159,6 +160,7 @@ func doVMScanFixes(ctx context.Context, c *jira.Client, cfg config.Config,
 			ref("error", nil, "Jira refused to create it")
 			return die("creating the spreadsheet ticket: %s", safelog.Line(err.Error()))
 		}
+		logPriority(res)
 		if err := c.SetProperty(ctx, res.Key, vmscanFixesPropKey, st); err != nil {
 			logf("WARNING: could not record the list on %s - next week will comment again: %s",
 				res.Key, safelog.Line(err.Error()))

@@ -152,6 +152,11 @@ func doDefenderPaths(ctx context.Context, c *jira.Client, cfg config.Config,
 		}
 		plan, why := planDefender(open, prev, closed, hash)
 		logf("defender: %s: %s", id, why)
+		// Priority apart from the comment plan; a closed path is never raised.
+		if open != nil && tp != nil && (!forReal || gateErr == nil) {
+			tier, twhy := jira.DefenderTier(tp.Risk, tp.Urgent)
+			raiseIfDue(ctx, c, prio, *open, tier, twhy, forReal)
+		}
 		if plan == defNothing {
 			if open == nil {
 				refs.Paths[id] = ref("none", "")
@@ -168,7 +173,8 @@ func doDefenderPaths(ctx context.Context, c *jira.Client, cfg config.Config,
 			if plan == defCreate {
 				created++
 				refs.Paths[id] = ref("would-create", "")
-				fmt.Println(defenderSummary(*tp))
+				tier, _ := jira.DefenderTier(tp.Risk, tp.Urgent)
+				fmt.Println(defenderSummary(*tp) + " (priority " + priorityWords(tier) + ")")
 				fmt.Println(defenderBody(*tp, tf.KEVUnavailable, now))
 			} else {
 				refs.Paths[id] = ref("would-comment", "")
@@ -186,10 +192,11 @@ func doDefenderPaths(ctx context.Context, c *jira.Client, cfg config.Config,
 			if tp.Urgent {
 				labels = append(labels, defenderUrgentLabel)
 			}
+			tier, _ := jira.DefenderTier(tp.Risk, tp.Urgent)
 			res, err := c.CreateIssue(ctx, jira.IssueRequest{
 				ProjectKey: project, IssueType: cfg.DefenderIssueType(),
 				Summary: defenderSummary(*tp), Description: defenderBody(*tp, tf.KEVUnavailable, now),
-				Labels: labels,
+				Labels: labels, Priority: prio.Name(tier),
 			})
 			var cont *jira.ContinuationError
 			if errors.As(err, &cont) {
@@ -202,6 +209,7 @@ func doDefenderPaths(ctx context.Context, c *jira.Client, cfg config.Config,
 				return
 			}
 			created++
+			logPriority(res)
 			if err := c.SetProperty(ctx, res.Key, defenderPropKey, st); err != nil {
 				logf("WARNING: could not record the facts on %s - the next run will comment: %s", res.Key, safelog.Line(err.Error()))
 			}

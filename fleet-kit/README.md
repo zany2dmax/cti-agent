@@ -1750,6 +1750,17 @@ the Jira permission "Transition issues". Rehearse with `cti-jira
 --appscan-test <id> --for-real`, then `--appscan-close-test CR-NNN` (preview)
 and `--for-real`. Detail: [RUNBOOK 11f](../docs/lanes/appscan.md#11f-the-weekly-application-security-lane).
 
+**Ticket priority follows the finding.** `JIRA_PRIORITY_CRITICAL`, `_HIGH`,
+`_MEDIUM` and `_LOW` in `00-core.env` name the project's priority for each of
+four tiers: CVE tickets by KEV, CVSS and QDS; AppSec tickets by the worst
+finding; Defender tickets by the path's risk (critical with a CVE on KEV); the
+domains ticket medium, the VM scan ticket low. Unset tiers are filed without a
+priority, and a priority Jira refuses is dropped, never the ticket. The fleet
+raises a priority it set when the finding gets worse (`JIRA_PRIORITY_RAISE`,
+default 1), never lowers one, and never changes one a person set.
+`cti-jira --check` lists the names each project offers. Detail: `cti-jira(1)`,
+PRIORITY.
+
 ### What the email says
 
 - **Open counts, not lifecycle totals.** Qualys reports both and they differ by

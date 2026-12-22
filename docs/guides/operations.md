@@ -129,7 +129,21 @@ label-based duplicate check catches it.
 **Then check by hand what the API cannot tell you:** does the ticket appear in
 the queue your team actually works from? A JSM project can accept an issue over
 the plain issue API and leave it out of the agent queues, and that is invisible
-from the command's point of view. Close and delete the ticket when done.
+from the command's point of view. If `JIRA_PRIORITY_*` is set, check that the
+test ticket has the low tier's priority (`JIRA_PRIORITY_LOW`): a service desk
+automation that sets priority from Impact and Urgency would overwrite it, and
+only a real ticket shows that. Close and delete the ticket when done.
+
+### Ticket priority (optional)
+
+Set `JIRA_PRIORITY_CRITICAL`, `_HIGH`, `_MEDIUM` and `_LOW` in `00-core.env`
+to the names the project's priority scheme uses (CR: `Critical`, `High`,
+`Medium`, `"Normal (Low)"`). `cti-jira --check` lists what every project the
+fleet files into offers, and marks a name it does not offer with `<-`; tickets
+there are filed without a priority. The fleet raises a priority it set when the
+finding gets worse, and never lowers one or changes one a person set;
+`JIRA_PRIORITY_RAISE=0` turns raising off. The tiers per lane are in
+`cti-jira(1)`, PRIORITY.
 
 ### Using a scoped service-account token (optional)
 

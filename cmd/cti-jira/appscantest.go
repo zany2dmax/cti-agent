@@ -29,7 +29,8 @@ import (
 //   - "[TEST]" at the front of the summary and a banner in the body;
 //   - no assignee, no component, no watchers: the fleet notifies nobody
 //     (Jira's own notification scheme or a default assignee still may);
-//   - no state property: it is not part of any week-over-week diff.
+//   - no state property: it is not part of any week-over-week diff. It does
+//     get the priority a real ticket would, and the fleet's record of it.
 //
 // It never searches for, comments on or changes an existing ticket. The
 // Jira write gate (JIRA_ALLOW_CREATE) applies as it does to every create.
@@ -50,6 +51,8 @@ func doAppscanTest(ctx context.Context, c *jira.Client, cfg config.Config, path,
 	full := []byte(appscanFullText(t, now))
 
 	summary := "[TEST] " + appscanSummary(t)
+	// The tier a real ticket would get, so a test proves the priority too.
+	tier, _ := appscanTier(t)
 	body := "*TEST TICKET* - filed by cti-jira --appscan-test to show what a developer receives " +
 		"for this application. It is not tracked by the weekly run and the fleet notified nobody; " +
 		"delete it when you are done.\n\n" + appscanBody(t, now) + reportNote(hasRep, repName)
@@ -57,8 +60,8 @@ func doAppscanTest(ctx context.Context, c *jira.Client, cfg config.Config, path,
 	if !forReal {
 		// stdout: the runner or operator keeps it in a 0600 file - it names
 		// URLs and parameters on our own application.
-		fmt.Printf("===== would create TEST ticket for %s\nsummary: %s\nlabels: %s\n%s\n%s",
-			oneLine(t.App, 80), summary, appscanTestLabel, body,
+		fmt.Printf("===== would create TEST ticket for %s\nsummary: %s\nlabels: %s\npriority: %s\n%s\n%s",
+			oneLine(t.App, 80), summary, appscanTestLabel, priorityWords(tier), body,
 			attachPreview(hasRep, repName, rep.Body, file, full))
 		logf("appscan-test: DRY RUN - nothing created. Add --for-real to file it.")
 		return exitOK
@@ -72,10 +75,12 @@ func doAppscanTest(ctx context.Context, c *jira.Client, cfg config.Config, path,
 		Summary:     summary,
 		Description: body,
 		Labels:      []string{appscanTestLabel},
+		Priority:    prio.Name(tier),
 	})
 	if err != nil {
 		return die("creating the test ticket: %s", safelog.Line(err.Error()))
 	}
+	logPriority(res)
 	logf("appscan-test: created %s - %s", res.Key, c.BrowseURL(res.Key))
 	rc := exitOK
 	if err := c.Attach(ctx, res.Key, file, full); err != nil {

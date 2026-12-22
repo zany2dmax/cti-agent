@@ -599,6 +599,32 @@ section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
 file: core
 
+key: JIRA_PRIORITY_CRITICAL
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+
+key: JIRA_PRIORITY_HIGH
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+
+key: JIRA_PRIORITY_LOW
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+
+key: JIRA_PRIORITY_MEDIUM
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+
+key: JIRA_PRIORITY_RAISE
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+default: 1
+
 key: JIRA_PROJECT_KEY
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan run-vmscan

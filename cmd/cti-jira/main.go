@@ -162,6 +162,7 @@ func run() int {
 		return die("%s", safelog.Line(err.Error()))
 	}
 
+	prio = prioritiesOf(cfg)
 	if bad := jira.SetTrustedReporters(cfg.JiraTrustedReporters); len(bad) > 0 {
 		logf("WARNING: JIRA_TRUSTED_REPORTERS: ignoring %s (Jira account ids only)", safelog.Line(strings.Join(bad, ", ")))
 	}
@@ -310,6 +311,10 @@ func doCheck(ctx context.Context, c *jira.Client, cfg config.Config) int {
 		logf("  anything marked <- is NOT set by this command and will fail a create")
 	}
 
+	// Priority, for every project the fleet files into. Read-only, and a
+	// warning at most: a ticket is filed without a priority rather than lost.
+	checkPriorities(ctx, c, cfg)
+
 	// Exercise SEARCH too, because --check is worthless if it only proves the
 	// read paths that happen to be on a different API version.
 	//
@@ -436,6 +441,7 @@ func doTestTicket(ctx context.Context, c *jira.Client, cfg config.Config, forRea
 
 	summary := jira.Summary(f, now)
 	desc := jira.Description(f, now, csvName)
+	tier, _ := jira.CVETier(f)
 	csvBody, err := jira.HostCSV(f)
 	if err != nil {
 		return die("building the host CSV: %s", safelog.Line(err.Error()))
@@ -449,6 +455,7 @@ func doTestTicket(ctx context.Context, c *jira.Client, cfg config.Config, forRea
 			"created":     false,
 			"project":     cfg.JiraProjectKey,
 			"issue_type":  cfg.JiraIssueType,
+			"priority":    prio.Name(tier),
 			"summary":     summary,
 			"labels":      jira.Labels(f),
 			"find_jql":    jira.FindJQL(cfg.JiraProjectKey, f.CVE),
@@ -483,11 +490,13 @@ func doTestTicket(ctx context.Context, c *jira.Client, cfg config.Config, forRea
 		Summary:     summary,
 		Description: desc,
 		Labels:      testLabels(f),
+		Priority:    prio.Name(tier),
 	})
 	if err != nil {
 		return die("creating the ticket: %s", safelog.Line(err.Error()))
 	}
 	logf("created %s - %s", res.Key, c.BrowseURL(res.Key))
+	logPriority(res)
 
 	// The attachment is reported separately rather than failing the run. The
 	// ticket exists either way, and "the ticket was filed but the CSV did
@@ -552,6 +561,18 @@ func updateExisting(ctx context.Context, c *jira.Client, issue jira.Issue,
 	prev, found := storedState(ctx, c, key, f.CVE)
 	plan := planUpdate(issue, prev, f, now)
 	outcome = pastTense(plan.describe(f))
+
+	// Priority is decided apart from the comment plan: a CVE that goes onto
+	// KEV, or is rescored, is worth a raise even on a run with nothing else
+	// to say. The caller has checked the write gate.
+	tier, why := jira.CVETier(f)
+	if r := raiseIfDue(ctx, c, prio, issue, tier, why, true); r != "" {
+		defer func() {
+			if outcome != "" {
+				outcome += "; " + r
+			}
+		}()
+	}
 
 	switch plan.kind {
 	case planClosedNoted:
@@ -962,8 +983,9 @@ func fileOrUpdate(ctx context.Context, c *jira.Client, cfg config.Config,
 	}
 
 	if !forReal {
-		logf("DRY RUN %s: would file a new ticket (%d hosts, %d QIDs)",
-			f.CVE, f.Count(), len(f.QIDs))
+		tier, why := jira.CVETier(f)
+		logf("DRY RUN %s: would file a new ticket (%d hosts, %d QIDs, priority %s - tier %s: %s)",
+			f.CVE, f.Count(), len(f.QIDs), priorityWords(tier), tier, why)
 		return TicketRef{}, nil
 	}
 
@@ -973,17 +995,21 @@ func fileOrUpdate(ctx context.Context, c *jira.Client, cfg config.Config,
 
 	csvName := jira.CSVName(f.CVE, now)
 	summary := jira.Summary(f, now)
+	tier, why := jira.CVETier(f)
 	res, err := c.CreateIssue(ctx, jira.IssueRequest{
 		ProjectKey:  cfg.JiraProjectKey,
 		IssueType:   cfg.JiraIssueType,
 		Summary:     summary,
 		Description: jira.Description(f, now, csvName),
 		Labels:      jira.Labels(f),
+		Priority:    prio.Name(tier),
 	})
 	if err != nil {
 		return TicketRef{}, fmt.Errorf("creating the ticket: %w", err)
 	}
-	logf("filed %s for %s (%d hosts) - %s", res.Key, f.CVE, f.Count(), c.BrowseURL(res.Key))
+	logf("filed %s for %s (%d hosts, priority tier %s: %s) - %s", res.Key, f.CVE, f.Count(),
+		tier, why, c.BrowseURL(res.Key))
+	logPriority(res)
 
 	if len(f.Hosts) > 0 {
 		if err := c.Attach(ctx, res.Key, csvName, csvBody); err != nil {

@@ -74,12 +74,18 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 				labels = append(labels, l.(string))
 			}
 			fj.issues[k] = map[string]any{"key": k, "fields": map[string]any{
-				"summary": req.Fields["summary"], "labels": labels,
+				"summary": req.Fields["summary"], "labels": labels, "priority": req.Fields["priority"],
 				"status": map[string]any{"name": "To Do", "statusCategory": map[string]any{"key": "new"}}}}
 			_ = json.NewEncoder(w).Encode(map[string]any{"key": k})
 		case strings.Contains(p, "/properties/"):
+			// Kept per issue AND property: the lane's state and the
+			// fleet's priority record are two properties on one ticket.
+			pk := key
+			if name := p[strings.LastIndex(p, "/")+1:]; name != defenderPropKey {
+				pk = key + "|" + name
+			}
 			if r.Method == http.MethodGet {
-				v, ok := fj.props[key]
+				v, ok := fj.props[pk]
 				if !ok {
 					w.WriteHeader(http.StatusNotFound)
 					return
@@ -87,8 +93,15 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"key": defenderPropKey, "value": v})
 				return
 			}
-			fj.props[key] = json.RawMessage(body)
+			fj.props[pk] = json.RawMessage(body)
 			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPut && strings.HasPrefix(p, "/rest/api/2/issue/"):
+			var req struct {
+				Fields map[string]any `json:"fields"`
+			}
+			_ = json.Unmarshal(body, &req)
+			fj.issues[key]["fields"].(map[string]any)["priority"] = req.Fields["priority"]
+			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(p, "/comment"):
 			var c struct {
 				Body string `json:"body"`
@@ -293,4 +306,115 @@ func containsAny(list []any, s string) bool {
 		}
 	}
 	return false
+}
+
+// setPrio gives one test the CR project's priority names, and puts the
+// zero value (no priorities, as every other test runs) back afterwards.
+func setPrio(t *testing.T) {
+	t.Helper()
+	prio = jira.Priorities{Critical: "Critical", High: "High", Medium: "Medium", Low: "Normal (Low)", Raise: true}
+	t.Cleanup(func() { prio = jira.Priorities{} })
+}
+
+func defPriority(fj *defJira, key string) string {
+	fj.mu.Lock()
+	defer fj.mu.Unlock()
+	p, _ := fj.issues[key]["fields"].(map[string]any)["priority"].(map[string]any)
+	n, _ := p["name"].(string)
+	return n
+}
+
+// A path's ticket is filed at the priority its risk earns (critical when a
+// CVE on it is on KEV), raised when Defender rates it worse, and never
+// touched again once a person picks another priority - the fleet says once
+// what it would choose instead.
+func TestDefenderPriority(t *testing.T) {
+	setPrio(t)
+	fj, c := newDefJira(t)
+	a, b := defPath(defPathA, "h1", "CVE-2099-0001"), defPath(defPathB, "h9")
+	r := runDef(t, c, defFile(t, defender.TicketsFile{Open: []defender.TicketPath{a, b}}), true)
+	keyA, keyB := r.Paths[defPathA].Key, r.Paths[defPathB].Key
+	if got := defPriority(fj, keyA); got != "Critical" {
+		t.Errorf("the KEV path: priority %q, want Critical", got)
+	}
+	if got := defPriority(fj, keyB); got != "High" {
+		t.Errorf("the High path: priority %q, want High", got)
+	}
+
+	// Defender now rates path B Critical: raised, with a comment saying why.
+	b.Risk, b.Hash = "Critical", "h10"
+	runDef(t, c, defFile(t, defender.TicketsFile{Open: []defender.TicketPath{a, b}}), true)
+	if got := defPriority(fj, keyB); got != "Critical" {
+		t.Errorf("after Defender rated it Critical: %q", got)
+	}
+	if !anyContains(fj.comments[keyB], "raised this ticket's priority from High to Critical") {
+		t.Errorf("no raise comment: %q", fj.comments[keyB])
+	}
+
+	// A dry run of the note a hand-set priority gets writes nothing.
+	fj.mu.Lock()
+	fj.issues[keyB]["fields"].(map[string]any)["priority"] = map[string]any{"name": "Medium"}
+	fj.mu.Unlock()
+	before := len(fj.comments[keyB])
+	runDef(t, c, defFile(t, defender.TicketsFile{Open: []defender.TicketPath{a, b}}), false)
+	if len(fj.comments[keyB]) != before || defPriority(fj, keyB) != "Medium" {
+		t.Error("a dry run wrote to Jira")
+	}
+
+	// A person set Medium: left alone, said once, then quiet.
+	runDef(t, c, defFile(t, defender.TicketsFile{Open: []defender.TicketPath{a, b}}), true)
+	runDef(t, c, defFile(t, defender.TicketsFile{Open: []defender.TicketPath{a, b}}), true)
+	if got := defPriority(fj, keyB); got != "Medium" {
+		t.Errorf("a priority a person set was changed to %q", got)
+	}
+	notes := 0
+	for _, cm := range fj.comments[keyB] {
+		if strings.Contains(cm, "was set by hand") {
+			notes++
+		}
+	}
+	if notes != 1 {
+		t.Errorf("%d notes about the hand-set priority, want 1", notes)
+	}
+}
+
+func anyContains(list []string, sub string) bool {
+	for _, s := range list {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// A raise the fleet would make is written only by a real run with the write
+// gate open: a dry run and a closed gate leave the priority and the comments
+// as they are.
+func TestDefenderPriorityRaiseNeedsARealRunAndAnOpenGate(t *testing.T) {
+	setPrio(t)
+	fj, c := newDefJira(t)
+	b := defPath(defPathB, "h1")
+	r := runDef(t, c, defFile(t, defender.TicketsFile{Open: []defender.TicketPath{b}}), true)
+	key := r.Paths[defPathB].Key
+	if got := defPriority(fj, key); got != "High" {
+		t.Fatalf("filed at %q, want High", got)
+	}
+
+	b.Risk, b.Hash = "Critical", "h2"
+	worse := defFile(t, defender.TicketsFile{Open: []defender.TicketPath{b}})
+	runDef(t, c, worse, false)
+	closed := testCfg
+	closed.JiraAllowCreate = ""
+	ref := filepath.Join(t.TempDir(), "refs.json")
+	if rc := doDefenderPaths(context.Background(), c, closed, worse, true, time.Now(), ref); rc != exitOK {
+		t.Fatalf("rc %d", rc)
+	}
+	if got := defPriority(fj, key); got != "High" || len(fj.comments[key]) != 0 {
+		t.Fatalf("a dry run or a closed gate wrote: priority %q, comments %q", got, fj.comments[key])
+	}
+
+	runDef(t, c, worse, true)
+	if got := defPriority(fj, key); got != "Critical" {
+		t.Errorf("a real run left the priority at %q", got)
+	}
 }

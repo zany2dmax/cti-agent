@@ -154,6 +154,7 @@ func doDomainsActions(ctx context.Context, c *jira.Client, cfg config.Config,
 			Summary:     domainsSummary(af, now),
 			Description: domainsBody(af, now),
 			Labels:      []string{"cti-agent", domainsLabel},
+			Priority:    prio.Name(domainsTier),
 		})
 		var cont *jira.ContinuationError
 		if errors.As(err, &cont) {
@@ -165,6 +166,7 @@ func doDomainsActions(ctx context.Context, c *jira.Client, cfg config.Config,
 			ref("error", nil, "Jira refused to create it")
 			return die("creating the lock-down ticket: %s", safelog.Line(err.Error()))
 		}
+		logPriority(res)
 		if err := c.Attach(ctx, res.Key, csvName, csvBody); err != nil {
 			logf("WARNING: %s was created but the CSV did not attach: %s", res.Key, safelog.Line(err.Error()))
 		}

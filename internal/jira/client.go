@@ -100,6 +100,9 @@ type IssueRequest struct {
 	// project makes Jira refuse the whole create, so callers that pass one
 	// retry without it.
 	Components []string
+	// Priority is a priority NAME from the project's scheme (see
+	// Priorities); "" leaves the field out and the project default applies.
+	Priority string
 }
 
 // IssueResult identifies a created or found issue.
@@ -107,6 +110,11 @@ type IssueResult struct {
 	Key  string `json:"key"`
 	ID   string `json:"id"`
 	Self string `json:"self"`
+	// PriorityNote says, for the log, why the ticket did not get the
+	// priority it asked for, or why the fleet has no record of it: Jira
+	// refused the field, or the record could not be written. "" when there
+	// is nothing to say.
+	PriorityNote string `json:"-"`
 }
 
 // BrowseURL is the link a human clicks. Built from BaseURL rather than from
@@ -166,12 +174,36 @@ func (c *Client) createIssue(ctx context.Context, r IssueRequest) (IssueResult, 
 		}
 		fields["components"] = cs
 	}
+	if p := strings.TrimSpace(r.Priority); p != "" {
+		fields["priority"] = map[string]string{"name": p}
+	}
 	var out IssueResult
-	if err := c.do(ctx, http.MethodPost, "/rest/api/2/issue", body, &out); err != nil {
+	err := c.do(ctx, http.MethodPost, "/rest/api/2/issue", body, &out)
+	note := ""
+	if err != nil && fields["priority"] != nil && refusedPriority(err) {
+		// The priority is not on the create screen, or the scheme has no
+		// such name. A 400 created nothing, so filing again cannot make a
+		// duplicate, and the finding matters more than its priority.
+		note = fmt.Sprintf("filed without a priority: Jira refused %q (%v)", r.Priority, err)
+		delete(fields, "priority")
+		out = IssueResult{}
+		err = c.do(ctx, http.MethodPost, "/rest/api/2/issue", body, &out)
+	}
+	if err != nil {
 		return IssueResult{}, err
 	}
 	if out.Key == "" {
 		return IssueResult{}, fmt.Errorf("jira accepted the create but returned no issue key")
+	}
+	out.PriorityNote = note
+	if fields["priority"] != nil {
+		// What the fleet set, so a later raise can tell it from a priority a
+		// person chose. Without it the ticket is never raised - which is the
+		// safe direction - so a failure is a note, not an error.
+		st := PriorityState{Set: strings.TrimSpace(r.Priority), SetAt: time.Now().UTC()}
+		if perr := c.RecordPriority(ctx, out.Key, st); perr != nil {
+			out.PriorityNote = fmt.Sprintf("priority %q set, but not recorded, so the fleet will never raise it: %v", r.Priority, perr)
+		}
 	}
 	for i, part := range parts[1:] {
 		if err := c.addComment(ctx, out.Key, part); err != nil {
@@ -289,7 +321,7 @@ func (c *Client) Search(ctx context.Context, jql string, max int) ([]Issue, erro
 		"jql":        jql,
 		"maxResults": max,
 		// Named explicitly. The new endpoint does NOT default to a useful set.
-		"fields": []string{"summary", "status", "labels", "created", "assignee"},
+		"fields": []string{"summary", "status", "labels", "created", "assignee", "priority"},
 	}
 	var out SearchPage
 	if err := c.do(ctx, http.MethodPost, "/rest/api/3/search/jql", body, &out); err != nil {
@@ -328,7 +360,19 @@ type Issue struct {
 		Assignee *struct {
 			DisplayName string `json:"displayName"`
 		} `json:"assignee"`
+		// Priority is null when the project has no priority field.
+		Priority *struct {
+			Name string `json:"name"`
+		} `json:"priority"`
 	} `json:"fields"`
+}
+
+// PriorityName is the issue's priority, "" when it has none.
+func (i Issue) PriorityName() string {
+	if i.Fields.Priority == nil {
+		return ""
+	}
+	return i.Fields.Priority.Name
 }
 
 // IsDone reports whether the issue has reached a done-category status.
@@ -534,7 +578,7 @@ func checkStatus(resp *http.Response, what string) error {
 		}
 		if len(parts) > 0 {
 			return &StatusError{Code: resp.StatusCode, Err: fmt.Errorf("%s failed: %s (HTTP %d)",
-				what, strings.Join(parts, "; "), resp.StatusCode)}
+				what, strings.Join(parts, "; "), resp.StatusCode), Fields: sortedKeys(parsed.Errors)}
 		}
 	}
 	return &StatusError{Code: resp.StatusCode, Err: fmt.Errorf("%s failed: HTTP %d: %s",
@@ -548,6 +592,9 @@ func checkStatus(resp *http.Response, what string) error {
 type StatusError struct {
 	Code int
 	Err  error
+	// Fields are the field names Jira's errors map named ("priority",
+	// "components"), sorted; empty when the body had none.
+	Fields []string
 }
 
 func (e *StatusError) Error() string { return e.Err.Error() }
@@ -669,6 +716,13 @@ type FieldMeta struct {
 		Type   string `json:"type"`
 		Custom string `json:"custom"`
 	} `json:"schema"`
+	// AllowedValues are the choices of a select-like field: a priority's
+	// names, an option field's values.
+	AllowedValues []struct {
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"allowedValues"`
 }
 
 // CreateFields lists the create-screen fields for an issue type.

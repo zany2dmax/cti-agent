@@ -550,3 +550,29 @@ func TestQualysTagIDsAreNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestJiraPrioritySettings(t *testing.T) {
+	blank(t)
+	set(t, append(append([]string{}, qualysVars...), "JIRA_BASE_URL", "JIRA_EMAIL",
+		"JIRA_API_TOKEN", "JIRA_PROJECT_KEY", "JIRA_ISSUE_TYPE")...)
+	for _, k := range []string{"JIRA_PRIORITY_CRITICAL", "JIRA_PRIORITY_HIGH", "JIRA_PRIORITY_MEDIUM",
+		"JIRA_PRIORITY_LOW", "JIRA_PRIORITY_RAISE"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := LoadJira()
+	if err != nil {
+		t.Fatalf("LoadJira: %v", err)
+	}
+	if !cfg.JiraPriorityRaise || cfg.JiraPriorityCritical != "" {
+		t.Errorf("unset: raise %v, critical %q; want raise on and no names", cfg.JiraPriorityRaise, cfg.JiraPriorityCritical)
+	}
+	t.Setenv("JIRA_PRIORITY_LOW", "Normal (Low)")
+	t.Setenv("JIRA_PRIORITY_RAISE", "0")
+	if cfg, err = LoadJira(); err != nil || cfg.JiraPriorityRaise || cfg.JiraPriorityLow != "Normal (Low)" {
+		t.Errorf("raise %v low %q err %v", cfg.JiraPriorityRaise, cfg.JiraPriorityLow, err)
+	}
+	t.Setenv("JIRA_PRIORITY_RAISE", "yes")
+	if _, err := LoadJira(); err == nil || !strings.Contains(err.Error(), "JIRA_PRIORITY_RAISE") {
+		t.Errorf("JIRA_PRIORITY_RAISE=yes: %v, want refused", err)
+	}
+}

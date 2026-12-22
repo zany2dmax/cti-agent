@@ -134,6 +134,17 @@ type Config struct {
 	// tickets the fleet adopts besides the ones its own account filed
 	// (JIRA_TRUSTED_REPORTERS). Empty: only its own.
 	JiraTrustedReporters string
+	// JiraPriority* name the priority each fleet tier gets
+	// (JIRA_PRIORITY_CRITICAL, _HIGH, _MEDIUM, _LOW): names from the
+	// project's priority scheme, which differ by scheme ("Normal (Low)" in
+	// CR). Empty: that tier is filed without a priority, the project
+	// default. JiraPriorityRaise (JIRA_PRIORITY_RAISE, 1 unless set to 0)
+	// lets the fleet raise a priority it set when the finding gets worse.
+	JiraPriorityCritical string
+	JiraPriorityHigh     string
+	JiraPriorityMedium   string
+	JiraPriorityLow      string
+	JiraPriorityRaise    bool
 	JiraAllowClose       string
 	JiraCloseTransition  string
 	JiraCloseResolution  string
@@ -463,6 +474,18 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 		JiraTrustedReporters: os.Getenv("JIRA_TRUSTED_REPORTERS"),
 		JiraCloseTransition:  os.Getenv("JIRA_CLOSE_TRANSITION"),
 		JiraCloseResolution:  os.Getenv("JIRA_CLOSE_RESOLUTION"),
+
+		JiraPriorityCritical: os.Getenv("JIRA_PRIORITY_CRITICAL"),
+		JiraPriorityHigh:     os.Getenv("JIRA_PRIORITY_HIGH"),
+		JiraPriorityMedium:   os.Getenv("JIRA_PRIORITY_MEDIUM"),
+		JiraPriorityLow:      os.Getenv("JIRA_PRIORITY_LOW"),
+	}
+	switch strings.TrimSpace(os.Getenv("JIRA_PRIORITY_RAISE")) {
+	case "", "1":
+		cfg.JiraPriorityRaise = true
+	case "0":
+	default:
+		return Config{}, fmt.Errorf("JIRA_PRIORITY_RAISE must be 0 or 1")
 	}
 
 	missing := []string{}

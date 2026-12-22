@@ -204,6 +204,37 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `sudo cti-agent cti-jira --post-fix-steps --dry-run`, then
   `--for-real`. New tickets need nothing.
 
+- **Jira priority follows the finding.** Every fleet ticket used to land on
+  the project's default priority ("Normal (Low)" in CR), a CVE on CISA KEV
+  included. Now each ticket gets one of four tiers, and new settings in
+  `00-core.env` name the project's priority for each: `JIRA_PRIORITY_CRITICAL`,
+  `JIRA_PRIORITY_HIGH`, `JIRA_PRIORITY_MEDIUM`, `JIRA_PRIORITY_LOW`. CVE
+  tickets are critical on KEV, at CVSS 9.0+ or at QDS 90+; high at CVSS 7.0+,
+  QDS 70+ or Qualys severity 5; medium at CVSS 4.0+ or QDS 40+. AppSec
+  tickets follow the worst confirmed finding (Urgent critical, Critical high,
+  Serious medium), and a potential-only finding counts a tier lower. Defender
+  tickets follow the path's risk, and are critical when a CVE on the path is on
+  KEV. The domains lock-down ticket is medium, the VM scan spreadsheet ticket
+  low; supplier items get none. A tier left unset is filed without a priority,
+  as before. A priority Jira refuses never costs a ticket: it is filed again
+  without one, and the log says why.
+
+  When an open ticket's finding gets worse (a CVE goes onto KEV, a Defender
+  path is rated higher, an application's worst finding gets worse), the fleet
+  raises the priority it set, with a comment saying why. It never lowers a
+  priority, and never changes one a person set: it says once, in a comment,
+  what it would choose. `JIRA_PRIORITY_RAISE=0` turns raising off (default 1).
+  The priority the fleet set is kept on the ticket as the issue property
+  `cti-priority`; tickets filed before this have none and are left alone.
+  `cti-jira --check` now lists, for every project the fleet files into,
+  whether its create screen has a priority and whether it offers each name.
+
+  **Upgrade:** set the four names in `00-core.env` (for CR: `Critical`,
+  `High`, `Medium`, `"Normal (Low)"`), run `sudo cti-agent cti-jira --check`
+  and look for `<-` on the priority lines, then file one
+  `cti-jira --test-ticket --for-real` and check its priority in Jira (it is
+  filed at the low tier). Until the names are set, nothing changes.
+
 ### Changed
 
 - **CVE tickets name only the QIDs found on our hosts.** The ticket's QID row

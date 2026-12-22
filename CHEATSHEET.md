@@ -337,7 +337,7 @@ sudo cti-agent fleet-db was-sent 2026-October patchtuesday   # the month as the 
 ## 9. Jira tickets
 
 ```bash
-sudo cti-agent cti-jira --check                         # account, project, write gate, permissions ok/MISSING
+sudo cti-agent cti-jira --check                         # account, project, write gate, permissions ok/MISSING, priority names (<- = not offered)
 E=/var/lib/cti-agent/state/enriched-$(date +%F).json
 sudo cti-agent cti-jira --from-enriched "$E" --follow-up --dry-run   # preview, changes nothing
 sudo python3 -m json.tool "${E%.json}-tickets.json" | less   # today's ticket list (no jq here)

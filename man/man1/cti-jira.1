@@ -249,6 +249,47 @@ false all-clear.
 .PP
 Every fleet ticket found is added to the ticket map, so the digest links a
 CVE to its ticket on any day.
+.SH PRIORITY
+Every ticket gets a priority that matches its finding. Each mode works out one
+of four tiers, and the
+.B JIRA_PRIORITY_*
+settings name the project's priority for each:
+.TP
+CVE tickets
+critical when the CVE is on CISA KEV, its CVSS base score is 9.0 or more, or
+its QDS is 90 or more; high at CVSS 7.0, QDS 70 or Qualys severity 5; medium at
+CVSS 4.0 or QDS 40; low below all of those. The highest signal wins.
+.TP
+\fB\-\-appscan\-tickets\fR
+the worst confirmed finding: Urgent critical, Critical high, Serious medium,
+lower low. A finding that is only potential counts one tier lower.
+.TP
+\fB\-\-defender\-paths\fR
+the attack path's Defender risk level; critical whenever a CVE on the path is
+on CISA KEV.
+.TP
+\fB\-\-domains\-actions\fR, \fB\-\-vmscan\-fixes\fR
+medium and low, fixed.
+.PP
+Test tickets get the tier their finding works out, so a test also proves the
+priority. A tier whose setting is unset is filed without a priority, as before.
+When Jira refuses the priority (not on the create screen, or not in the
+scheme), the ticket is filed again without one and the log says so: priority
+never costs a ticket. The priority the fleet set is kept on the ticket as the
+issue property
+.BR cti\-priority .
+.PP
+When an open ticket's finding gets worse, the fleet raises its priority, with
+a comment saying why, but only if the current priority is the one the fleet
+set. It never lowers a priority. When a person has set a different one, the
+fleet leaves it and says once, in a comment, what it would choose (again only
+for a higher tier). Tickets filed before priorities have no record and are left
+alone, and so is a priority that is not one of the
+.B JIRA_PRIORITY_*
+names (one a person picked, or one the fleet set before a tier was renamed):
+the fleet cannot tell where it ranks.
+.B JIRA_PRIORITY_RAISE=0
+turns raising off. A dry run says what it would raise and changes nothing.
 .SH HOW TO RUN
 \fBcti-jira\fR writes tickets and comments to Jira, so it has no default: it has to be told how to run. Give exactly one of
 \fB\-\-dry\-run\fR (show what would be written, write nothing), or \fB\-\-for\-real\fR (create, comment and close).
@@ -272,8 +313,13 @@ also prints each Jira permission the fleet uses (BROWSE_PROJECTS, CREATE_ISSUES,
 ADD_COMMENTS, CREATE_ATTACHMENTS, EDIT_ISSUES, ASSIGN_ISSUES, MANAGE_WATCHERS,
 LINK_ISSUES, TRANSITION_ISSUES (only when JIRA_ALLOW_CLOSE is set), and the global USER_PICKER) as ok or MISSING, without writing anything. A
 MISSING permission, or permissions that cannot be read, fails the check
-(exit 1). It runs first when combined with another mode, and a failed check
-stops the run; no runner passes it.
+(exit 1). It also reads, for every project the fleet files into, whether the
+create screen has a priority field and which names it offers, and marks each
+.B JIRA_PRIORITY_*
+name the project does not offer with
+.BR <\- ;
+that is a warning, never a failure. It runs first when combined with another
+mode, and a failed check stops the run; no runner passes it.
 .B \-\-test\-ticket
 takes precedence over
 .B \-\-from\-enriched
@@ -747,6 +793,16 @@ lead to a Done-category status. In \fIfleet.d/00\-core.env\fR.
 .B JIRA_CLOSE_RESOLUTION
 Optional. The resolution set when the close transition's screen asks for one.
 Default "Done", Jira's stock name; set it if the project renamed it. In \fIfleet.d/00\-core.env\fR.
+.TP
+.BR JIRA_PRIORITY_CRITICAL ", " JIRA_PRIORITY_HIGH ", " JIRA_PRIORITY_MEDIUM ", " JIRA_PRIORITY_LOW
+Optional. The priority name, as the project's scheme spells it, that each tier
+gets (see PRIORITY); for example Critical, High, Medium and "Normal (Low)".
+Unset: that tier is filed without a priority. In \fIfleet.d/00\-core.env\fR.
+.TP
+.B JIRA_PRIORITY_RAISE
+1 (the default) lets the fleet raise the priority it set on an open ticket
+when the finding gets worse; 0 never changes an existing ticket's priority.
+Anything else is refused at start. Raising needs EDIT_ISSUES. In \fIfleet.d/00\-core.env\fR.
 .TP
 .BR QUALYS_BASE_URL ", " QUALYS_USERNAME ", " QUALYS_PASSWORD
 The scanner the host lists come from. Required when

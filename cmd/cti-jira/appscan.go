@@ -265,6 +265,13 @@ func appscanOne(ctx context.Context, c *jira.Client, cfg config.Config, t appsca
 	plan, why := planApp(open, prev, t)
 	logf("appscan: %s: %s", name, why)
 
+	// Priority apart from the comment plan: a ticket whose worst finding
+	// got worse is raised even in a week with nothing else to say.
+	if open != nil && len(t.Findings) > 0 && (!forReal || gateErr == nil) {
+		tier, twhy := appscanTier(t)
+		raiseIfDue(ctx, c, prio, *open, tier, twhy, forReal)
+	}
+
 	switch plan {
 	case appNothing:
 		// A ticket filed before the application id was recorded has none until
@@ -313,7 +320,8 @@ func appscanOne(ctx context.Context, c *jira.Client, cfg config.Config, t appsca
 		// parameters on our own applications.
 		switch plan {
 		case appCreate:
-			fmt.Printf("===== would create for %s\n%s%s%s\n%s%s", oneLine(t.App, 80), appscanBody(t, now),
+			tier, _ := appscanTier(t)
+			fmt.Printf("===== would create for %s (priority %s)\n%s%s%s\n%s%s", oneLine(t.App, 80), priorityWords(tier), appscanBody(t, now),
 				priorNote(prior), reportNote(hasRep, repName), attachPreview(hasRep, repName, rep.Body, file, full),
 				linkPreview(prior))
 			return refFor("would-create", nil, "")
@@ -348,6 +356,8 @@ func appscanOne(ctx context.Context, c *jira.Client, cfg config.Config, t appsca
 			Description: appscanBody(t, now) + priorNote(prior) + reportNote(hasRep, repName),
 			Labels:      []string{"cti-agent", appscanLabel, label},
 		}
+		tier, _ := appscanTier(t)
+		req.Priority = prio.Name(tier)
 		assignee, note := "", ""
 		switch {
 		case !t.OwnerListed:
@@ -391,6 +401,7 @@ func appscanOne(ctx context.Context, c *jira.Client, cfg config.Config, t appsca
 			logf("appscan: %s: creating its ticket failed: %s", name, safelog.Line(err.Error()))
 			return refFor("error", nil, "Jira refused to create it")
 		}
+		logPriority(res)
 		if err := c.Attach(ctx, res.Key, file, full); err != nil {
 			logf("appscan: %s: %s created but the full list did not attach: %s", name, res.Key, safelog.Line(err.Error()))
 		}
@@ -533,6 +544,14 @@ func addWatchers(ctx context.Context, c *jira.Client, key, app string, emails []
 			logf("appscan: %s: adding watcher %s to %s failed: %s", app, safelog.Line(e), key, safelog.Line(err.Error()))
 		}
 	}
+}
+
+// appscanTier is an application ticket's priority tier: the worst confirmed
+// finding, or the worst potential one a tier lower, whichever is higher.
+func appscanTier(t appscan.AppTicket) (jira.Tier, string) {
+	confirmed, potential := appscan.Split(t.Findings)
+	return jira.WASTier(int(appscan.AppTicket{Findings: confirmed}.Worst()),
+		int(appscan.AppTicket{Findings: potential}.Worst()))
 }
 
 func appscanSummary(t appscan.AppTicket) string {

@@ -1083,7 +1083,10 @@ comment is refused. `--appscan-close-test` closes only a `cti-agent-test` ticket
 
 **The Jira write gate covers every write.** `cti-jira` writes nothing without
 `--for-real` and a project key in `JIRA_ALLOW_CREATE`: new tickets, comments,
-CSV attachments and stored exposure properties alike. With the gate closed the
+CSV attachments, stored exposure properties and priority changes alike. A
+priority change only ever raises one the fleet set itself (recorded in the
+ticket's `cti-priority` property); it never lowers a priority or changes one a
+person set. With the gate closed the
 daily follow-up and the domains lane's lock-down ticket run read-only. The
 lanes that do write - `run-digest` (one ticket per KEV, Sev5, CVSS 9.0+ or QDS 91+ CVE) and
 `run-domains` (one DNS lock-down ticket per run, commented on only when the
