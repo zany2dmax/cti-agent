@@ -332,7 +332,10 @@ func TestBatchWithoutFalconListsEveryAdvisory(t *testing.T) {
 func TestBatchUsage(t *testing.T) {
 	isolate(t)
 	in := batchInput(t, 1)
-	for _, args := range [][]string{{"--batch", in}, {"--out", "x"}, {"--batch", in, "--out", "x", "--judge"}, {"--batch", in, "--out", "x", "--message", in}} {
+	// In a temp directory: if a refusal ever stops refusing, the file it
+	// writes does not land beside the source.
+	x := filepath.Join(t.TempDir(), "x")
+	for _, args := range [][]string{{"--batch", in}, {"--out", x}, {"--batch", in, "--out", x, "--judge"}, {"--batch", in, "--out", x, "--message", in}} {
 		var o, e bytes.Buffer
 		if code := run(args, &o, &e); code != exitUsage {
 			t.Errorf("%v: exit %d", args, code)

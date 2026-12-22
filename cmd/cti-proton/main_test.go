@@ -121,7 +121,10 @@ func TestCheckFailureIsOneLine(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"--check", "--out", "x"}, {"--out", "x", "--max", "0"}, {"--out", "x", "--lookback", "10m"}, {"extra"}} {
+	// In a temp directory: if a refusal ever stops refusing, the file it
+	// writes does not land beside the source.
+	x := filepath.Join(t.TempDir(), "x")
+	for _, args := range [][]string{nil, {"--check", "--out", x}, {"--out", x, "--max", "0"}, {"--out", x, "--lookback", "10m"}, {"extra"}} {
 		if rc, _, _ := runWith(t, fake(0, 0), args...); rc != 2 {
 			t.Errorf("%v: rc=%d, want 2", args, rc)
 		}

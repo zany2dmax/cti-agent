@@ -444,9 +444,12 @@ func TestARecurringTicketNamesAndLinksTheClosedOne(t *testing.T) {
 		t.Fatalf("refs %+v creates %d", refs, len(fj.creates))
 	}
 	desc := fj.creates[0]["description"].(string)
-	if !strings.Contains(desc, "*Recurring:* this application's previous ticket, SEC-12, is Done.") ||
-		!strings.Contains(desc, " 1 of the findings below were on it") {
-		t.Errorf("description:\n%s", desc)
+	// The note names the closed ticket, gives its status as Jira writes it,
+	// and counts the findings that were on it.
+	for _, want := range []string{"*Recurring:*", "SEC-12", "Done", " 1 of the findings"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("description lacks %q:\n%s", want, desc)
+		}
 	}
 	if len(fj.links) != 1 {
 		t.Fatalf("links %v", fj.links)

@@ -331,6 +331,9 @@ func TestPruneInitAndUsageMatchThePython(t *testing.T) {
 		t.Errorf("trace directory mode %v", st.Mode().Perm())
 	}
 
+	// The golden's argv names relative files (x, y). Run from a temp directory
+	// so that a refusal that stops refusing does not write beside the source.
+	t.Chdir(t.TempDir())
 	for _, c := range g.Usage {
 		a, o, e := newApp("/nonexistent-home", nil)
 		rc := a.run(c.Argv)

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zany2dmax/cti-agent/internal/emailkit"
 )
 
 func weekEnding() time.Time { return time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC) }
@@ -228,15 +230,20 @@ func TestAFailedLoginIsNotCountedAmongTheOrdinaryUnauthenticatedScans(t *testing
 
 func TestTheSubjectNamesTheFleet(t *testing.T) {
 	// It used to read "[AppSec] Week of Oct 4: ...", which nowhere says where
-	// the mail came from. It now opens "<FLEET_ORG> AppSec Weekly".
+	// the mail came from. It now opens "<FLEET_ORG> AppSec Weekly", and the
+	// header band of the HTML names the same organisation.
+	t.Setenv("FLEET_ORG", "Example Industries")
 	for _, b := range []Block{
 		render(t, deepScan()),
 		render(t, failedLogin()),
 		render(t),
 	} {
-		if !strings.Contains(b.Subject, "Security AppSec Weekly") {
+		if !strings.Contains(b.Subject, "Example Industries AppSec Weekly") {
 			t.Errorf("Subject = %q - it does not say which organisation's AppSec weekly it is",
 				b.Subject)
+		}
+		if !strings.Contains(b.HTML, "Example Industries") {
+			t.Error("FLEET_ORG did not reach the header band")
 		}
 	}
 }
@@ -272,25 +279,18 @@ func TestTheHtmlMatchesTheDailyBriefsLayout(t *testing.T) {
 	b := render(t, deepScan(), publicScan())
 	for _, want := range []string{
 		"<!DOCTYPE html>",
-		"background:#eef1f5", // page behind the card
-		"background:#12203a", // header band
-		"max-width:640px",    // the card
-		"#b3001b",            // the palette's top-severity red
-		"-apple-system,Segoe UI",
+		"background:" + emailkit.PageBG, // page behind the card
+		"background:" + emailkit.Navy,   // header band
+		"max-width:640px",               // the card
+		emailkit.Red.Fg,                 // the palette's top-severity red
+		emailkit.Font,
 	} {
 		if !strings.Contains(b.HTML, want) {
 			t.Errorf("the HTML does not carry %q from the daily's style", want)
 		}
 	}
-	if !strings.Contains(b.HTML, "Security AppSec Weekly") {
+	if !strings.Contains(b.HTML, "AppSec Weekly") {
 		t.Error("the header band does not name the report")
-	}
-}
-
-func TestTheOrgNameComesFromTheEnvironment(t *testing.T) {
-	t.Setenv("FLEET_ORG", "Example Industries")
-	if b := render(t, deepScan()); !strings.Contains(b.HTML, "Example Industries") {
-		t.Error("FLEET_ORG did not reach the header band")
 	}
 }
 

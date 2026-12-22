@@ -436,15 +436,6 @@ func TestTheScaleIsMonotonic(t *testing.T) {
 	if !reflect.DeepEqual(SevOrder, []string{"Sev5", "Sev4", "Sev3", "Sev2", "Sev1"}) {
 		t.Fatalf("SevOrder = %v", SevOrder)
 	}
-	order := map[string]int{}
-	for i, p := range SevOrder {
-		order[p] = i
-	}
-	for i := 0; i+1 < len(SevOrder); i++ {
-		if order[SevOrder[i]] >= order[SevOrder[i+1]] {
-			t.Errorf("%s does not outrank %s", SevOrder[i], SevOrder[i+1])
-		}
-	}
 }
 
 // Sev3 explains why it exists and claims no presence.

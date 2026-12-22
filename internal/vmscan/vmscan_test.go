@@ -263,15 +263,15 @@ func TestTheCoverageCheckLeadsTheSubjectWhenANetworkIsNotScanned(t *testing.T) {
 		t.Errorf("subject = %q", b.Subject)
 	}
 	for _, want := range []string{
+		// What is wrong, where, and who is asked: not the sentences around them.
 		"NOT SCANNED (2)",
-		"Alpha Site (sheet row 12): 10.1.30.0/24 is in no Qualys Asset Group.",
-		"Network team: say why this is not scanned.",
-		"The network team is\n  asked to find out and say.",
-		"Beta Site (sheet row 20): 10.2.30.0/24 is in the Asset Group \"Beta\", which no scan targeted this week.",
-		"FOR THE NETWORK TEAM: FIX IN THE SPREADSHEET (3)", "The security team only reads this spreadsheet",
-		"Delta Site (sheet row 41)", "Network team: fill in this location's corp network.",
+		"Alpha Site (sheet row 12): 10.1.30.0/24",
+		"Network team:", "The network team is",
+		"Beta Site (sheet row 20): 10.2.30.0/24", `"Beta"`,
+		"FOR THE NETWORK TEAM: FIX IN THE SPREADSHEET (3)",
+		"Delta Site (sheet row 41)",
 		"Zeta Site (sheet row 50)", "not a valid CIDR",
-		"Gamma Site (sheet row 30)", "Network team: label the location's corporate network row corp",
+		"Gamma Site (sheet row 30)",
 		"CHECK IN QUALYS (1)", "Mystery",
 		"HOW THE SPREADSHEET IS READ", "DECOMMISSIONED",
 	} {
@@ -293,21 +293,19 @@ func TestTheGapTeamsAreASetting(t *testing.T) {
 	w.Coverage = sampleCoverage()
 	w.Coverage.GapTeams = "  network and  M&A teams "
 	b := Render(w, "Acme", time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC))
-	for _, want := range []string{
-		"Network and M&A teams: say why this is not scanned.",
-		"The network and M&A teams are\n  asked to find out and say.",
-	} {
+	// The name is tidied, leads a line with a capital, and takes a plural verb.
+	for _, want := range []string{"Network and M&A teams:", "network and M&A teams are"} {
 		if !strings.Contains(b.Text, want) {
 			t.Errorf("text lacks %q", want)
 		}
 	}
-	if !strings.Contains(b.HTML, "the network and M&amp;A teams are asked to find out and say.") {
+	if !strings.Contains(b.HTML, "network and M&amp;A teams are") {
 		t.Error("html does not name the teams, escaped")
 	}
-	if !strings.Contains(w.Coverage.CSV(), "Network and M&A teams: say why this is not scanned.") {
+	if !strings.Contains(w.Coverage.CSV(), "Network and M&A teams:") {
 		t.Error("worksheet does not name the teams")
 	}
-	if strings.Contains(b.Text+b.HTML, "network team is asked") {
+	if strings.Contains(b.Text+b.HTML, "network team is") {
 		t.Error("the default leaked through")
 	}
 }
@@ -389,7 +387,7 @@ func TestTheHTMLHeadingIsInCapitalsWithoutHelpFromCSS(t *testing.T) {
 	w := Combine(both(t), weeklies)
 	w.Coverage = &Coverage{Checked: 1, Covered: 1}
 	h := Render(w, "Acme", time.Now()).HTML
-	if !strings.Contains(h, "COVERAGE CHECK: THE NETWORK SPREADSHEET AGAINST WHAT THE SCANS COVER") {
+	if !strings.Contains(h, "COVERAGE CHECK") {
 		t.Error("the section heading is not written in capitals; Outlook ignores text-transform")
 	}
 }

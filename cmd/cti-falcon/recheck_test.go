@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/iocrecheck"
 )
@@ -91,5 +90,4 @@ func TestRecheckRefusesABrokenState(t *testing.T) {
 	if code := runRecheck(context.Background(), stubFalcon{}, o, &w, func(string, ...any) {}); code != exitErr {
 		t.Errorf("exit %d, want %d: a broken state must stop the run, not reset it", code, exitErr)
 	}
-	_ = time.Now
 }

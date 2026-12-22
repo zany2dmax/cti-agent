@@ -167,15 +167,6 @@ func TestTheKEVFlagSurvivesEveryShapeItHasHad(t *testing.T) {
 	}
 }
 
-func TestTheTicketMapSitsBesideTheFileItDescribes(t *testing.T) {
-	// So that replaying an old day reads that day's tickets, not today's.
-	got := TicketMapPath("/var/lib/cti-agent/state/enriched-2026-10-02.json")
-	want := "/var/lib/cti-agent/state/enriched-2026-10-02-tickets.json"
-	if got != want {
-		t.Errorf("TicketMapPath = %q, want %q", got, want)
-	}
-}
-
 func TestATitleIsOneClauseNotAWholeAdvisory(t *testing.T) {
 	r := enrichedRow{
 		CVE: "CVE-1", Priority: "Sev5", Status: "PRESENT", KEV: 1.0,
@@ -190,11 +181,14 @@ func TestATitleIsOneClauseNotAWholeAdvisory(t *testing.T) {
 
 func TestTicketMapPathIsDerivedNotGuessed(t *testing.T) {
 	// The digest reads this exact path. If the two ever disagree the email
-	// renders with no tickets and nothing reports an error.
+	// renders with no tickets and nothing reports an error. The map sits
+	// beside the file it describes, so that replaying an old day reads that
+	// day's tickets, not today's.
 	for in, want := range map[string]string{
-		"/s/enriched-2026-10-01.json": "/s/enriched-2026-10-01-tickets.json",
-		"enriched-2026-10-01.json":    "enriched-2026-10-01-tickets.json",
-		"/s/noext":                    "/s/noext-tickets.json",
+		"/var/lib/cti-agent/state/enriched-2026-10-02.json": "/var/lib/cti-agent/state/enriched-2026-10-02-tickets.json",
+		"/s/enriched-2026-10-01.json":                       "/s/enriched-2026-10-01-tickets.json",
+		"enriched-2026-10-01.json":                          "enriched-2026-10-01-tickets.json",
+		"/s/noext":                                          "/s/noext-tickets.json",
 	} {
 		if got := TicketMapPath(in); got != want {
 			t.Errorf("TicketMapPath(%q) = %q, want %q", in, got, want)
