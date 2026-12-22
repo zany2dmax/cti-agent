@@ -187,7 +187,11 @@ answer on the form is cut at 1000 characters. Anyone can mail the request
 address, so one run takes on at most 20 requests, and 3 from one sender, and
 stops judging after 20 minutes. Replies on reported requests and requests from
 staff go first, then first-time senders, oldest first in each, so a flood of
-new senders can't push back a known request. The rest wait for the next run,
+new senders can't push back a known request. Only staff the receiving mail
+server vouched for go first: a From that claims a staff domain without that
+waits with the first-time outside senders, and all such addresses at one
+domain share one per-sender cap, so changing the name before the @ gets no
+more threads (Prime threat 15934966). The rest wait for the next run,
 unfiled, and the operator is told; one that would leave the window before then
 is tagged LAST-CHANCE. The mailbox read stops past 2,000 messages. The lane never replies to a requester and
 never moves mail itself. It records the messages of a request it has dealt with
@@ -436,6 +440,15 @@ Where each control lives in the built lane:
    and code raises what it knows (`triage.VerifyJudgement`): installed software
    not known to be fixed is never below "possible", and a host that saw an
    indicator is reported by code whatever the judge said.
+   The reader also quotes, word for word, what the advisory says to do
+   (`mitigations`) and what to look for (`detection`), up to three each.
+   Code drops a passage that is not in the advisory or is under 10
+   characters. It holds those passages, and every check the judge writes from
+   them, to what a person can safely act on: a whole passage (not cut
+   mid-word, nor from a sentence that negates it), no link, domain or IP
+   address, nothing that switches off or gets past a defence ("disable the
+   sensor", "allow traffic from"), and no check that says whether we are
+   affected. A verdict carries at most five checks of 300 characters each.
 3. **Schema-validated.** The reader's answer must parse as `cti-subjects/3` and
    the judge's as `cti-judgement/1`, strictly; anything else is a failure for that
    advisory, reported in the section, never an empty result.
@@ -970,6 +983,21 @@ people skip, and an unused permission is standing risk with no benefit.
 
 ---
 
+## Azure: the Defender for Cloud lane
+
+**The lane reads Azure and writes nothing there.** `cti-defender` signs in
+as its own Entra app registration, not the Graph app, with the Reader role
+on the subscriptions (or their management group) and nothing more. Its
+client ID and secret are `DEFENDER_CLIENT_ID` and `DEFENDER_CLIENT_SECRET`,
+systemd credentials like every other secret, and only the Defender unit
+and the daily credential check (`cti-defender --check`) import them. `internal/azure` makes two kinds of request: the token, and
+Resource Graph queries, which only read. Nothing in the codebase writes to
+Azure. Each path's VM, port and package names come from Azure and are
+escaped in the email like every other third-party string. The only write is
+the path's Jira ticket, behind `JIRA_ALLOW_CREATE`.
+
+---
+
 ## The send gate
 
 `VM_ALLOW_TO` is an allowlist enforced in code, not a convention:
@@ -1397,6 +1425,13 @@ response body, which on a token call could echo the request. `--check` prints
 counts at most and revokes its token on exit. Advisory triage calls this from
 deterministic Go only (`cti-triage`). No model is ever given the token.
 
+`cti-falcon --recheck` is the indicator re-check: every 4 hours
+`run-iocrecheck` looks the indicators of the last `TRIAGE_RECHECK_DAYS` days
+of triage reports (default 30) up in Falcon again, with the same read-only
+client, at most 500 lookups a run. A new sighting goes to the operator
+through `cti-alert`, each indicator defanged. Its unit holds the Falcon and
+Graph credentials, never the model's, and it calls no model.
+
 Model usage is rationed by `cti-budget` — window and daily ceilings with
 exponential backoff — so an agent loop cannot consume a shared subscription.
 
@@ -1490,6 +1525,14 @@ receiving server authenticated (or internal mail): an unauthenticated message
 that carries one is left for a person, and the digest counts a message as CVE
 mail it owns (so the cleanup may archive it) only when it came from a trusted
 feed, a colleague or an authenticated sender.
+
+**Outside mail can't use up the digest's lookup budget.** The digest looks
+up at most 1,500 CVEs a run, in this order: trusted feeds and colleagues'
+asks; CVEs on CISA KEV; CVEs named by mail from an authenticated sender; then
+the rest, newest year first in each group. Before, the rest went oldest year
+first, so a few messages of old CVE IDs from anyone used the budget and
+current CVEs from vendor mail were reported "not looked up" (Prime threat
+15934914).
 
 **The self-sent header is signed.** If the header's mere presence marked a
 message as the fleet's own, anyone able to mail the inbox could get a message
@@ -1698,6 +1741,12 @@ to the checkout could otherwise replace `update-fedora.sh` and have the next
 update run it as root (PrimeSec 15934896). It checks on every run, because
 ownership can change after the install.
 
+**A purge says when the account is still there.** `install-fedora.sh --purge`
+used to swallow a failed `userdel` (for instance while the account still ran
+a process) and report the account removed while it, and its access, stayed.
+It now prints the error and how to finish (`pkill -u`, then `userdel`), and
+exits 1 (Prime guardrail 15202779).
+
 **An update can be undone.** `cti-agent-update --for-real` snapshots what the
 installer replaces before it runs: the kit's and the Go source's commits,
 the code and config directories, the fleet's systemd units and a copy of
@@ -1793,6 +1842,11 @@ a run once reported three occurrences of an issue that had twenty-six.
   the run before any link is checked. The US pods stay accepted. Whoever
   sets `QUALYS_BASE_URL` already decides where the Qualys credentials go, so
   trusting that pod's UI host adds no one new to trust.
+- **The CVE ticket's host CSV is made inert.** Its cells are the scanner's
+  text (`hostname,cve,qid,qid_title,missing_kb,evidence`), so each is one
+  line, and a cell that starts like a formula (`=`, `+`, `-`, `@`) is
+  prefixed with `'` so a spreadsheet shows it rather than running it
+  (`internal/jira/policy.go`).
 - **Log injection (CWE-117)**: log calls in the ingest lane that carry outside
   text pass through a sanitiser that replaces control characters, so a newline
   in a path or a parse error cannot forge a journal record. A forged record in

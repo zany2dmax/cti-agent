@@ -67,7 +67,8 @@ LINUX SERVER · your Claude subscription · user: ctiagent
 ├── @enrich   cti-enrich (Go)         + NVD CVSS, EPSS, CISA KEV → Sev5–Sev1
 ├── @scout    bin/cti-scout           advisory feeds → CVEs the mailbox missed
 ├── @brief    cti-brief (Go)          enriched JSON → HTML digest
-├── @jira     cti-jira (Go)           KEV/Sev5/CVSS 9.0+/QDS 91+ tickets, daily re-check, lock-down ticket
+├── @jira     cti-jira (Go)           KEV/Sev5/CVSS 9.0+/QDS 91+ tickets, daily re-check, lock-down ticket,
+│                                     Defender path tickets
 ├── @ptuesday cti-patchtuesday (Go)   Microsoft release + scanner → monthly synopsis
 ├── @appscan  cti-appscan (Go)        DAST scan mail + API → AppSec report
 │             cti-appreport (Go)    scanner's own report, attached to tickets (opt-in)
@@ -87,7 +88,7 @@ LINUX SERVER · your Claude subscription · user: ctiagent
                    each lane's own audience (DIGEST_TO, WAS_TO, DOM_TO)
 ```
 
-The diagram leaves out appowners, vmscan, supplier, mailbox, proton,
+The diagram leaves out appowners, vmscan, defender, supplier, mailbox, proton,
 mailbrief and mailclean; the lane table in [fleet/CLAUDE.md](fleet/CLAUDE.md)
 has every lane. The
 personal mail rollup (mailbrief) is the one lane that sends through Proton
@@ -494,6 +495,8 @@ sudo cti-agent run-patchtuesday --dry-run --month 2026-08
 sudo cti-agent cti-mailbox --dry-run             # moves nothing
 sudo cti-agent run-appscan --dry-run             # needs WAS_TO and WAS_ALLOW_TO
 sudo cti-agent run-domains --dry-run             # needs domains.txt, DOM_TO, DOM_ALLOW_TO
+sudo cti-agent run-defender --dry-run            # needs DEFENDER_TO, DEFENDER_ALLOW_TO and its app's credentials
+sudo cti-agent run-iocrecheck --dry-run          # needs the Falcon credentials and a week of triage reports
 # proton, mailbrief, mailclean: only once Proton Mail Bridge is set up
 # (see "9. Proton Mail Bridge" under Configuration reference)
 
@@ -506,6 +509,9 @@ sudo systemctl enable --now cti-agent-scout.timer cti-agent-weekly.timer
 # each month (CHEATSHEET.md section 7a)
 sudo systemctl enable --now cti-agent-appscan.timer      # a different audience
 sudo systemctl enable --now cti-agent-domains.timer
+sudo systemctl enable --now cti-agent-defender.timer    # once its dry run is clean
+# cti-agent-iocrecheck.timer waits until triage has run for a week; then
+# sudo systemctl enable --now cti-agent-iocrecheck.timer
 sudo systemctl enable --now cti-agent-mailbox.timer      # last: see below
 # Later installs turn cti-agent-credcheck.timer on whenever the check-in's is.
 # A lane left out of FLEET_LANES has its timer turned off by the installer;
@@ -938,7 +944,7 @@ the empty settings and unstored secrets of the lanes this box runs, and
 
 | Variable | Notes |
 |---|---|
-| `FLEET_LANES` | The lanes this box runs, comma-separated, by the names in `/opt/cti-agent/share/lanes.list`: `checkin`, `digest`, `scout`, `patchtuesday`, `appscan`, `appowners`, `domains`, `vmscan`, `supplier`, `mailbox`, `proton`, `mailbrief`, `mailclean`. **Unset or empty: no lanes** (a new box starts there; an upgrade from before opt-in lanes writes the box's lanes out). A name that is no lane stops the install |
+| `FLEET_LANES` | The lanes this box runs, comma-separated, by the names in `/opt/cti-agent/share/lanes.list`: `checkin`, `digest`, `scout`, `patchtuesday`, `appscan`, `appowners`, `domains`, `vmscan`, `defender`, `supplier`, `mailbox`, `proton`, `mailbrief`, `mailclean`. **Unset or empty: no lanes** (a new box starts there; an upgrade from before opt-in lanes writes the box's lanes out). A name that is no lane stops the install |
 
 For each lane left out: the installer turns its timer off, `fleet-config check`
 no longer requires its settings, `fleet-timers` ends with an "Off on purpose"
@@ -1423,6 +1429,26 @@ The login is two credentials, never in a settings file:
 Bridge shows, never the Proton account password). Setting up Bridge, and
 each lane's own settings: [The proton lane](../docs/lanes/proton.md) and
 [The personal mail lanes](../docs/lanes/mailbrief.md).
+
+### 10. Defender for Cloud (defender)
+
+Only a box that runs the defender lane needs these. The lane reads Azure as
+its own Entra app registration, separate from the Graph mail app, with the
+Reader role on the management group (or on each subscription). The tenant is
+`TENANT_ID`, the Graph app's. Section 13 of the example `defender.env`.
+
+| Variable | Notes |
+|---|---|
+| `DEFENDER_TO` / `DEFENDER_ALLOW_TO` | who gets the attack-path email, and the allowlist it must pass. Its own pair with no fallback: unset, it refuses to send. In `defender.env` |
+| `DEFENDER_SUBSCRIPTIONS` | the subscriptions to read, comma-separated. Unset: every subscription the app can read. In `defender.env` |
+| `DEFENDER_MIN_RISK` | the lowest attack-path risk to report and ticket: `Low`, `Medium`, `High` or `Critical`. Default `High`. In `defender.env` |
+| `JIRA_DEFENDER_PROJECT_KEY` / `JIRA_DEFENDER_ISSUE_TYPE` | where the path tickets go. Unset: `JIRA_PROJECT_KEY` and `JIRA_ISSUE_TYPE`. The project must also be in `JIRA_ALLOW_CREATE`. In `00-core.env` |
+
+The app's login is two credentials, never in a settings file:
+`sudo cti-agent-secrets set DEFENDER_CLIENT_ID` and
+`sudo cti-agent-secrets set DEFENDER_CLIENT_SECRET`. Then
+`sudo cti-agent cti-defender --check`. Detail:
+[The defender lane](../docs/lanes/defender.md).
 
 ### Starting from existing files
 
@@ -1985,6 +2011,8 @@ sudo cti-agent cti-mailer --to-operator --board-id q17 --for-real \
 | 05:30 daily | credential checks: every in-use lane's `--check`, to `reports/credcheck.txt` for the heartbeat. Turned on by the installer with the heartbeat's timer | `cti-agent-credcheck.timer` |
 | 06:00 daily | ingest → enrich → brief → **send** | `cti-agent-digest.timer` |
 | 00,04,08,12,16,20:15 | scout sweep + correlate new CVEs | `cti-agent-scout.timer` |
+| 00,04,08,12,16,20:40 | Defender for Cloud attack paths; mail to `DEFENDER_TO` only when a path is new, reopened, worse or closed; one Jira ticket per path | `cti-agent-defender.timer` |
+| 02,06,10,14,18,22:45 | indicator re-check: the last 30 days of advisory indicators looked up in Falcon again; the operator is told of a new sighting. Off until you enable it | `cti-agent-iocrecheck.timer` |
 | Mon 07:00 | weekly rollup, includes Sev1 | `cti-agent-weekly.timer` |
 | Wed after the 2nd Tuesday, 07:30 | Microsoft Patch Tuesday synopsis. **Run by hand for now**; the timer is disabled | `cti-agent-patchtuesday.timer` (disabled) |
 | Fri 07:30 | AppSec report to `WAS_TO` | `cti-agent-appscan.timer` |
@@ -2072,12 +2100,17 @@ With Jira configured, a **FLEET TICKETS** section lists every fleet ticket the
 morning's follow-up re-checked - key and link, CVE, Jira status, hosts the
 scanner sees today, and what the re-check did - with tickets closed in the last
 30 days below it, the domains lane's lock-down ticket, the VM scan lane's
-spreadsheet ticket for the network team, and one line for the supplier lane's
+spreadsheet ticket for the network team, the Defender lane's one ticket per
+attack path, and one line for the supplier lane's
 open Kanban items ("N Supplier request tickets opened for TPRM evaluation",
 searched in `SUPPLIER_JIRA_PROJECT`). Those are listed, not re-checked: their
 own lanes keep them current. Every ticket the fleet files is shown: one carrying
 the `cti-agent` label that no lane above accounts for is listed as a fleet
 ticket rather than skipped.
+
+With advisory triage on, a **FLEET ADVISORIES** section follows. When the
+indicator re-check found an advisory's indicator on more hosts since triage,
+that leads the section as **SEEN SINCE TRIAGE**.
 
 Sev1 is suppressed from the daily and appears in the weekly. Sev4 and Sev2 are capped
 at 12 and 10 items on the daily, sorted by host count, with a "+N more in the

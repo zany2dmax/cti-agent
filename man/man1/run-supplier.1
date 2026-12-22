@@ -188,9 +188,14 @@ How far back to look for requests with a new message (default 3). A conversation
 How many requests one run takes on (1 to 500, default 20): replies on a request already reported and requests from staff
 .RB ( SUPPLIER_INTERNAL_DOMAINS )
 first, then first-time senders, oldest first in each group.
+A request counts as staff only when the receiving server vouched for the
+sender: a From that only claims a staff domain waits with the first-time
+senders.
 .TP
 .B SUPPLIER_MAX_PER_SENDER
 How many of those may come from one sender (1 to 500, default 3).
+Every unvouched From at one staff domain shares one cap, so changing the
+name before the @ buys no more.
 .TP
 .B SUPPLIER_JUDGE_BUDGET_SECONDS
 Seconds the model may spend judging in one run (default 1200, inside the unit's 1800-second limit).

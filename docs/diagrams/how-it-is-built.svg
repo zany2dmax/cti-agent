@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1150" height="800" viewBox="0 0 1150 800" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="1150" height="856" viewBox="0 0 1150 856" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">How it is built: sources, lanes, shared packages, outputs</title><desc id="d">Sources on the left feed the executor lanes, which run on timers, are deterministic and cannot talk to a human. The lanes use shared Go packages and send to the outputs. Every lane writes the board and memory, which the orchestrator reads every two hours; the orchestrator can only escalate.</desc>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
-<rect width="1150" height="800" fill="#fff"/>
-<rect x="20" y="20" width="250" height="560" rx="10" fill="#f1f6fb" stroke="#1f4b7a" stroke-width="2"/>
+<rect width="1150" height="856" fill="#fff"/>
+<rect x="20" y="20" width="250" height="613" rx="10" fill="#f1f6fb" stroke="#1f4b7a" stroke-width="2"/>
 <text x="32" y="40" font-size="13" font-weight="700" fill="#0d1f33">Sources</text>
 <rect x="34" y="48" width="222" height="44" rx="6" fill="#d6e4f5" stroke="#1f4b7a" stroke-width="2"/>
 <text x="145.0" y="66.9" text-anchor="middle" font-size="11.5" fill="#0d1f33" font-weight="700">CTI mailbox</text>
@@ -33,7 +33,10 @@
 <rect x="34" y="525" width="222" height="44" rx="6" fill="#d6e4f5" stroke="#1f4b7a" stroke-width="2"/>
 <text x="145.0" y="543.9" text-anchor="middle" font-size="11.5" fill="#0d1f33" font-weight="700">Supplier requests</text>
 <text x="145.0" y="558.3" text-anchor="middle" font-size="10.5" fill="#0d1f33">shared mailbox</text>
-<rect x="330" y="20" width="360" height="500" rx="10" fill="#f2faf4" stroke="#1b5e3f" stroke-width="2"/>
+<rect x="34" y="578" width="222" height="44" rx="6" fill="#d6e4f5" stroke="#1f4b7a" stroke-width="2"/>
+<text x="145.0" y="596.9" text-anchor="middle" font-size="11.5" fill="#0d1f33" font-weight="700">Microsoft Azure</text>
+<text x="145.0" y="611.3" text-anchor="middle" font-size="10.5" fill="#0d1f33">Defender for Cloud attack paths</text>
+<rect x="330" y="20" width="360" height="552" rx="10" fill="#f2faf4" stroke="#1b5e3f" stroke-width="2"/>
 <text x="342" y="40" font-size="13" font-weight="700" fill="#10261b">Executor lanes — timers, deterministic, no human</text>
 <rect x="400" y="46" width="220" height="42" rx="6" fill="#cde9d5" stroke="#1b5e3f" stroke-width="2"/>
 <text x="510.0" y="63.9" text-anchor="middle" font-size="11.5" fill="#10261b" font-weight="700">daily brief 06:00</text>
@@ -62,6 +65,9 @@
 <rect x="400" y="462" width="220" height="42" rx="6" fill="#cde9d5" stroke="#1b5e3f" stroke-width="2"/>
 <text x="510.0" y="479.9" text-anchor="middle" font-size="11.5" fill="#10261b" font-weight="700">VM scan report</text>
 <text x="510.0" y="494.3" text-anchor="middle" font-size="10.5" fill="#10261b">Monday 08:00</text>
+<rect x="400" y="514" width="220" height="42" rx="6" fill="#cde9d5" stroke="#1b5e3f" stroke-width="2"/>
+<text x="510.0" y="531.9" text-anchor="middle" font-size="11.5" fill="#10261b" font-weight="700">Defender attack paths</text>
+<text x="510.0" y="546.3" text-anchor="middle" font-size="10.5" fill="#10261b">every 4 hours</text>
 <rect x="800" y="20" width="300" height="330" rx="10" fill="#f6f2fc" stroke="#4e2f85" stroke-width="2"/>
 <text x="812" y="40" font-size="13" font-weight="700" fill="#1d1133">Outputs</text>
 <rect x="820" y="50" width="260" height="56" rx="6" fill="#e0d6f2" stroke="#4e2f85" stroke-width="2"/>
@@ -88,6 +94,7 @@
 <path d="M256 441.0 C 328.0 441.0, 328.0 67.0, 400 67.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M256 494.0 C 328.0 494.0, 328.0 483.0, 400 483.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M256 547.0 C 328.0 547.0, 328.0 327.0, 400 327.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M256 600.0 C 328.0 600.0, 328.0 535.0, 400 535.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M620 67.0 C 720.0 67.0, 720.0 78.0, 820 78.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M620 67.0 C 720.0 67.0, 720.0 156.0, 820 156.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M620 379.0 C 720.0 379.0, 720.0 232.0, 820 232.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
@@ -99,40 +106,42 @@
 <path d="M620 327.0 C 720.0 327.0, 720.0 78.0, 820 78.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M620 327.0 C 720.0 327.0, 720.0 156.0, 820 156.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
 <path d="M620 171.0 C 720.0 171.0, 720.0 78.0, 820 78.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
-<rect x="20" y="600" width="690" height="180" rx="10" fill="#f6f8fa" stroke="#44525e" stroke-width="2"/>
-<text x="32" y="620" font-size="13" font-weight="700" fill="#161c22">Shared Go packages — the lanes&#x27; toolbox</text>
-<rect x="34" y="632" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="96.0" y="658.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">graph</text>
-<text x="96.0" y="671.8" text-anchor="middle" font-size="10" fill="#161c22">read + send mail</text>
-<rect x="168" y="632" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="230.0" y="658.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">vulnlookup</text>
-<text x="230.0" y="671.8" text-anchor="middle" font-size="10" fill="#161c22">on our estate?</text>
-<rect x="302" y="632" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="364.0" y="658.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">kev</text>
-<text x="364.0" y="671.8" text-anchor="middle" font-size="10" fill="#161c22">federal deadlines</text>
-<rect x="436" y="632" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="498.0" y="658.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">jira</text>
-<text x="498.0" y="671.8" text-anchor="middle" font-size="10" fill="#161c22">open + track</text>
-<rect x="570" y="632" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="632.0" y="658.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">mailer</text>
-<text x="632.0" y="671.8" text-anchor="middle" font-size="10" fill="#161c22">the recipient gate</text>
-<rect x="34" y="702" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="96.0" y="728.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">triage + falcon</text>
-<text x="96.0" y="741.8" text-anchor="middle" font-size="10" fill="#161c22">no-CVE advisories</text>
-<rect x="168" y="702" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="230.0" y="728.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">appscan</text>
-<text x="230.0" y="741.8" text-anchor="middle" font-size="10" fill="#161c22">any DAST scanner</text>
-<rect x="302" y="702" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="364.0" y="728.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">domains</text>
-<text x="364.0" y="741.8" text-anchor="middle" font-size="10" fill="#161c22">registrar · DNS · mail</text>
-<rect x="436" y="702" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="498.0" y="728.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">vmscan + netmap</text>
-<text x="498.0" y="741.8" text-anchor="middle" font-size="10" fill="#161c22">coverage by address</text>
-<rect x="570" y="702" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
-<text x="632.0" y="728.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">httpx · audit</text>
-<text x="632.0" y="741.8" text-anchor="middle" font-size="10" fill="#161c22">TLS, trail, writes</text>
-<path d="M510 520 L510 600" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
-<text x="516.0" y="560.0" font-size="11" fill="#334155" font-style="italic">lanes use</text>
+<path d="M620 535.0 C 720.0 535.0, 720.0 78.0, 820 78.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M620 535.0 C 720.0 535.0, 720.0 156.0, 820 156.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="20" y="656" width="690" height="180" rx="10" fill="#f6f8fa" stroke="#44525e" stroke-width="2"/>
+<text x="32" y="676" font-size="13" font-weight="700" fill="#161c22">Shared Go packages — the lanes&#x27; toolbox</text>
+<rect x="34" y="688" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="96.0" y="714.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">graph</text>
+<text x="96.0" y="727.8" text-anchor="middle" font-size="10" fill="#161c22">read + send mail</text>
+<rect x="168" y="688" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="230.0" y="714.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">vulnlookup</text>
+<text x="230.0" y="727.8" text-anchor="middle" font-size="10" fill="#161c22">on our estate?</text>
+<rect x="302" y="688" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="364.0" y="714.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">kev</text>
+<text x="364.0" y="727.8" text-anchor="middle" font-size="10" fill="#161c22">federal deadlines</text>
+<rect x="436" y="688" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="498.0" y="714.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">jira</text>
+<text x="498.0" y="727.8" text-anchor="middle" font-size="10" fill="#161c22">open + track</text>
+<rect x="570" y="688" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="632.0" y="714.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">mailer</text>
+<text x="632.0" y="727.8" text-anchor="middle" font-size="10" fill="#161c22">the recipient gate</text>
+<rect x="34" y="758" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="96.0" y="784.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">triage + falcon</text>
+<text x="96.0" y="797.8" text-anchor="middle" font-size="10" fill="#161c22">no-CVE advisories</text>
+<rect x="168" y="758" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="230.0" y="784.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">appscan</text>
+<text x="230.0" y="797.8" text-anchor="middle" font-size="10" fill="#161c22">any DAST scanner</text>
+<rect x="302" y="758" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="364.0" y="784.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">domains</text>
+<text x="364.0" y="797.8" text-anchor="middle" font-size="10" fill="#161c22">registrar · DNS · mail</text>
+<rect x="436" y="758" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="498.0" y="784.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">vmscan + netmap</text>
+<text x="498.0" y="797.8" text-anchor="middle" font-size="10" fill="#161c22">coverage by address</text>
+<rect x="570" y="758" width="124" height="58" rx="6" fill="#e4e9ee" stroke="#44525e" stroke-width="2"/>
+<text x="632.0" y="784.0" text-anchor="middle" font-size="11" fill="#161c22" font-weight="700">httpx · audit</text>
+<text x="632.0" y="797.8" text-anchor="middle" font-size="10" fill="#161c22">TLS, trail, writes</text>
+<path d="M510 572 L510 656" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="516.0" y="616.0" font-size="11" fill="#334155" font-style="italic">lanes use</text>
 <rect x="820" y="450" width="260" height="80" rx="14" fill="#e7e1cf" stroke="#6f6134" stroke-width="2"/>
 <text x="950.0" y="479.3" text-anchor="middle" font-size="12" fill="#2a2410" font-weight="700">board.md + memory.db</text>
 <text x="950.0" y="494.3" text-anchor="middle" font-size="11" fill="#2a2410">what happened,</text>

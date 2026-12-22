@@ -110,6 +110,11 @@ sudo cti-agent run-digest daily --dry-run   # read it before enabling anything
 sudo systemctl enable --now cti-agent-digest.timer
 ```
 
+**The kit must be root's alone.** Keep it in a folder only root can write,
+such as `/root/cti-agent-kit`: `cti-agent-update` refuses a kit that anyone
+else could change (a file or folder in it, or a folder above it). The first
+update to 2.2.0 installs that check; the update after it enforces it.
+
 **`task ship` is the only thing that pushes.** It stops at the first failing
 gate, so a push cannot outrun a red test — which it did once, when `task test`
 and `git push` were separate lines in the same paste.

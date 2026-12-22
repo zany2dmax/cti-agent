@@ -126,7 +126,7 @@ sub: record | record a beat after it ran
 sub: status | what it would do and why
 
 command: cti-defender
-about: Read Defender for Cloud attack paths from Azure Resource Graph (read-only) and render a report when a path is new, worse or closed
+about: Read Defender for Cloud attack paths from Azure Resource Graph (read-only) and render a report when a path is new, reopened, worse or closed
 runs: local
 risk: --commit-state writes
 risk: --state-out writes
@@ -233,7 +233,7 @@ flag: --appscan-comment-probe STRING | with --appscan-tickets and --appscan-test
 flag: --appscan-reports STRING | with --appscan-tickets: a cti-appreport --out-dir; each application's zipped scanner report listed in its reports.json is attached when its ticket is filed or its findings change
 flag: --appscan-test STRING | with --appscan-tickets: preview, or with --for-real file, ONE clearly-labelled test ticket for this scanner web-app id - what a developer would get, with the report from --appscan-reports attached; unassigned, never tracked by the weekly run
 flag: --appscan-tickets STRING | file or update ONE ticket per application from this cti-appscan --tickets-out JSON, assigned to the owner in app-owners.txt
-flag: --check | read-only: verify credentials, project, issue type and required fields
+flag: --check | read-only: verify credentials, project, issue type and required fields, and each project's priority names
 flag: --domains-actions STRING | file the DNS changes in this cti-domains --actions-out JSON as ONE lock-down ticket, or comment on the one already open when the list has changed
 flag: --defender-paths STRING | file or update ONE ticket per Defender for Cloud attack path from this cti-defender --tickets-out JSON (URGENT when a CVE on it is on CISA KEV), and comment on the ticket of a path that closed
 flag: --vmscan-fixes STRING | file the spreadsheet rows in this cti-vmscan --fixes-out JSON as ONE ticket for the help desk to assign to the network team, or comment on the one already open when the list has changed
@@ -540,7 +540,7 @@ sub: daily | the morning digest
 sub: weekly | the Monday weekly
 
 command: run-defender
-about: Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, worse or closed
+about: Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, reopened, worse or closed
 runs: effect
 modes: --dry-run --for-real --to-dev
 flag: --dry-run | read and render, preview the tickets, print the subject; send, file and record nothing

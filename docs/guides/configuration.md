@@ -81,7 +81,7 @@ regression test.
 | `WAS_TO` | Application-security report recipients — the people who own application code, not the people who patch servers. No default |
 | `WAS_ALLOW_TO` | Allowlist for `WAS_TO`. **Fail-closed and separate from `VM_ALLOW_TO`:** with either variable unset, `cti-mailer --lane was` refuses and names the one that is missing. `--approve` does not override an empty list. An allowlist may reference another by name (`PT_ALLOW_TO=$VM_ALLOW_TO,extra@example.com`); wildcards are refused |
 | `FLEET_OPERATOR_EMAIL` | Where the orchestrator escalates and where failure alerts go. Pre-approved. Comma-separated for more than one operator (people, not a distribution list); a typo is not caught by the allowlist, because the operator is always allowed |
-| `FLEET_DEV_EMAIL` | Development only: where `--to-dev` sends a test (never CC'd, subject `[DEV TEST] ...`). Accepted by `cti-mailer`, `cti-alert` and the `run-digest`, `run-patchtuesday`, `run-appscan`, `run-domains` and `run-mailbrief` runners; a runner test send records nothing, files no tickets and advances no baseline. Nothing scheduled uses it |
+| `FLEET_DEV_EMAIL` | Development only: where `--to-dev` sends a test (never CC'd, subject `[DEV TEST] ...`). Accepted by `cti-mailer`, `cti-alert` and the `run-digest`, `run-patchtuesday`, `run-appscan`, `run-appowners`, `run-domains`, `run-vmscan`, `run-supplier`, `run-mailbrief`, `run-defender` and `run-iocrecheck` runners; a runner test send records nothing, files no tickets and advances no baseline. Nothing scheduled uses it |
 | `CTI_REPLY_MAILBOX` | Mailbox you reply into; defaults to `GRAPH_MAILBOX` |
 | `REPORT_HOSTNAMES` | Hostname disclosure: `full` (default), `redact`, `count`. `run-digest` always uses `count` for the report it mails. [Section 13](operations.md#13-report-sensitivity) |
 | `REPORT_REDACTION_SALT` | Private, stable salt for hostname pseudonyms |
@@ -96,7 +96,7 @@ regression test.
 | `NVD_API_KEY` | Free NVD key. Without it enrichment is 10x slower |
 | `FLEET_USER_AGENT` | User-Agent sent to NVD, EPSS, CISA, advisory feeds, Microsoft and the domains web check. `GRAPH_MAILBOX` is appended as the contact unless the value has its own `(...)` comment |
 | `FLEET_PROCESSED_LOG` | Where the agent records which messages it read. Defaults to `$FLEET_HOME/state/processed-messages.json`. **This file is mailbox cleanup's entire authority to move anything** — no entry, no move. A `run-digest` dry run or test send sets its own, under `dryrun/digest-<kind>/` |
-| `FLEET_LOCK_WAIT_SECONDS` | How long a real `run-digest`, `run-appscan`, `run-domains`, `run-supplier`, `run-appowners`, `run-vmscan`, `run-patchtuesday` or `run-mailbrief` waits for another run of its lane (the lane lock, `state/locks/<lane>.lock`) before failing (or, past a rehearsal still running, going ahead with a warning). Default 600. A dry run or test send never waits: it refuses with exit 75 |
+| `FLEET_LOCK_WAIT_SECONDS` | How long a real `run-digest`, `run-appscan`, `run-domains`, `run-supplier`, `run-appowners`, `run-vmscan`, `run-patchtuesday`, `run-mailbrief`, `run-defender` or `run-iocrecheck` waits for another run of its lane (the lane lock, `state/locks/<lane>.lock`) before failing (or, past a rehearsal still running, going ahead with a warning). Default 600. A dry run or test send never waits: it refuses with exit 75 |
 | `MAILBOX_SELF_MIN_AGE_HOURS` | How long the fleet's own reports stay in the inbox before cleanup archives them. Default 168 (a week); 0 archives on sight; must be less than `MAILBOX_LOOKBACK_HOURS` |
 | `MAILBOX_DIGEST_SENDERS` | The quarantine digest's sending address(es), exactly. A digest holding nothing the fleet reads goes to Deleted Items; one holding mail from Qualys or `MAILBOX_FEED_SENDERS` stays a week and the operator is alerted to release it. Blank: rule off |
 | `MAILBOX_FEED_SENDERS` | The senders the fleet reads besides Qualys (newsletters, advisory lists): `name@example.com` exactly or `@example.com` for a domain |
@@ -111,6 +111,8 @@ regression test.
 | `AUDIT_SYSLOG_PROTO` | `tls` (default; verifies certificate and host name), `tcp` or `udp`. The last two are unencrypted and allowed only to a collector on this host |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | For the orchestrator heartbeat, advisory triage, and mailbrief when `MAILBRIEF_PROVIDER=claude` |
 | `FLEET_BUDGET_*` | Quota ceilings for the heartbeat. See [fleet-kit/README.md → Quota ceilings](../../fleet-kit/README.md#8-quota-ceilings) |
+| `JIRA_PRIORITY_CRITICAL`, `_HIGH`, `_MEDIUM`, `_LOW` | In `00-core.env`: the project's priority name for each of the fleet's four ticket tiers. Unset: that tier is filed with the project's default. See [Ticket priority](operations.md#ticket-priority-optional) |
+| `JIRA_PRIORITY_RAISE` | 1 (default): the fleet raises a priority it set when the finding gets worse; 0: never |
 
 ### Proton Mail Bridge (proton, mailbrief, mailclean)
 
@@ -139,7 +141,7 @@ one per lane, as a box keeps them.
 
 ## 11m. Checking the settings
 
-The fleet has about 200 settings. `fleet-config` shows what the files hold,
+The fleet has about 230 settings. `fleet-config` shows what the files hold,
 which program reads each setting, and what is wrong. It never prints a value:
 
 ```bash
@@ -226,6 +228,8 @@ sudo cti-agent run-vmscan --dry-run
 sudo cti-agent run-supplier --dry-run
 sudo cti-agent run-domains --dry-run
 sudo cti-agent run-checkin --dry-run
+sudo cti-agent cti-defender --check
+sudo cti-agent run-defender --dry-run
 ```
 
 `journalctl -u 'cti-manual-*' -n 50` shows each one.
@@ -233,7 +237,7 @@ sudo cti-agent run-checkin --dry-run
 **The login halves are credentials too.** A secret is only half a login. Its
 client ID, username or API host (`TENANT_ID`, `CLIENT_ID`, `QUALYS_USERNAME`,
 `QUALYS_BASE_URL`, `JIRA_EMAIL`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`,
-`FALCON_CLIENT_ID`, `FALCON_BASE_URL`, `POD_CLUSTER_ID`) is marked
+`FALCON_CLIENT_ID`, `FALCON_BASE_URL`, `DEFENDER_CLIENT_ID`, `POD_CLUSTER_ID`) is marked
 `credential: yes` in `settings.manifest`. It is stored the same way, and only
 the units that get the secret get it.
 

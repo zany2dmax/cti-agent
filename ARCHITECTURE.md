@@ -149,6 +149,7 @@ flowchart TB
         SHEET["Network team's subnet sheet<br/>+ Qualys scans and schedules"]
         SUPMAIL["Supplier requests<br/>shared mailbox"]
         PROTON["Proton Mail (Bridge)<br/>one person's mailbox, loopback"]
+        AZURE["Microsoft Azure<br/>Defender for Cloud attack paths<br/>(Resource Graph, read-only)"]
     end
 
     subgraph LANES["Executor lanes — on timers, deterministic, cannot talk to a human"]
@@ -164,6 +165,7 @@ flowchart TB
         PINTAKE["Proton intake<br/>05:45"]
         MAILBRIEF["personal mail rollup<br/>07:00"]
         MAILCLEAN["personal mail cleanup<br/>06:30"]
+        DEFENDER["cloud attack paths<br/>every 4 hours"]
     end
 
     subgraph GO["Shared Go packages — the lanes' toolbox"]
@@ -182,7 +184,7 @@ flowchart TB
 
     subgraph OUT["Outputs"]
         EMAIL["Security DL<br/>the morning brief"]
-        TICKET["Jira<br/>one ticket per confirmed exposure<br/>+ DNS lock-down + network sheet tickets<br/>+ supplier Kanban items"]
+        TICKET["Jira<br/>one ticket per confirmed exposure<br/>+ DNS lock-down + network sheet tickets<br/>+ supplier Kanban items<br/>+ one per Defender attack path"]
         APPDEV["App Dev<br/>the AppSec report"]
         APPOWN["Application owners<br/>their scanner report, by email"]
         PERSONAL["Mailbox owner<br/>personal rollup"]
@@ -206,6 +208,7 @@ flowchart TB
     PINTAKE --> DIGEST
     PROTON --> MAILBRIEF
     PROTON --> MAILCLEAN
+    AZURE --> DEFENDER
     MAILBRIEF --> PERSONAL
     LANES --> GO
     DIGEST --> EMAIL
@@ -219,6 +222,8 @@ flowchart TB
     SUPP --> EMAIL
     SUPP --> TICKET
     PT --> EMAIL
+    DEFENDER --> EMAIL
+    DEFENDER --> TICKET
     LANES --> STATE
     STATE <--> ORCH2
     ORCH2 -->|"escalate only"| EMAIL
@@ -230,8 +235,8 @@ flowchart TB
     classDef out    fill:#e0d6f2,stroke:#4e2f85,stroke-width:2px,color:#1d1133
     classDef orch   fill:#fadfc0,stroke:#9a4a08,stroke-width:3px,color:#3a1c02
     classDef store  fill:#e7e1cf,stroke:#6f6134,stroke-width:2px,color:#2a2410
-    class MBX,FEEDS,NVD,QUALYS,DAST,DNSREG,MSRC,FALCON,SHEET,SUPMAIL,PROTON source
-    class DIGEST,SCOUT,PT,CLEAN,OWNERS,SUPP,APPSEC,DOMS,VMSCAN,PINTAKE,MAILBRIEF,MAILCLEAN lane
+    class MBX,FEEDS,NVD,QUALYS,DAST,DNSREG,MSRC,FALCON,SHEET,SUPMAIL,PROTON,AZURE source
+    class DIGEST,SCOUT,PT,CLEAN,OWNERS,SUPP,APPSEC,DOMS,VMSCAN,PINTAKE,MAILBRIEF,MAILCLEAN,DEFENDER lane
     class P1,P2,P3,P4,P5,P6,P7,P8,P9,P10 pkg
     class EMAIL,TICKET,APPDEV,APPOWN,PERSONAL out
     class ORCH2 orch
@@ -247,7 +252,7 @@ flowchart TB
 | Primitive | Here | Why it exists |
 |---|---|---|
 | **Orchestrator** | A Claude session every 2 hours | Judgment. Decides what to chase and what to say nothing about |
-| **Executor lanes** | Fourteen systemd timers for twelve lanes (appscan and the digest have two each), plus the heartbeat's and the daily credential checks' (Patch Tuesday's is off for now; the operator runs that lane by hand). Advisory triage runs inside the daily digest's unit. A box runs only the lanes `FLEET_LANES` names, none by default | Deterministic work. Each does one thing and cannot reach a human |
+| **Executor lanes** | Sixteen systemd timers for thirteen lanes (appscan has two; the digest three: daily, weekly and the indicator re-check), plus the heartbeat's and the daily credential checks' (Patch Tuesday's is off for now; the operator runs that lane by hand). Advisory triage runs inside the daily digest's unit. A box runs only the lanes `FLEET_LANES` names, none by default | Deterministic work. Each does one thing and cannot reach a human |
 | **Heartbeat** | `cti-agent-checkin.timer` | Turns a program into a presence. It wakes whether or not you asked |
 | **Message board** | Append-only markdown | How parts that never run at the same time talk to each other |
 | **Persistent memory** | SQLite | Continuity. Without it every beat is a stranger starting over |
@@ -474,8 +479,8 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 | `cti-patchtuesday` | `run-patchtuesday`, monthly (by hand for now) | The Patch Tuesday synopsis from Microsoft's release data (MSRC API), cross-checked against BleepingComputer: correlates the release against Host Detection using both the KnowledgeBase CVE→QID mapping **and** the QIDs Qualys publishes in the review's own QQL. One row per QID. Writes the release manifest the daily digest reads |
 | `cti-mailer` | every lane but mailbrief, and by hand | The **single outbound channel** for every lane's mail but the personal rollup, which `cti-mailbrief` sends through Bridge's SMTP. Holds the recipient gate: one allowlist per lane (`--lane`; `VM_ALLOW_TO`, `WAS_ALLOW_TO`, `DOM_ALLOW_TO`, `SUPPLIER_ALLOW_TO` and the rest; the owner lane's allowed domains from `owners.db`), covering Cc as well as To, with no default and no fallback to another lane's list. Every send is written to the audit trail. `--check` decodes the token and reports the roles the tenant actually consented to. `--to-dev` sends a preview to `FLEET_DEV_EMAIL` only, subject prefixed `[DEV TEST]`. A port of `mailer.py`; see [SECURITY.md](SECURITY.md#why-two-languages-and-why-that-is-the-security-decision) |
 | `cti-mailbox` | `run-mailbox-cleanup`, daily | The only binary that **modifies** the mailbox. Dry-run unless `--for-real`. Needs `Mail.ReadWrite`; cannot permanently delete. Archives the fleet's own reports only when their `X-CTI-Agent-Sent` header carries a valid signature, and the mail a lane owns once that lane has recorded it (`state/processed-<lane>.json`: the AppSec and VM scan notices, and the supplier requests the supplier lane dismissed or filed an item for) |
-| `cti-jira` | `run-digest`, between enrich and brief; `run-domains`, before the send (the email names the lock-down ticket) | Files one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ or QDS 91+ CVE, with every QID and host, and tracks it by a label on the ticket so the same CVE is never ticketed twice. `--domains-actions` files the domains lane's DNS changes as one lock-down ticket, commenting on the open one only when the list changed. Writes nothing — no ticket, comment or attachment — without `--for-real` and a project in `JIRA_ALLOW_CREATE`. `--vmscan-fixes` does the same for the VM scan lane's spreadsheet corrections (one help-desk ticket for the network team). `--defender-paths` files one ticket per Defender for Cloud attack path, URGENT when a CVE on it is on KEV, and comments (never closes) when the path changes or closes. `--from-enriched --follow-up` re-checks every open ticket against the scanner each morning and writes the FLEET TICKETS map the digest lists. `--appscan-tickets` files one ticket per web application, only when `WAS_TICKETS=1`, and `--appscan-test <id>` files one unassigned, untracked `[TEST]` ticket to rehearse it. Optional `JIRA_CLOUD_ID` routes API calls through the Atlassian gateway for a scoped service-account token; `--check` also reports each Jira permission the fleet uses, and whether each project offers the `JIRA_PRIORITY_*` names. Every ticket's priority follows its finding (four tiers: KEV/CVSS/QDS for CVEs, the worst WAS finding, the Defender risk); the fleet raises a priority it set when the finding gets worse, and never lowers one or changes one a person set |
-| `cti-triage` | `run-digest`, daily, when `TRIAGE_ENABLED=1` (`--batch`); by hand | Advisory triage. A no-tools reader model lists each advisory's vendors, products, versions and ATT&CK techniques (`cti-subjects/3`); code removes what the advisory does not support; the rest is looked up in Falcon (installed apps and how many hosts are below the fixed version, hosts that saw each indicator, alerts naming each technique in 30 days). A no-tools judge rates each subject likely, possible, unlikely or unknown from those facts alone, citing them; code drops invented facts, corrects unsupported verdicts and prints sightings first. Writes the FLEET ADVISORIES section and the day's model cost; a failure costs the section, never the digest. `--facts-file`, `--judgement-file` and `--show-judge-input` replay a run without paying |
+| `cti-jira` | `run-digest`, between enrich and brief; `run-domains`, before the send (the email names the lock-down ticket) | Files one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ or QDS 91+ CVE, with the QIDs detected on our hosts and every host, and tracks it by a label on the ticket so the same CVE is never ticketed twice. Each CVE ticket has a How to fix section, one block per detected QID, from Qualys's KnowledgeBase and the scanner's results (the update each host is missing, the vendor's references, Qualys's solution text), and a host CSV of `hostname,cve,qid,qid_title,missing_kb,evidence`. `--post-fix-steps` posts those steps once on each open CVE ticket filed before them. `--domains-actions` files the domains lane's DNS changes as one lock-down ticket, commenting on the open one only when the list changed. Writes nothing — no ticket, comment or attachment — without `--for-real` and a project in `JIRA_ALLOW_CREATE`. `--vmscan-fixes` does the same for the VM scan lane's spreadsheet corrections (one help-desk ticket for the network team). `--defender-paths` files one ticket per Defender for Cloud attack path, URGENT when a CVE on it is on KEV, and comments (never closes) when the path changes or closes. `--from-enriched --follow-up` re-checks every open ticket against the scanner each morning and writes the FLEET TICKETS map the digest lists. `--appscan-tickets` files one ticket per web application, only when `WAS_TICKETS=1`, and `--appscan-test <id>` files one unassigned, untracked `[TEST]` ticket to rehearse it. Optional `JIRA_CLOUD_ID` routes API calls through the Atlassian gateway for a scoped service-account token; `--check` also reports each Jira permission the fleet uses, and whether each project offers the `JIRA_PRIORITY_*` names. Every ticket's priority follows its finding (four tiers: KEV/CVSS/QDS for CVEs, the worst WAS finding, the Defender risk); the fleet raises a priority it set when the finding gets worse, and never lowers one or changes one a person set |
+| `cti-triage` | `run-digest`, daily, when `TRIAGE_ENABLED=1` (`--batch`); by hand | Advisory triage. A no-tools reader model lists each advisory's vendors, products, versions and ATT&CK techniques (`cti-subjects/3`), and quotes word for word what the advisory says to do and to look for (up to three passages each); code removes what the advisory does not support; the rest is looked up in Falcon (installed apps and how many hosts are below the fixed version, hosts that saw each indicator, alerts naming each technique in 30 days). A no-tools judge rates each subject likely, possible, unlikely or unknown from those facts alone, citing them, with up to five checks of 300 characters each that use the advisory's own workaround and detection advice; code drops invented facts, corrects unsupported verdicts and prints sightings first. Writes the FLEET ADVISORIES section and the day's model cost; a failure costs the section, never the digest. `--facts-file`, `--judgement-file` and `--show-judge-input` replay a run without paying |
 | `cti-falcon` | by hand; `--recheck` from `run-iocrecheck`, every 4 hours | The CrowdStrike Falcon API client's own command. `--recheck` looks the indicators of the last 30 days of triage reports up again and reports each now seen on more hosts. `--check` makes one `limit=1` read per scope (Hosts, Assets, IOC Management, Alerts), prints counts and revokes its token. `--find-app NAME` and `--new-apps DAYS` read Falcon Discover: installed applications with host, version and platform counts, and applications first seen in the window (with host type, exposure, criticality and Falcon's suspicious flag). Never prints a host name or ID. Follows no redirects, and only to a published Falcon API host. `cti-triage` uses the same client (`internal/falcon`) |
 | `fleet-health` | `run-checkin`, before and after each beat; by hand (`show`) | Reads the lanes' health reports (`reports/health/<lane>.json`, `internal/health`) and hands the beat only what changed since its last beat: a new gap nobody declared, one that cleared, a report gone missing or stale. Saves what was told after a beat that finished. `show` prints every lane's report, one line each |
 | `cti-checkin-verdict` | `run-checkin`, after each beat | Checks the `cti-checkin/1` verdict the beat ends with: strict parsing, then against the counts `checkin-bash-guard` kept (alerts, board and memory writes), which the model cannot change. Saves it in `state/verdicts/`; a missing, invalid or contradicted verdict is one INFO board line a day for each kind |
@@ -487,7 +492,7 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 | `cti-proton` | `cti-agent-proton.timer`, daily 05:45; `run-credcheck` (`--check`); by hand | The proton lane: reads a Proton Mail mailbox through Proton Mail Bridge on the box, read-only (EXAMINE and BODY.PEEK: nothing is marked read, moved or sent), over loopback only and only when Bridge presents the pinned certificate. Writes the mail as text to `state/proton-latest.json`, which `cti-agent` reads beside the Graph mailbox (`--proton-in`) through the same sender and triage checks; a sender counts as authenticated only by the Authentication-Results headers Proton itself added. One of the three lanes holding the Bridge login (with mailbrief and mailclean) |
 | `cti-mailbrief` | `run-mailbrief` (`cti-agent-mailbrief.timer`, daily 07:00); `run-credcheck` (`--check`); by hand | The personal mail rollup: sorts the new Proton mail (read by `cti-proton`) into Needs you, Needs a reply, Worth a look, Routine and Junk with a model that has no tools (Claude with the owner's login, or a local Ollama), code checking every answer, and mails the owner one rollup through Bridge's SMTP (loopback, pinned certificate, `MAILBRIEF_ALLOW_TO`). Never opens a mailbox. Records what it listed in `state/mailbrief-seen.json` |
 | `cti-mailclean` | `cti-agent-mailclean.timer`, daily 06:30; `run-credcheck` (`--check`); by hand | The personal mail cleanup: moves what a rollup listed as Junk at least a day earlier into one Proton folder with IMAP UID MOVE, one at a time; never deletes, never touches the owner's listed senders or flagged or answered mail. Records each move in `state/mailclean-moves.json` and the audit trail |
-| `cti-brief` | `run-digest`, after cti-jira and triage; by hand | The @brief lane: renders the enriched file as the daily or weekly digest (HTML, text and subject), with the ticket map, held CVEs, product names and advisory report from beside it. Sends nothing. Replaced the Python `brief.py`, byte for byte |
+| `cti-brief` | `run-digest`, after cti-jira and triage; by hand | The @brief lane: renders the enriched file as the daily or weekly digest (HTML, text and subject), with the ticket map, held CVEs, product names and advisory report from beside it. `--ioc-recheck` reads `run-iocrecheck`'s result, and its new sightings head FLEET ADVISORIES as SEEN SINCE TRIAGE. Sends nothing. Replaced the Python `brief.py`, byte for byte |
 | `cti-sanitize` | `fleet-board`, `fleet-journal` and `fleet-db`, inside a beat only | Cleans what the heartbeat reads (Scenario-222): strips control, bidi and zero-width characters, cuts over-long lines and output over 64 KB, logs each change to the journal as `cti-sanitize`. A filter over `internal/sanitize`; a wrapper prints nothing if it is missing |
 | `cti-lock` | every runner, through `fleet_lock` in `share/fleet-mode.sh` | Takes the lane lock: flock(2) on the descriptor the runner holds open, so the kernel releases it however the run ends; writes who holds it. Waits up to the runner's limit (75 when still busy). Replaced a python3 snippet |
 | `cti-audit` | `run-mailbox-cleanup`, daily (`--prune`); `fleet-owners` and scripts (`--action`); by hand (`--check`) | The audit trail's command. The Graph and Jira clients write their own events; this writes one for a script, prunes `audit-DATE.log` files past `AUDIT_RETAIN_DAYS` (120), and checks that the trail is writable and the optional syslog collector (`AUDIT_SYSLOG_ADDR`) reachable |
@@ -590,7 +595,7 @@ cmd/cti-defender/              Defender for Cloud attack paths from Azure, read-
 cmd/cti-supplier/              supplier-request lane: find, judge, file Kanban items, digest
 cmd/cti-appreport/             the scanner's own per-application report, for the owner emails
 cmd/cti-triage/                advisory triage: reader, Falcon lookups, judge, FLEET ADVISORIES
-cmd/cti-falcon/                the CrowdStrike Falcon client's check, and app inventory from Discover
+cmd/cti-falcon/                the CrowdStrike Falcon client's check, app inventory from Discover, the indicator re-check
 cmd/cti-checkin-verdict/       checks each heartbeat's cti-checkin/1 verdict against the guard's counts
 cmd/fleet-health/              the lanes' health reports for the heartbeat: only what changed
 cmd/cti-checkin-check/         run-checkin's file checks: guard wired, steering audit, trips

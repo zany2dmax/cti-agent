@@ -2,7 +2,7 @@
 # generates its systemd unit(s) from this file. Edit here, never the unit.
 lane = "defender"
 handles = ["@defender"]
-summary = "Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed."
+summary = "Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed."
 # Settings whose names start with these live in this lane's fleet.d file
 # (scripts/settings-manifest); the longest matching prefix wins.
 setting_prefixes = ["DEFENDER_", "JIRA_DEFENDER_"]
@@ -23,12 +23,12 @@ kinds = ["no_cspm", "vm_unresolved", "kev_unavailable", "unreadable_row"]
 [orchestrator]
 order = 13
 runs = "`$FLEET_CODE/bin/run-defender`"
-when = "Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, worse or closed"
+when = "Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, reopened, worse or closed"
 sends_to = "`$DEFENDER_TO`"
 
 [[unit]]
 name = "defender"
-description = "CTI Defender for Cloud attack paths (read-only Azure Resource Graph; email when a path is new, worse or closed)"
+description = "CTI Defender for Cloud attack paths (read-only Azure Resource Graph; email when a path is new, reopened, worse or closed)"
 exec = "/opt/cti-agent/bin/run-defender --for-real"
 timeout = 900
 nice = 10

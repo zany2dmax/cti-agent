@@ -12,10 +12,11 @@ pointer still names it.
 
 ## 11j. The CrowdStrike API client
 
-Advisory triage will read from CrowdStrike Falcon: which applications we run,
+Advisory triage reads from CrowdStrike Falcon: which applications we run,
 which hosts saw an indicator, and which ATT&CK techniques our detections fired
-on. That part isn't built yet. What exists is `cti-falcon --check`, which
-proves the API client works before anything depends on it.
+on. It runs by hand ([11k](#11k-advisory-triage-by-hand)) and in the daily
+digest when `TRIAGE_ENABLED=1`. `cti-falcon --check` proves the API client
+works before anything depends on it.
 
 **Create the client** in the Falcon console: Support and resources > Resources
 and tools > **Client Management** > Create API client. Name it
@@ -167,7 +168,8 @@ What happens:
 2. **The reader**, a model started with no tools, sees only the advisory. It
    names the vendors, products, versions and techniques it concerns, and
    copies out the advisory's own passages on what to do (`mitigations`) and
-   what to look for (`detection`). It never sees our data, so a poisoned
+   what to look for (`detection`), up to three of each per item. Its answer
+   is `cti-subjects/3`. It never sees our data, so a poisoned
    advisory can at worst make it name a wrong product.
 3. **Code removes** every claim the advisory doesn't support: a product,
    vendor or fixed version not in the text as a whole word (`1.0` doesn't
@@ -181,8 +183,9 @@ What happens:
    exclusion). A technique that isn't an ATT&CK ID. Techniques the reader added are
    marked *inferred*. The title, affected-versions text and any refusal
    reason are printed as the reader's words.
-4. **Falcon lookups**, capped per advisory (5 products, 25 indicators, 10
-   techniques), each value re-checked for its exact shape first:
+4. **Falcon lookups**, capped per advisory (5 products, 25 indicator
+   lookups, 10 techniques; values that aren't a domain, IP or hash don't
+   count), each value re-checked for its exact shape first:
    - **Products**: installed apps that match, with host counts, host types,
      exposure, and about how many run a version older than the fixed one.
    - **Indicators**: hosts that saw each domain, IP or hash, plus the hosts of
@@ -202,6 +205,9 @@ again, save the reader's answer and replay it:
 sudo cti-agent cti-triage --read --json --message adv.txt > saved.json
 sudo cti-agent cti-triage --facts --message adv.txt --subjects-file saved.json
 ```
+
+A saved answer from before 2.2.0 (`cti-subjects/2`) is refused: run `--read`
+again to save a new one.
 
 | What you see | What it means |
 |---|---|

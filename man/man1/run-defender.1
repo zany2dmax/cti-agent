@@ -1,6 +1,6 @@
 .TH RUN-DEFENDER 1 "2026-12-17" "cti-agent 2.1" "CTI Fleet Manual"
 .SH NAME
-run-defender \- Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, worse or closed
+run-defender \- Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, reopened, worse or closed
 .SH SYNOPSIS
 .B run\-defender
 .RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
@@ -69,6 +69,43 @@ A test send to
 .B FLEET_DEV_EMAIL
 only, with a [DEV TEST] subject. Tickets are previewed, not filed. It records nothing, so the real run still
 reports the paths.
+.SH ENVIRONMENT
+The lane is off until
+.B FLEET_LANES
+names
+.BR defender ;
+an upgrade never adds it. The settings are read from the files
+.B FLEET_ENV_FILES
+names: core, then
+.IR fleet.d/defender.env .
+.TP
+.B DEFENDER_TO
+The report's recipients. No default.
+.TP
+.B DEFENDER_ALLOW_TO
+The allowlist
+.B DEFENDER_TO
+is checked against. No fallback: unset, the mailer refuses.
+.TP
+.B FLEET_DEV_EMAIL
+Where
+.B \-\-to\-dev
+sends; required for it.
+.TP
+.B JIRA_DEFENDER_PROJECT_KEY
+The project the tickets go to (in
+.IR 00\-core.env ).
+Unset:
+.BR JIRA_PROJECT_KEY .
+.TP
+.B JIRA_DEFENDER_ISSUE_TYPE
+Their issue type. Unset:
+.BR JIRA_ISSUE_TYPE .
+.TP
+.B JIRA_ALLOW_CREATE
+The projects the fleet may write to. Without the Defender project in it, no
+ticket is filed or commented on, and each path's Ticket line says the write
+gate is closed.
 .SH FILES
 .TP
 .I $FLEET_HOME/state/defender-paths.json

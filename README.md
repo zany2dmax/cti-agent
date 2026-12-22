@@ -33,6 +33,8 @@ against the estate. What lands in the inbox:
   each covered, and which of the network team's subnets no scan reaches.
 - The exact DNS changes IT needs to make, filed as a single ticket.
 - A monthly Patch Tuesday synopsis, built from Microsoft's own data.
+- An alert when Defender for Cloud finds a new or worse attack path to a VM,
+  with one Jira ticket per path.
 
 Three more lanes read Proton Mail through Proton Mail Bridge: a second
 mailbox for the digest, and a personal daily mail rollup with a move-only
@@ -138,6 +140,13 @@ scanner sees today and what that morning's re-check did; the domains lock-down
 and VM scan spreadsheet tickets with their status; and one line counting the
 supplier requests opened for TPRM evaluation.
 
+**The indicator re-check.** Advisory triage looks each indicator (a domain, IP
+or hash) up in Falcon once, when the advisory arrives. Every 4 hours the
+re-check looks the last 30 days of them up again (`TRIAGE_RECHECK_DAYS`). An
+indicator now seen on more hosts is mailed to the operator at once and heads
+the next brief's FLEET ADVISORIES as SEEN SINCE TRIAGE. It only reads Falcon.
+Off until you enable its timer.
+
 **A monthly Patch Tuesday synopsis.** Reads Microsoft's own release data,
 cross-checks it against BleepingComputer (and the Qualys blog when it can be
 read), correlates the release against Host Detection, and answers the question
@@ -227,6 +236,14 @@ lookup is reported as *not checked*, never as a missing record.
 **KEV deadline tracking.** CISA remediation deadlines, but only for CVEs the
 scanner actually found in the estate — a deadline for something you do not have
 is noise.
+
+**Cloud attack paths.** Every 4 hours `cti-defender` reads Microsoft Defender
+for Cloud's attack paths from Azure, read-only, and mails `DEFENDER_TO` only
+when a path is new, reopened, worse or closed. Each path leads with its
+exposure (an open port), then the VM and one line per vulnerable package.
+Each open path at `DEFENDER_MIN_RISK` (default High) or above gets one Jira
+ticket, filed urgent when a CVE on it is on CISA
+KEV. Off until `FLEET_LANES` names it.
 
 **A tidy mailbox.** Mail the lane that owns it has read goes to Archive (CTI
 advisories after the digest, Qualys WAS scan notices after the AppSec weekly),

@@ -45,7 +45,9 @@ advisory triage's reader and judge (`cti-triage`, from the daily digest when
 personal mail rollup (`cti-mailbrief`, run by `run-mailbrief`) added a
 fourth, also with no tools: Claude haiku by default through
 `internal/modelcall`, or a local Ollama model. Every other
-lane is deterministic Go or Python. The single triage agent this page first
+lane is deterministic Go or Python. The two added in 2.2.0, the Defender for
+Cloud lane (`run-defender`) and the indicator re-check (`run-iocrecheck`),
+call no model. The single triage agent this page first
 anticipated was superseded by those two and removed in 1.7.
 
 | Harness piece | Where it lives |

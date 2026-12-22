@@ -40,10 +40,16 @@ A model, the
 .IR reader ,
 is started with no tools, no MCP servers and no session file, and is shown
 the advisory alone. It never sees the organisation's data. It answers with
-the vendors, products, versions and ATT&CK techniques the advisory concerns.
+the vendors, products, versions and ATT&CK techniques the advisory concerns,
+and copies out up to three of the advisory's own passages per item on what
+to do (mitigations) and three on what to look for (detection).
 Code then removes every claim the advisory does not support: a product,
 vendor or fixed version not in the advisory text, a quote not in it word
-for word, a technique that is not an ATT&CK ID. Techniques the reader added
+for word, a technique that is not an ATT&CK ID. A mitigation or detection
+passage must be in the advisory word for word as a whole passage, not cut
+from a sentence that negates it, at least 10 characters, with no link,
+domain or IP address, and nothing that would switch off or get past a
+defence. Techniques the reader added
 that the advisory does not name are marked as inferred.
 .PP
 .B \-\-facts
@@ -53,7 +59,11 @@ fixed one; how many hosts saw each indicator (the domains, IPs and hashes
 code extracted, and the hosts of defanged links); and how many Falcon alerts
 named each technique in the last 30 days. Every value is re-checked for its
 exact shape before it goes into a query, and lookups are capped per
-advisory: 5 products, 25 indicators, 10 techniques.
+advisory: 5 products, 25 indicator lookups (values that are not a domain,
+IP or hash do not count), 10 techniques. What a cap left out is listed as
+not looked up, and in the daily brief the advisory carries a
+.B Note:
+line saying how many.
 .PP
 .B \-\-judge
 then hands the fact sheet, and never the advisory, to a second no-tools
@@ -65,7 +75,10 @@ which says for each subject
 .B unlikely
 or
 .BR unknown ,
-why, and which facts it relied on, by their IDs. Code checks the answer
+why, which facts it relied on, by their IDs, and up to five checks for a
+person to make, of up to 300 characters each. Code drops a check that holds
+a link or an address, would switch off or get past a defence, or says
+whether we are affected. Code checks the answer
 against those facts: an invented or another subject's fact is dropped;
 .B likely
 without a host that runs the product or saw an indicator becomes
@@ -167,7 +180,15 @@ With
 .B \-\-facts
 or
 .BR \-\-judge :
-use a saved reader answer instead of a model call.
+use a saved reader answer
+.RB ( \-\-read " " \-\-json )
+instead of a model call. Only a
+.B cti\-subjects/3
+answer is read: a saved
+.B cti\-subjects/2
+one is refused; run
+.B \-\-read
+again.
 .TP
 .BI \-\-facts\-file " F"
 With
@@ -185,7 +206,7 @@ check a saved judge answer instead of making the call.
 .TP
 .B \-\-json
 Print JSON
-.RB ( cti\-subjects/1 ,
+.RB ( cti\-subjects/3 ,
 .B cti\-facts/1
 or
 .BR cti\-verdicts/1 ).

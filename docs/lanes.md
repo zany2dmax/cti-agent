@@ -26,7 +26,7 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | [`proton`](#proton) | Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest. | proton |
 | [`mailbrief`](#mailbrief) | The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge. | mailbrief |
 | [`mailclean`](#mailclean) | Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete. | mailclean |
-| [`defender`](#defender) | Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed. | defender |
+| [`defender`](#defender) | Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed. | defender |
 
 ## checkin
 
@@ -248,7 +248,7 @@ Move what the personal mail rollup listed as Junk, a day later, into one folder 
 
 ## defender
 
-Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, worse or closed.
+Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed.
 
 - **Handles** on the board: `@defender`
 - **Sends to:** `$DEFENDER_TO`

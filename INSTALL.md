@@ -60,6 +60,9 @@ other Microsoft 365 lanes:
 - An NVD API key ([RUNBOOK 3](docs/guides/setup.md#3-the-nvd-api-key)).
 - Proton Mail Bridge on the box, for `proton`, `mailbrief` and `mailclean`
   ([docs/lanes/proton.md](docs/lanes/proton.md)).
+- For `defender`: an Entra app registration of its own with the Reader role
+  on the subscriptions (or their management group), and Defender CSPM on each
+  subscription ([docs/lanes/defender.md](docs/lanes/defender.md)).
 - A Claude credential, for the check-in ([step 7](#7-claude-code-for-the-check-in)),
   and for `mailbrief` unless it uses a local Ollama model.
 
@@ -80,6 +83,10 @@ sudo git clone https://github.com/OWNER/REPO.git /root/cti-agent-kit
 Don't clone it into `/opt/cti-agent` (the installer refuses to run from the
 tree it installs into) or into a personal home directory (the next admin
 won't find it).
+
+The kit, and every folder above it, must be root's alone: from 2.2.0,
+`cti-agent-update` refuses a kit anyone else can write, because it runs the
+kit's installer as root. A clone made with `sudo` into `/root` already is.
 
 ## 3. Choose where it installs (optional)
 
@@ -348,6 +355,11 @@ sudo cti-agent-update --rollback --for-real
 
 It refuses while a lane is running. It leaves `memory.db` as it is, because
 the lanes have written to it since; it names the snapshot's copy.
+
+**If the updater refuses the kit** (a file or folder in it, or a folder above
+it, is not root's alone), it runs nothing and prints the fix. Run the
+`chown` and `chmod` it printed, or clone the kit again to `/root/cti-agent-kit`
+and install from there.
 
 **If the fetch refuses a tag** ("would clobber existing tag"), the updater
 prints the fix and runs nothing. Run exactly what it printed. Why a tag should

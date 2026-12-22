@@ -4,7 +4,7 @@ For anyone who needs to SSH to the fleet box and answer: is it up, is it working
 when does it run next, and what would it send? Everything here is read-only or a
 `--dry-run` unless it is marked **SENDS MAIL** or **WRITES**.
 
-**This copy is for release 2.1.0 (2026-12-15).** Compare it with the installed
+**This copy is for release 2.2.0 (2026-12-22).** Compare it with the installed
 version (section 3). If the box reports a newer release, this sheet is out of
 date: pull and re-read it.
 
@@ -131,6 +131,8 @@ none of its settings, and the check-in treats it as off, not broken.
 | Personal mail rollup | `cti-agent-mailbrief` | every day 07:00 | the mailbox owner (`MAILBRIEF_TO`) |
 | Patch Tuesday (by hand for now, section 7a) | `cti-agent-patchtuesday` (disabled) | Wednesday after the 2nd Tuesday, 07:30 | digest audience |
 | Feed scout | `cti-agent-scout` | every 4 hours at :15 | nobody |
+| Defender for Cloud | `cti-agent-defender` | every 4 hours at :40 (00:40, 04:40, ...) | `DEFENDER_TO`, only when a path is new, reopened, worse or closed |
+| Indicator re-check | `cti-agent-iocrecheck` (off until enabled) | every 4 hours at :45 (02:45, 06:45, ...) | the operator, only on a new sighting |
 | Orchestrator heartbeat | `cti-agent-checkin` | every 2 hours | escalations only |
 | Credential checks | `cti-agent-credcheck` (on with the heartbeat) | every day 05:30 | nobody (`reports/credcheck.txt`) |
 | AppSec audit | `cti-agent-appaudit` (on with the heartbeat and an AppSec timer) | every day 08:30 | nobody (`reports/health/appscan.json`, `reports/appscan-audit.txt`); the heartbeat escalates |
@@ -185,6 +187,8 @@ sudo cti-agent cti-proton --check                      # Bridge login, pinned ce
 sudo cti-agent run-mailbrief --dry-run                 # sort and render; rollup left in dryrun/mailbrief/
 sudo cti-agent cti-mailclean --dry-run                 # list what would be moved; connects to nothing
 sudo cti-agent cti-alert --unit cti-agent-digest.service --dry-run
+sudo cti-agent run-defender --dry-run                  # read Azure, preview the path tickets; files and sends nothing
+sudo cti-agent run-iocrecheck --dry-run                # look indicators up in Falcon again; records and sends nothing
 ```
 
 ### Test sends: to you only
@@ -340,6 +344,7 @@ sudo cti-agent fleet-db was-sent 2026-October patchtuesday   # the month as the 
 sudo cti-agent cti-jira --check                         # account, project, write gate, permissions ok/MISSING, priority names (<- = not offered)
 E=/var/lib/cti-agent/state/enriched-$(date +%F).json
 sudo cti-agent cti-jira --from-enriched "$E" --follow-up --dry-run   # preview, changes nothing
+sudo cti-agent cti-jira --post-fix-steps --dry-run      # fix steps for open CVE tickets filed before 2.2.0; --for-real posts each once
 sudo python3 -m json.tool "${E%.json}-tickets.json" | less   # today's ticket list (no jq here)
 ```
 
@@ -369,6 +374,7 @@ sudo cti-agent cti-falcon --check              # CrowdStrike API client: token a
 sudo cti-agent cti-falcon --find-app chrome    # do we run it? hosts, versions, platforms (no host names)
 sudo cti-agent cti-falcon --new-apps 1         # apps first seen today that the estate never had before
 sudo cti-agent cti-falcon --fields             # field names of one Discover record, no values
+sudo cti-agent cti-falcon --recheck --reports /var/lib/cti-agent/state --days 7 --state /var/lib/cti-agent/state/ioc-recheck.json --out /tmp/recheck.json   # last 7 days' indicators looked up again; records nothing without --save-state
 sudo cti-agent cti-triage --show-input --message adv.txt   # what the reader would see; no model call
 sudo cti-agent cti-triage --facts --message adv.txt        # reader + Falcon fact sheet; prints the model's cost
 sudo cti-agent cti-triage --judge --message adv.txt        # reader, Falcon, then the judge: checked verdicts, sightings first
@@ -456,6 +462,11 @@ sudo cti-agent-update --rollback --for-real   # put it back (refuses while a lan
 
 A tag that moved upstream stops the fetch: the updater prints the two
 `git tag -d` commands that fix it, and runs neither.
+
+A kit that is not root's alone stops the update too (from 2.2.0): a file or
+folder in it, or a folder above it, that someone other than root owns or can
+write. The updater runs nothing and prints the `chown` and `chmod` that fix
+it; run those, or clone the kit again to `/root/cti-agent-kit`.
 
 A new box: after the installer, `sudo cti-agent-onboard --dry-run`, then
 `sudo cti-agent-onboard --for-real` (which lanes, their settings, their

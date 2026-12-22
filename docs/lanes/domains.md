@@ -89,7 +89,8 @@ profile, and items to review.
 
 `cti-domains --actions-out` writes those changes, and after the email has gone
 `run-domains` passes them to `cti-jira --domains-actions`, which files **one
-lock-down ticket** for IT (every change needs the same registrar access). When
+lock-down ticket** for IT (every change needs the same registrar access), at
+the medium tier (`JIRA_PRIORITY_MEDIUM`). When
 that ticket is already open it adds a comment only if the list has changed,
 and says once when nothing is left. A dry run only previews the ticket; with
 `JIRA_ALLOW_CREATE` empty nothing is written; a Jira failure is logged and

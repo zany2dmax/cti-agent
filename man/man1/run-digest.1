@@ -80,6 +80,13 @@ relies on. Fatal if
 .B CTI_AGENT_DIR
 is unset or missing, if the binary exits non-zero, or if the raw report is
 empty.
+.IP
+The scanner lookups have a budget: at most 1,500 a run, within 40 minutes.
+They go in this order, so what the budget cuts off matters least: the
+trusted feeds' CVEs and the ones colleagues asked about, then CVEs on CISA
+KEV, then CVEs named by mail from an authenticated sender, then the rest;
+newest year first in each group. A CVE past the budget is reported UNKNOWN,
+\(lqnot looked up: over this run's lookup budget\(rq, never dropped.
 .TP
 .B 1b. Rollup (weekly)
 The weekly does not read the mailbox. It runs
@@ -137,7 +144,11 @@ the CVE report, and the rest go through the Falcon lookups and the judge
 .IR state/enriched\-DATE\-advisories.json ,
 which
 .B cti\-brief
-renders as FLEET ADVISORIES. The input is removed once triaged and kept if
+renders as FLEET ADVISORIES. The report keeps each advisory's
+.B indicators_checked
+for
+.BR run\-iocrecheck (1)
+to look up again. The input is removed once triaged and kept if
 triage fails. Runs on a dry run too, in its directory, so the preview is
 what the real digest would show; that costs the same model calls. Any
 failure costs the section and nothing else.
@@ -152,7 +163,13 @@ and the matching
 .IR .txt ,
 then is run again with
 .B \-\-subject\-only
-for the subject line. Fatal on failure.
+for the subject line. The daily also gets
+.B \-\-ioc\-recheck
+.IR state/ioc\-recheck\-latest.json ,
+the last real
+.BR run\-iocrecheck (1)
+result, read only and read on a dry run too: its sightings since triage
+head FLEET ADVISORIES. Fatal on failure.
 .TP
 .B 4. Send
 .B bin/cti\-mailer
@@ -536,6 +553,7 @@ journalctl \-u cti\-agent\-digest.service \-n 50
 .BR cti\-jira (1),
 .BR cti\-kev (1),
 .BR run\-mailbox\-cleanup (1),
+.BR run\-iocrecheck (1),
 .BR cti\-agent (1)
 .PP
 The binaries

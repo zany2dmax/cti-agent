@@ -144,6 +144,9 @@ What each lane needs is in [docs/lanes.md](docs/lanes.md). In short:
 - `proton`, `mailbrief` and `mailclean` need Proton Mail Bridge on the box
   (its pinned certificate and login); `mailbrief` also needs a Claude login
   or a local Ollama model, and `mailclean` a Proton folder to move Junk into.
+- `defender` needs an Entra app registration of its own with the Reader role
+  on the subscriptions (or their management group), and Defender CSPM on each
+  subscription: without it no attack path can show.
 
 To drop a lane later, run onboard again without it, then
 `sudo cti-agent-update --for-real`, which turns its timer off.
@@ -176,6 +179,9 @@ defaults to what the fleet did before:
 | `VMSCAN_EXTRA_LABELS` | `vmscan.env` | Row labels your sheet uses beyond the built-in ones, comma-separated. |
 | `VMSCAN_GAP_TEAMS` | `vmscan.env` | Who the VM scan report asks why a network isn't scanned. Default: the network team. |
 | `JIRA_CLOSE_RESOLUTION` | `00-core.env` | The resolution set when Jira's close screen asks for one. Default `Done`. |
+| `JIRA_PRIORITY_CRITICAL` / `_HIGH` / `_MEDIUM` / `_LOW` | `00-core.env` | Your project's priority name for each of the fleet's four tiers. A tier left unset is filed without a priority, as before. `cti-jira --check` says whether each project offers each name. |
+| `JIRA_PRIORITY_RAISE` | `00-core.env` | `0` stops the fleet raising a priority it set when the finding gets worse. Default `1`. |
+| `DEFENDER_SUBSCRIPTIONS` | `defender.env` | The Azure subscriptions the Defender lane reads, comma-separated. Unset: every subscription its app can read. |
 
 The file is where the setting goes, in `/etc/cti-agent/fleet.d/`
 ([RUNBOOK 11o](docs/guides/configuration.md#11o-settings-per-lane)). Each
@@ -274,7 +280,7 @@ Merge the release tag, not `main`, unless you want unreleased work. For
 example:
 
 ```bash
-git merge 2.1.0
+git merge 2.2.0
 ```
 
 Conflicts can only come from core files your fork changed: the selection lines

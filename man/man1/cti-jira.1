@@ -59,7 +59,7 @@ cti-jira \- file and follow one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ o
 .SH DESCRIPTION
 .B cti-jira
 turns confirmed exposure into tracked work: one ticket per CVE, carrying
-every affected QID and host, kept current until the scanner stops finding
+every QID detected on our hosts and every such host, kept current until the scanner stops finding
 it. It is run by
 .BR run\-digest (1)
 for the daily digest only, after enrichment and before the brief, as
@@ -194,8 +194,8 @@ in scope, a change-of-scope comment that is not a fix. Never "no
 detections remain". A ticket with no hosts before or after is re-based
 quietly.
 .TP
-.B A new QID
-A comment, at once.
+.B A newly detected QID
+A comment, at once, with its fix steps.
 .TP
 .B New hosts
 A comment naming up to 20 of them, with the full CSV attached, at most once
@@ -270,6 +270,11 @@ on CISA KEV.
 .TP
 \fB\-\-domains\-actions\fR, \fB\-\-vmscan\-fixes\fR
 medium and low, fixed.
+.TP
+Supplier items
+none: filed by
+.BR cti\-supplier (1)
+with no priority.
 .PP
 Test tickets get the tier their finding works out, so a test also proves the
 priority. A tier whose setting is unset is filed without a priority, as before.
@@ -920,26 +925,36 @@ one real test ticket:
 .PP
 .EX
 sudo cti\-agent cti\-jira \-\-check
-sudo cti\-agent cti\-jira \-\-test\-ticket
+sudo cti\-agent cti\-jira \-\-test\-ticket \-\-dry\-run
 sudo cti\-agent cti\-jira \-\-test\-ticket \-\-for\-real
 .EE
 .PP
 What tomorrow's run would say to every open ticket, writing nothing:
 .PP
 .EX
-sudo cti\-agent cti\-jira \-\-follow\-up
+sudo cti\-agent cti\-jira \-\-follow\-up \-\-dry\-run
 .EE
 .PP
 File today's held Sev5 findings (not KEV, CVSS below 9.0) after reviewing them:
 .PP
 .EX
-sudo cti\-agent cti\-jira \-\-approve \e
+sudo cti\-agent cti\-jira \-\-approve \-\-dry\-run \e
     \-\-from\-enriched /var/lib/cti\-agent/state/enriched\-$(date +%F).json
 sudo cti\-agent cti\-jira \-\-approve \-\-for\-real \e
     \-\-from\-enriched /var/lib/cti\-agent/state/enriched\-$(date +%F).json
 .EE
+.PP
+Once, after the upgrade that added fix steps: post them on the open CVE
+tickets filed before, looking first:
+.PP
+.EX
+sudo cti\-agent cti\-jira \-\-post\-fix\-steps \-\-dry\-run
+sudo cti\-agent cti\-jira \-\-post\-fix\-steps \-\-for\-real
+.EE
 .SH SEE ALSO
 .BR run\-digest (1),
+.BR cti\-defender (1),
+.BR run\-defender (1),
 .BR fleet\-db (1),
 .BR cti\-agent (1)
 .PP

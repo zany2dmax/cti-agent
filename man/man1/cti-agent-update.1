@@ -29,7 +29,7 @@ last release's installer over last release's files and build this release's
 source. Pulling the kit first is the reason this command exists.
 .PP
 .B cti-agent-update
-is a three-line script that
+is a short script that
 .B install\-fedora.sh
 writes to
 .IR /usr/local/sbin ,
@@ -46,6 +46,11 @@ aside). The refusal names what failed and how to fix it, such as
 .BR "chown \-R root:root" " and " "chmod \-R go\-w"
 on the kit, or moving the kit under a folder only root can write, such as
 .IR /root/cti\-agent\-kit .
+The check is in this script, so it takes effect from the update after the
+one that installs it: the first update to 2.2.0 runs the old script and
+installs the check, and the next one enforces it. Running
+.B update\-fedora.sh
+by its path skips it.
 .PP
 On
 .BR \-\-for\-real ,
@@ -56,7 +61,8 @@ Refuses to run from inside
 .I /opt/cti\-agent
 (the tree the installer pulls), without root, outside a git checkout, when
 the kit has local changes to tracked files, or when its branch has no
-upstream.
+upstream. Before any of these, the kit-ownership check above (from the
+update after the one that installs it).
 .TP
 .B 2. Fetch
 .B git fetch \-\-tags

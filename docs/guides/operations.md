@@ -75,7 +75,9 @@ sudo cti-agent cti-jira --check
 Reports the account the API token belongs to, whether the write gate is open,
 whether `JIRA_ISSUE_TYPE` exists in the project, which fields the create screen
 marks required, whether the duplicate-detection search works, and each Jira
-permission the fleet uses as `ok` or `MISSING` (nothing is written).
+permission the fleet uses as `ok` or `MISSING` (nothing is written). For each
+project the fleet files into it also lists the priorities on offer and each
+tier's `JIRA_PRIORITY_*` name; `<-` marks a name the project does not offer.
 
 That last one is not padding. A duplicate check runs before every create, so a
 broken search breaks the whole lane — and it broke once already: Atlassian
@@ -137,12 +139,12 @@ only a real ticket shows that. Close and delete the ticket when done.
 ### Ticket priority (optional)
 
 Set `JIRA_PRIORITY_CRITICAL`, `_HIGH`, `_MEDIUM` and `_LOW` in `00-core.env`
-to the names the project's priority scheme uses (CR: `Critical`, `High`,
-`Medium`, `"Normal (Low)"`). `cti-jira --check` lists what every project the
+to the names the project's priority scheme uses (for example `Critical`,
+`High`, `Medium`, `"Normal (Low)"`). `cti-jira --check` lists what every project the
 fleet files into offers, and marks a name it does not offer with `<-`; tickets
 there are filed without a priority. The fleet raises a priority it set when the
 finding gets worse, and never lowers one or changes one a person set;
-`JIRA_PRIORITY_RAISE=0` turns raising off. The tiers per lane are in
+`JIRA_PRIORITY_RAISE` is 1 unless set to 0, which turns raising off. The tiers per lane are in
 `cti-jira(1)`, PRIORITY.
 
 ### Using a scoped service-account token (optional)
@@ -246,8 +248,9 @@ section lists every ticket the follow-up re-checked - key and link, CVE, Jira
 status, hosts the scanner sees today, and what the re-check did ("commented:
 no detections remain", "no change - no comment", "not re-checked: the scanner
 lookup failed") - with tickets closed in the last 30 days below, the
-domains lane's lock-down ticket ([11g](../lanes/domains.md#3b-what-the-report-contains-and-the-lock-down-ticket))
-and the VM scan lane's spreadsheet ticket. The weekly shows the same list from
+domains lane's lock-down ticket ([11g](../lanes/domains.md#3b-what-the-report-contains-and-the-lock-down-ticket)),
+the VM scan lane's spreadsheet ticket, the supplier-request items and the
+Defender attack-path tickets (each kept current by its own lane). The weekly shows the same list from
 the newest daily, headed "as the latest daily re-checked them". When the scanner
 cannot be loaded nothing is re-checked, and the daily lists every ticket anyway,
 headed "not re-checked against the scanner this run".
@@ -334,7 +337,7 @@ time the ticket was filed or last commented on — not with yesterday's scan.
 | A host missed one scan and came back | No. It was never gone from IT's point of view |
 | Hosts only went away | No — they are listed the next time something else earns a comment |
 | Hosts IT has not been told about | **Yes, at most once a week per ticket.** Hosts that appear in between are held and named together in the next comment, with a fresh dated CSV |
-| A new QID | **Yes**, straight away |
+| A newly detected QID on our hosts | **Yes**, straight away, with that QID's How to fix block |
 | No detections left anywhere | **Yes**, straight away — "this ticket can be closed" |
 | Host scope changed (`QUALYS_TAG_IDS`) | **Once.** Hosts left in scope: a recount with a fresh CSV and the title's count updated. None left: a change of scope, not a fix — never "this ticket can be closed". None before or after: nothing said |
 | Back after "no detections left" | **Yes**, straight away — a regression is not held |
@@ -357,8 +360,13 @@ detected QID, the update each host is missing (for Windows and .NET, the KB
 and the found and required versions, from the detection's own evidence), the
 vendor's references as links, Qualys's solution text and, on a KEV ticket,
 CISA's required action. The CSV has one row per host and QID with the missing
-KB and the evidence. Tickets filed before fix steps get them once with
-`cti-jira --post-fix-steps` (`--dry-run` prints each comment first).
+KB and the evidence. Tickets filed before fix steps get them once, as a step
+of the upgrade: look first, then post.
+
+```bash
+sudo cti-agent cti-jira --post-fix-steps --dry-run    # prints each comment
+sudo cti-agent cti-jira --post-fix-steps --for-real
+```
 
 The previous host and QID set is stored as a property **on the ticket**, not in
 a file on this box, for the same reason the duplicate key is a label: a ticket
@@ -389,9 +397,11 @@ is hosts going *away*, which makes the stale list a superset of reality. Working
 it means patching a machine that is already clean: wasted effort, never a missed
 host.
 
-Note the flag direction. There is no `--dry-run`; the dangerous mode is the
-one you have to ask for, because forgetting a `--dry-run` flag is how the
-digest sent a real email to the whole distribution list in September.
+Note the flag direction. Every `cti-jira` action that writes needs
+`--dry-run` or `--for-real`, with no default: with neither it prints usage and
+exits 2. The dangerous mode is the one you have to ask for, because forgetting
+a `--dry-run` flag is how the digest sent a real email to the whole
+distribution list in September.
 
 ---
 
@@ -567,7 +577,10 @@ fails the unit. To see what it would delete:
 sudo cti-agent cti-audit --prune --days 120 --dry-run
 ```
 
-The installer's `--purge` leaves `/var/log/cti-agent` in place.
+The installer's `--purge` leaves `/var/log/cti-agent` in place. If `userdel`
+fails, the purge says the service account (`ctiagent` by default) was NOT
+removed, prints the `pkill -u ctiagent` and `userdel ctiagent` commands to run,
+and exits 1.
 
 **The heartbeat and scout write to the journal, not the files.** They have no
 write access to the directory on purpose (see SECURITY.md), so their events,
@@ -665,6 +678,10 @@ them.
 
 To force a rebuild, delete the cache file and rerun. The first build is a large
 download and takes a few minutes.
+
+`cti-jira` reads each detected QID's KnowledgeBase record once per run, for
+the ticket's How to fix section. If that read fails, the ticket says the fix
+records could not be read and is filed anyway, with its hosts and counts.
 
 ### The API version, and the guard around it
 

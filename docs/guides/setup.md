@@ -63,7 +63,7 @@ A fork that installs elsewhere sets these paths and the account in a
 
 | You need | Why | Notes |
 |---|---|---|
-| Go, at least the `go` line in `go.mod` (1.26) | builds the 30 binaries | stdlib only; `go.mod` has no dependencies |
+| Go, at least the `go` line in `go.mod` (1.26) | builds the 31 binaries | stdlib only; `go.mod` has no dependencies |
 | [Task](https://taskfile.dev) | every build, test and gate target | `task --list` shows all of them |
 | Python 3.9+ | the SQLite tools (`fleet-db`, `fleet-owners`), `fleet-config` and the root tools; no lane | stdlib only |
 | A shared M365 mailbox | where the CTI advisories arrive | the agent reads it; it never replies |
@@ -87,6 +87,11 @@ optionally Claude Code for the orchestrator heartbeat. See
 
 Daemon operation uses the client credentials flow, so these are **application**
 permissions, not delegated ones, and each needs admin consent.
+
+The Defender lane does not use this app or Graph: it signs in as its own app
+registration with Azure **Reader** on the management group, and needs outbound
+443 to `management.azure.com` and `login.microsoftonline.com`
+([the defender lane](../lanes/defender.md#11s-the-defender-lane)).
 
 | Permission | Needed by | Skip it if |
 |---|---|---|
@@ -151,8 +156,10 @@ folder stays a person's job.
 
 The account needs API access to:
 
-- **KnowledgeBase** vulnerability list — builds the local CVE→QID map
-- **Host Detection List** — which QIDs have assets against them
+- **KnowledgeBase** vulnerability list — builds the local CVE→QID map, and
+  gives `cti-jira` the fix steps from each detected QID's record
+- **Host List Detection** — which QIDs have assets against them; `cti-jira`
+  asks with `show_results=1` for what the scanner saw on each host
 
 Nothing else. The agent never writes to Qualys: no tickets, no exceptions, no
 scan configuration. The one exception is optional: with `WAS_ATTACH_REPORT=1`
@@ -195,7 +202,11 @@ installer moves the old copies from `/var/lib/cti-agent` into
 could steer the beat" or "REFUSING ... is missing", re-run the installer, then
 check with `sudo cti-agent run-checkin --audit`.
 
-The installer builds all 30 binaries, installs 33 systemd units and the
+Clone the kit to a folder only root can write, such as `/root/cti-agent-kit`.
+`cti-agent-update` refuses a kit that anyone but root could change: a file or
+folder in it, or a folder above it.
+
+The installer builds all 31 binaries, installs 37 systemd units and the
 man pages, writes the `/usr/local/bin/cti-agent` wrapper, relabels for SELinux,
 and then verifies
 the paths it just created. It refuses to install from inside the tree it
@@ -387,7 +398,7 @@ The rest of the lanes, with the gate before each, are in the table below.
 | 8 | `cti-agent-domains.timer` | weekly domains check | `/etc/cti-agent/domains.txt` exists, `DOM_TO` and `DOM_ALLOW_TO` set, one `--dry-run` read ([11g](../lanes/domains.md#11g-the-weekly-domains-lane)) |
 | 9 | `cti-agent-appowners.timer` | each application's scanner report to its owners, daily | owners moved into `owners.db` and `fleet-owners check` clean ([11f](../lanes/appscan.md#application-owners-in-ownersdb)), one `--to-dev` run whose emails and reports you have opened ([11f](../lanes/appscan.md#reports-to-application-owners-by-email)) |
 | 10 | `cti-agent-vmscan.timer` | weekly VM scan report, both scheduled scans in one email, Mondays unless `FLEET_VMSCAN_DAY` says otherwise | `VMSCAN_TO` and `VMSCAN_ALLOW_TO` set, `cti-vmscan --check` listing the scan schedules, one `--dry-run` and one `--to-dev` read; for its coverage check, `SUBNETS_DRIVE_ID` and `SUBNETS_ITEM_ID` set and `sudo cti-agent cti-vmscan --check` OK ([11f](../lanes/appscan.md#the-weekly-vm-scan-report-run-vmscan)) |
-| 10a | `cti-agent-defender.timer` | Defender for Cloud attack paths, every 4 hours; mails only when a path is new, worse or closed | The app registration with Reader on the management group, `DEFENDER_CLIENT_ID` and `DEFENDER_CLIENT_SECRET` stored, `DEFENDER_TO` and `DEFENDER_ALLOW_TO` set, `sudo cti-agent cti-defender --check` OK, one `--dry-run` whose report you have read, then one `--to-dev` |
+| 10a | `cti-agent-defender.timer` | Defender for Cloud attack paths, every 4 hours; mails only when a path is new, reopened, worse or closed ([the defender lane](../lanes/defender.md#11s-the-defender-lane)) | `defender` in `FLEET_LANES`, the app registration with Reader on the management group, `DEFENDER_CLIENT_ID` and `DEFENDER_CLIENT_SECRET` stored, `DEFENDER_TO` and `DEFENDER_ALLOW_TO` set, `sudo cti-agent cti-defender --check` OK, one `--dry-run` whose report you have read, then one `--to-dev`; for its tickets, `JIRA_DEFENDER_PROJECT_KEY` (else `JIRA_PROJECT_KEY`) in `JIRA_ALLOW_CREATE` |
 | 11 | `cti-agent-supplier.timer` | supplier-request triage, daily | `SUPPLIER_ADDRESS`, `SUPPLIER_TO`, `SUPPLIER_ALLOW_TO` and the Jira settings set, a `--dry-run` whose digest and items you have read, then one `--to-dev` ([11f](../lanes/appscan.md#the-supplier-request-lane-run-supplier)) |
 | 12 | `cti-agent-proton.timer` | reads a Proton Mail mailbox through Proton Mail Bridge, read-only, daily 05:45 before the digest | Bridge installed, signed in and running as its own service, its certificate copied to `PROTON_BRIDGE_CERT`, `PROTON_BRIDGE_USER` and `PROTON_BRIDGE_PASSWORD` stored, and `sudo cti-agent cti-proton --check` OK ([the proton lane](../lanes/proton.md)) |
 | 13 | `cti-agent-mailbrief.timer` | the personal mail rollup: sorts the new Proton mail and mails the owner, daily 07:00 | the proton lane's Bridge setup, `MAILBRIEF_TO` and `MAILBRIEF_ALLOW_TO` set, a Claude token stored (or Ollama), `sudo cti-agent cti-mailbrief --check` OK and a `run-mailbrief --dry-run` you have read ([the personal mail lanes](../lanes/mailbrief.md)) |

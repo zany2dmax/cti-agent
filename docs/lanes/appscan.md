@@ -112,8 +112,9 @@ cadence: a new ticket only when none is open, a comment only when the list
 changed (rows moving in the sheet is not a change), one "nothing is left"
 comment when it empties, and nothing when the coverage check did not run. It
 goes to `JIRA_PROJECT_KEY` unless `JIRA_VMSCAN_PROJECT_KEY` names another
-project, and is written only when that project is in `JIRA_ALLOW_CREATE`. A dry
-run and a test send print the ticket; check it before the first real run with
+project, and is written only when that project is in `JIRA_ALLOW_CREATE`. It
+is filed at the low tier (`JIRA_PRIORITY_LOW`). A dry run and a test send print
+the ticket; check it before the first real run with
 `sudo cti-agent run-vmscan --dry-run`. The "not scanned" networks are not in
 it: they are for the network and M&A teams to explain, in the email.
 
@@ -198,7 +199,7 @@ Cc) is read and judged against one question: will this supplier touch company
 data, systems or networks, or provide technology? A **Yes** means the supplier
 is critical and has to go through third-party risk management; a **No** is a
 supplier of materials or other non-technology goods. A Yes, and an **Unsure**,
-each get a Kanban item in `SUPPLIER_JIRA_PROJECT`, counted in one line under the
+each get a Kanban item in `SUPPLIER_JIRA_PROJECT` (with no priority set), counted in one line under the
 Daily Brief's FLEET TICKETS ("N Supplier request tickets opened for TPRM
 evaluation"); a No appears in the digest only. One digest to the security team points at the board; a day with nothing
 new sends nothing.
@@ -250,7 +251,10 @@ used, so a broken model means more to-dos, never a supplier waved through.
 A run takes on at most 20 requests, and 3 from one sender
 (`SUPPLIER_MAX_NEW_PER_RUN`, `SUPPLIER_MAX_PER_SENDER`). Replies on requests
 already reported and requests from your own staff go first, then first-time
-senders, oldest first in each group. The rest wait for the next run, and the
+senders, oldest first in each group. A request counts as staff only when the
+receiving server vouched for the sender: a From that only claims a staff
+domain waits with the first-time senders, and every such address at one
+domain shares one per-sender cap. The rest wait for the next run, and the
 operator is told. One that would leave the window before then is tagged
 LAST-CHANCE in that alert, so it can be forwarded to the request address the
 same day.
@@ -554,6 +558,10 @@ ticket per application (label `cti-appscan-<web app id>`), and the email's
   and email count them apart ("To verify: ..."). Potential Serious and below
   are still left out. They are part of the findings fingerprint, so an open
   ticket gets one comment the first time a potential appears or goes away.
+- **Priority** follows the worst confirmed finding: Urgent (5) is the
+  critical tier, Critical (4) high, Serious (3) medium, Medium and Minimal
+  low. A potential-only finding counts one tier lower. The names come from
+  `JIRA_PRIORITY_*` ([ticket priority](../guides/operations.md#ticket-priority-optional)).
 - **Who it is assigned to:** the owner in `/etc/cti-agent/app-owners.txt`
   (`APPSCAN_OWNERS_FILE`), looked up in Jira by email. Not listed, or not
   exactly one active Jira user with that address: filed **unassigned**, and the

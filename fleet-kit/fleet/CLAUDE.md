@@ -125,6 +125,7 @@ escalation rather than run:
 | `$FLEET_CODE/bin/run-domains` | no | The Tuesday domains check; a run advances the week-over-week baseline |
 | `$FLEET_CODE/bin/run-vmscan` | no | The weekly VM scan report |
 | `$FLEET_CODE/bin/run-defender` | no | The Defender for Cloud attack-path email and one Jira ticket per path; a real run files the tickets and records the paths as reported |
+| `$FLEET_CODE/bin/run-iocrecheck` | no | The indicator re-check: looks recent advisories' indicators up in Falcon again; a real run alerts the operator on a new sighting and records it in `$FLEET_HOME/state/ioc-recheck.json` |
 | `$FLEET_CODE/bin/run-supplier` | no | The supplier-request lane; it files Jira items |
 | `$FLEET_CODE/bin/run-mailbox-cleanup` | no | Moves mail in a shared mailbox other people read |
 | `$FLEET_CODE/bin/cti-proton` | no | The Proton Mail intake for the digest, through Bridge |
@@ -351,9 +352,16 @@ What to do:
 - A lane whose manifest has no health report yet (`health_exempt`) is
   checked the old way, below.
 
-Today the `appscan` lane has one: `cti-agent-appaudit.timer` writes it daily
-at 08:30, listing every web application in the scanner and whether a scan
-covered it and its owner got a report. The other lanes get theirs in a later 2.x release.
+Two lanes have one today. `appscan`'s: `cti-agent-appaudit.timer` writes it
+daily at 08:30, listing every web application in the scanner and whether a
+scan covered it and its owner got a report. `defender`'s: every real
+`run-defender` writes it (every 4 hours; stale after 9), with the kinds
+`no_cspm` (a subscription the app can read has no Defender CSPM on Standard),
+`vm_unresolved` (a path's VM was not found), `kev_unavailable` (the KEV
+catalog could not be read) and `unreadable_row` (a Resource Graph row it
+could not read). A subscription without Defender CSPM is a `no_cspm`
+accident unless the org pack declares it. The other lanes get theirs in a
+later 2.x release.
 
 The verdict's state for a lane with a health report follows it: `held` with
 accidents open (say how many in `note`), `failed` when its report is missing,
@@ -391,7 +399,7 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@proton` | `$FLEET_CODE/bin/cti-proton` | Daily 05:45, before the digest (`cti-agent-proton.timer`) | nobody: feeds the digest |
 | `@mailbrief` | `$FLEET_CODE/bin/run-mailbrief` | Daily 07:00 (`cti-agent-mailbrief.timer`) | `$MAILBRIEF_TO`, the mailbox's owner |
 | `@mailclean` | `$FLEET_CODE/bin/cti-mailclean` | Daily 06:30, before the rollup (`cti-agent-mailclean.timer`) | nobody: the next rollup lists every move |
-| `@defender` | `$FLEET_CODE/bin/run-defender` | Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, worse or closed | `$DEFENDER_TO` |
+| `@defender` | `$FLEET_CODE/bin/run-defender` | Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, reopened, worse or closed | `$DEFENDER_TO` |
 <!-- END lane table -->
 
 ### What to know about each
@@ -408,6 +416,11 @@ every failure falls open. The window is this month and last. Held CVEs are
 listed in full in the raw report attached to the digest. If the daily and the
 monthly both report a release's CVEs, the manifest is missing or unsent: say
 so on the board with the month. Do not delete a manifest to "resync".
+`run-iocrecheck` looks the indicators triage checked in the last
+`TRIAGE_RECHECK_DAYS` days (default 30) up in Falcon again every 4 hours. A
+`NEW SIGHTING:` line in its journal has **already** gone to the operator as an
+`ESCALATION` through `cti-alert`, and the next daily lists it under FLEET
+ADVISORIES, SEEN SINCE TRIAGE: track it on the board, don't re-escalate.
 
 **Patch Tuesday** (`@patchtuesday`). Run by the operator by hand for now
 (both article sites block the box, so the articles are saved in a browser into

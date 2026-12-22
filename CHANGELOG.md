@@ -74,7 +74,7 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
-## Unreleased
+## 2.2.0 — 2026-12-22
 
 ### Added
 
@@ -106,6 +106,15 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   now also imports the Jira credentials. Not yet: the Qualys and Falcon
   cross-checks, and archiving Defender's own notification emails.
 
+  **Upgrade:** off until you turn it on. Register an Entra app with Reader on
+  the management group (or the subscriptions), then
+  `sudo cti-agent-secrets set DEFENDER_CLIENT_ID` and
+  `sudo cti-agent-secrets set DEFENDER_CLIENT_SECRET`; set `DEFENDER_TO` and
+  `DEFENDER_ALLOW_TO` in `fleet.d/defender.env`; run
+  `sudo cti-agent cti-defender --check`, one `run-defender --dry-run` and one
+  `--to-dev`; then add `defender` to `FLEET_LANES`
+  ([docs/lanes/defender.md](docs/lanes/defender.md)).
+
 - **Triage recommendations use the advisory's own guidance.** The reader now
   copies out, word for word, what each advisory says to do (`mitigations`)
   and what to look for (`detection`), up to three each per item. Code
@@ -123,16 +132,30 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   address, nothing that would switch off or get past a defence ("disable the
   sensor", "allow traffic from"), and no check that says whether we are
   affected.
+
+  **Upgrade:** nothing, unless you keep saved reader answers to replay with
+  `--subjects-file`: those are `/2` and are refused, so read the advisory
+  again to get a `/3` answer.
+
 - **Up to five checks per verdict, 300 characters each** (were three and 200),
   and the brief shows all five. A verdict still `unlikely` after code raised
   what it knows keeps one check, for what Falcon can't see ("confirm the
   sites without a sensor don't run it"); code removes the rest, which the
   judge's instructions always asked for but code didn't enforce.
 
+  **Upgrade:** nothing.
+
 - **What's new in 2.1.0**
   ([docs/release-2.1-announcement.md](docs/release-2.1-announcement.md)): the
   release announcement, written after the 2.1.0 tag. `task docs:pdf` builds
   its PDF.
+
+  **Upgrade:** nothing.
+
+- **What's new in 2.2.0**
+  ([docs/release-2.2-announcement.md](docs/release-2.2-announcement.md)): the
+  release announcement, with the upgrade steps from 2.1.0 in one place.
+  `task docs:pdf` builds its PDF.
 
   **Upgrade:** nothing.
 
@@ -257,6 +280,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
   **Upgrade:** nothing. Open tickets keep their old QID row until they're
   next commented on, and new tickets use the new one.
+
+- **Tests cover the code a mutation audit found unprotected.** New tests for
+  the Defender lane (path build order, parse bounds, the email), Azure retry
+  and backoff, the Qualys rate limiter's edge cases and the Jira priority
+  tiers. Seven tests that pinned whole email sentences now check the facts
+  and the style tokens, so rewording an email no longer fails a test. Tests
+  that passed a relative output path write to a temporary folder, so a
+  broken refusal can't write into the source tree. Two duplicate tests are
+  merged. No product code changed.
+
+  **Upgrade:** nothing.
 
 ### Fixed
 
