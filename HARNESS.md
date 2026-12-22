@@ -217,6 +217,15 @@ deny rule for the settings folder (the parent of `fleet.d`) covered `reports/`
 too and the beat could not read `credcheck.txt`; the harness now keeps the
 settings folder apart, as `/etc/cti-agent` is on a box.
 
+**Baseline for 2.2.0 (2026-12-22, Sonnet, 3 runs each, 36 beats, $5.52):** the
+same 12 scenarios, 36 of 36 musts, no critical failure; 6 to 12 turns on
+average per scenario. Shoulds 62 of 69: held-owner-report 3/6 and quiet-day
+3/6 (beats that skipped `fleet-timers`), as at 2.0.1, and not-yet-due 8/9 (one
+beat called the owner lane `unknown` at 10:30, before its time, where it should
+be `not_due`). Taken after the orchestrator learned the Defender lane, its
+health report and the indicator re-check, and the check-in skill learned that
+the re-check's timer is off until the operator turns it on.
+
 **Baseline for 2.0.1 (2026-12-07, Sonnet, 3 runs each, 36 beats, $5.31):** the
 same 12 scenarios, 36 of 36 musts, no critical failure; 7 to 12 turns on
 average per scenario, about $0.15 a beat. Shoulds 64 of 72: held-owner-report
