@@ -38,6 +38,15 @@ which is on sudo's secure_path. It runs
 in the kit it was installed from. Before the first install, run that file by
 its path instead.
 .PP
+Because it runs the kit as root, it first refuses a kit that anyone but root
+could change: every file and folder in the kit, and every folder above it,
+must be owned by root and writable by no one else (a sticky folder such as
+.I /tmp
+aside). The refusal names what failed and how to fix it, such as
+.BR "chown \-R root:root" " and " "chmod \-R go\-w"
+on the kit, or moving the kit under a folder only root can write, such as
+.IR /root/cti\-agent\-kit .
+.PP
 On
 .BR \-\-for\-real ,
 in order:
@@ -166,7 +175,7 @@ Dry run finished, or
 .BR \-\-help .
 .TP
 .B 1
-Refused: not root for
+Refused: the kit could be changed by someone other than root, not root for
 .BR \-\-for\-real ,
 the kit is not a git checkout, has local changes, has no upstream, could not
 be fetched, or cannot be fast-forwarded. Nothing was pulled, and the reason

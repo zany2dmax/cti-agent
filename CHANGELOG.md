@@ -277,6 +277,55 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
   **Upgrade:** nothing.
 
+### Security
+
+- **`cti-agent-update` refuses a kit that anyone but root could change
+  (Prime threat 15934896).** The updater runs `update-fedora.sh` from the kit
+  it was installed from, as root, and never checked who owned that checkout.
+  A user who could write to it could replace the script and have the next
+  `sudo cti-agent-update` run their code as root. Before it runs anything,
+  the updater now checks that every file and folder in the kit, and every
+  folder above it, is root's and writable by no one else (a sticky folder
+  such as `/tmp` aside). If not, it refuses and prints the fix.
+
+  **Upgrade:** `sudo cti-agent-update --for-real` installs the new updater;
+  the check runs from the update after that. If the kit is not root's alone,
+  that later update refuses: run
+  `sudo chown -R root:root <kit> && sudo chmod -R go-w <kit>` (the message
+  names the folder), or clone the kit to a folder only root can write, such
+  as `/root/cti-agent-kit`, and install from there.
+
+- **`install-fedora.sh --purge` says when it could not remove the fleet's
+  account (Prime guardrail 15202779).** A failed `userdel`, for instance
+  while the account still had processes running, was swallowed, and the
+  purge reported the account removed while it, and its access, stayed. The
+  purge now prints the error and how to finish (`pkill -u`, then `userdel`),
+  and exits 1.
+
+  **Upgrade:** nothing.
+
+- **A forged staff address no longer jumps the supplier queue (Prime threat
+  15934966).** When there are more supplier requests than one run takes,
+  requests from staff go first. "Staff" was any From at a domain in the
+  internal list, which anyone can write. A request now counts as staff only
+  when the receiving mail server vouched for the sender. One that claims a
+  staff domain without that waits with the first-time outside senders, and
+  all such addresses at one domain share one per-sender cap, so changing the
+  name before the @ gets no more threads.
+
+  **Upgrade:** nothing.
+
+- **Outside mail can no longer use up the digest's lookup budget ahead of
+  vendor mail (Prime threat 15934914).** The digest looks up at most 1,500
+  CVEs a run. After the trusted feeds' and colleagues' CVEs, the rest went
+  oldest year first, so a few messages of old CVE IDs from anyone used the
+  budget and current CVEs from vendor mail were reported "not looked up". The
+  order is now: trusted feeds and colleagues' asks; CVEs on CISA KEV; CVEs
+  named by mail from an authenticated sender; then the rest, newest year
+  first in each group.
+
+  **Upgrade:** nothing.
+
 ## 2.1.0 — 2026-12-15
 
 ### Added

@@ -184,7 +184,8 @@ type Collected struct {
 //
 // Which requests a run takes on when there are more than the caps allow:
 // replies on a request already reported, and requests from the company's own
-// staff (Config.InternalDomains), go before first-time outside senders, and
+// staff (Config.InternalDomains, and only when the receiving server vouched
+// for the From: Prime threat 15934966), go before first-time outside senders, and
 // within each group the oldest go first. The per-sender cap is keyed on the
 // From address, which an outside sender chooses, so a sender rotating
 // addresses is bounded only by MaxNew; this ordering means such a flood can
@@ -264,8 +265,18 @@ func takeOrder(groups []thread, mailbox string, isAutomatic func(from, subject s
 			continue
 		}
 		sender := strings.ToLower(strings.TrimSpace(mine[0].From))
+		staff := cfg.internalSender(sender)
+		vouched := mine[0].Vouched()
+		if staff && !vouched {
+			// A From at a staff domain the receiving server did not vouch
+			// for is anyone's to write, so it is not staff (Prime threat
+			// 15934966): it waits with the other first-time senders, and
+			// every such address at one domain shares one per-sender cap,
+			// so changing the name before the @ does not buy more threads.
+			sender = sender[strings.LastIndex(sender, "@"):]
+		}
 		pre := Request{ConversationID: mine[0].ConversationID, MessageID: mine[0].ID}
-		cands = append(cands, cand{label: pre.Label(), sender: sender, known: wasSeen || cfg.internalSender(sender)})
+		cands = append(cands, cand{label: pre.Label(), sender: sender, known: wasSeen || (staff && vouched)})
 	}
 	// groups are oldest first, so a stable sort on known keeps that order inside each group.
 	sort.SliceStable(cands, func(i, j int) bool { return cands[i].known && !cands[j].known })

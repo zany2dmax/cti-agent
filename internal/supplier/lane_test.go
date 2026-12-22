@@ -997,7 +997,7 @@ func TestARotatingFloodDoesNotDelayKnownRequestsOrStaff(t *testing.T) {
 		msgs = append(msgs, msg(fmt.Sprintf("r%d", i), fmt.Sprintf("cr%d", i), "urgent supplier", fmt.Sprintf("n%d@flood.example", i), "x", 1+i, false))
 	}
 	msgs = append(msgs,
-		msg("s0", "cs", "new vendor", "Colleague@Corp.Example", "please add", 7, false),
+		vouched(msg("s0", "cs", "new vendor", "Colleague@Corp.Example", "please add", 7, false)),
 		msg("u0", "cu", "gravel", "supplier@known.example", "first ask", 6, false),
 		msg("u1", "cu", "Re: gravel", "supplier@known.example", "here is the form", 8, false),
 		msg("v0", "cv", "paving", "new@vendor.example", "hello", 9, false))
@@ -1023,6 +1023,34 @@ func TestARotatingFloodDoesNotDelayKnownRequestsOrStaff(t *testing.T) {
 	}
 	if len(col.Deferred) != 5 || !strings.Contains(strings.Join(deferred, ","), "new@vendor.example") {
 		t.Errorf("deferred = %v, want the other four of the flood and the first-time vendor", deferred)
+	}
+}
+
+// A From at a staff domain that the receiving server did not vouch for is
+// anyone's to write: it waits with the first-time outside senders, and every
+// such address at that domain shares one per-sender cap (Prime threat
+// 15934966).
+func TestAForgedStaffFromIsNotStaff(t *testing.T) {
+	var msgs []graph.AddressedMessage
+	for i := 0; i < 4; i++ { // forged staff, four local parts, all before the real mail
+		msgs = append(msgs, msg(fmt.Sprintf("f%d", i), fmt.Sprintf("cf%d", i), "urgent", fmt.Sprintf("p%d@corp.example", i), "x", 1+i, false))
+	}
+	msgs = append(msgs,
+		msg("v0", "cv", "paving", "new@vendor.example", "hello", 5, false),
+		vouched(msg("s0", "cs", "new vendor", "colleague@corp.example", "please add", 6, false)))
+	col, err := CollectRead(context.Background(), fakeMail{msgs}, &perMessage{}, Policy{},
+		Config{MaxNew: 4, MaxPerSender: 2, InternalDomains: []string{"corp.example"}}, nil, mailbox, epoch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range col.Items {
+		got = append(got, it.Request.MessageID)
+	}
+	// The real colleague first; the forged ones only two between them (one
+	// domain, one cap), oldest first; the outside vendor is not pushed out.
+	if strings.Join(got, ",") != "f0,f1,v0,s0" {
+		t.Errorf("taken = %v, want f0,f1,v0,s0", got)
 	}
 }
 

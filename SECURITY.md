@@ -1690,6 +1690,14 @@ kit's path is written into root-owned scripts, so the installer refuses a
 kit at a path with anything but letters, digits and `. _ - / + @`, and the
 updater line is quoted with `printf %q` as well (PrimeSec 14508221).
 
+**The updater runs only a kit root alone can change.** Before it runs
+anything, `cti-agent-update` checks that every file and folder in the kit,
+and every folder above it, is root's and writable by no one else (a sticky
+folder such as `/tmp` aside), and refuses otherwise. A user who could write
+to the checkout could otherwise replace `update-fedora.sh` and have the next
+update run it as root (PrimeSec 15934896). It checks on every run, because
+ownership can change after the install.
+
 **An update can be undone.** `cti-agent-update --for-real` snapshots what the
 installer replaces before it runs: the kit's and the Go source's commits,
 the code and config directories, the fleet's systemd units and a copy of

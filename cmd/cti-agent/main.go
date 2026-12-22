@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -113,6 +114,11 @@ func main() {
 	// (PrimeSec attack vector 10786589). The ticket is still filed; cti-jira
 	// labels one with no trusted source so a person can see it was not.
 	trusted := map[string]bool{}
+	// vouched is the CVEs at least one sender the receiving server
+	// authenticated mentioned: looked up before CVEs only unauthenticated mail
+	// named, so a flood from anyone cannot use up the lookup budget ahead of
+	// real vendor mail (Prime threat 15934914).
+	vouched := map[string]bool{}
 	feed := splitList(cfg.MailboxFeedSenders)
 	// asked is the CVEs a colleague mailed in to be checked: a sender on
 	// MAILBOX_TEAM_SENDERS (the mailbox's own domain by default) whom
@@ -184,7 +190,11 @@ func main() {
 		// whole release and let an outsider reach "asked" through anyone
 		// who forwards their mail here.
 		fromTeam := len(found) <= maxAskedPerMessage && teamSource(msg, team)
+		fromVouched := len(found) > 0 && senderVouched(msg)
 		for _, cve := range found {
+			if fromVouched {
+				vouched[cve] = true
+			}
 			cves[cve] = true
 			if fromFeed {
 				trusted[cve] = true
@@ -352,13 +362,10 @@ func main() {
 		log.Fatalf("lookup provider config error: %s", safelog.Line(err.Error()))
 	}
 
-	// A budget for the lookups, inside the unit's one-hour limit: the trusted
-	// feeds' CVEs and the ones colleagues asked about first, and past the
-	// budget a CVE is reported UNKNOWN with the reason, not dropped.
-	sort.SliceStable(keep, func(i, j int) bool {
-		pi, pj := trusted[keep[i]] || asked[keep[i]], trusted[keep[j]] || asked[keep[j]]
-		return pi && !pj
-	})
+	// A budget for the lookups, inside the unit's one-hour limit, in
+	// lookupOrder's order; past the budget a CVE is reported UNKNOWN with the
+	// reason, not dropped.
+	lookupOrder(keep, trusted, asked, vouched, onKEV)
 	lookupDeadline := time.Now().Add(lookupBudget)
 	results := make([]vulnlookup.Result, 0, len(keep))
 	for n, cve := range keep {
@@ -687,6 +694,49 @@ func triagePick(msg graph.Message, text string, intel []string) (save, listed bo
 		return false, false, skipUnverified
 	}
 	return true, false, skipNone
+}
+
+// lookupOrder sorts the CVEs into the order they are looked up, so that what
+// the budget cuts off is what matters least: the trusted feeds' CVEs and the
+// ones colleagues asked about; then CVEs on CISA KEV; then CVEs that mail from
+// an authenticated sender named; then the rest. Within each group the newest
+// year goes first. Outside mail used to be looked up oldest year first, so a
+// few messages of old CVE IDs from anyone used up the budget and vendor mail's
+// current CVEs were reported "not looked up" (Prime threat 15934914).
+func lookupOrder(keep []string, trusted, asked, vouched, onKEV map[string]bool) {
+	group := func(c string) int {
+		switch {
+		case trusted[c] || asked[c]:
+			return 0
+		case onKEV[c]:
+			return 1
+		case vouched[c]:
+			return 2
+		}
+		return 3
+	}
+	sort.SliceStable(keep, func(i, j int) bool {
+		if gi, gj := group(keep[i]), group(keep[j]); gi != gj {
+			return gi < gj
+		}
+		if yi, yj := cveYear(keep[i]), cveYear(keep[j]); yi != yj {
+			return yi > yj
+		}
+		return cti.CVELess(keep[i], keep[j])
+	})
+}
+
+// cveYear is the year in a CVE ID, or 0 when there is none.
+func cveYear(id string) int {
+	parts := strings.SplitN(id, "-", 3)
+	if len(parts) < 3 || len(parts[1]) != 4 {
+		return 0
+	}
+	y, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return 0
+	}
+	return y
 }
 
 // maxAskedPerMessage is the most CVEs one message can ask about.

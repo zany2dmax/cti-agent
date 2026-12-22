@@ -300,8 +300,19 @@ if [ "$ACTION" != install ]; then
     read -r -p "  Type 'purge' to confirm: " c
     if [ "$c" = purge ]; then
       rm -rf "$CONF_DIR" "$STATE_DIR"
-      userdel "$FLEET_USER" 2>/dev/null || true
-      ok "removed $CONF_DIR, $STATE_DIR and the $FLEET_USER account"
+      ok "removed $CONF_DIR and $STATE_DIR"
+      # A failed userdel used to be swallowed and the purge reported the
+      # account gone while it, and its access, stayed (Prime guardrail
+      # 15202779). Said, and the purge exits non-zero, so it is not missed.
+      if ! id "$FLEET_USER" >/dev/null 2>&1; then
+        ok "the $FLEET_USER account was already gone"
+      elif userdel_err="$(userdel "$FLEET_USER" 2>&1)"; then
+        ok "removed the $FLEET_USER account"
+      else
+        bad "the $FLEET_USER account was NOT removed: ${userdel_err:-userdel failed}"
+        info "it may still be running something: stop it with 'pkill -u $FLEET_USER', then run 'userdel $FLEET_USER'"
+        PURGE_FAILED=1
+      fi
       # The audit trail is evidence. A purge of the fleet does not delete it:
       # that is a separate decision, and the retention rule (120 days) will not
       # run once the cleanup lane is gone.
@@ -317,6 +328,7 @@ if [ "$ACTION" != install ]; then
     info "the $FLEET_USER account"
     info "--purge --for-real removes these too"
   fi
+  [ -z "${PURGE_FAILED:-}" ] || bail 1
   bail 0
 fi
 
@@ -1903,10 +1915,42 @@ WRAP
   # the kit it was installed from, so `sudo cti-agent-update --for-real` is the
   # whole update. In /usr/local/sbin, which sudo's secure_path includes.
   install -d -m 0755 /usr/local/sbin
+  # It runs the kit's scripts as root, so it first refuses a kit that anyone
+  # but root could have changed (Prime threat 15934896): a user who could
+  # write to the checkout could replace update-fedora.sh and have the next
+  # `sudo cti-agent-update` run it as root. Checked on every run, not only
+  # here, because ownership can change after the install. The owner it wants
+  # is the installer's own uid (0 on a box; the tests run it as themselves).
   replace_file /usr/local/sbin/cti-agent-update 0755 <<UPDATER
 #!/usr/bin/env bash
 # cti-agent-update - pull the kit and run the installer from it. Written by
 # install-fedora.sh. Say how: --dry-run (look) or --for-real (update).
+#
+# Before anything runs, the kit must be root's alone: every file and folder in
+# the checkout, and every folder above it, owned by root and writable by no
+# one else (a sticky folder such as /tmp aside). Otherwise whoever could write
+# there would choose what root runs next.
+set -euo pipefail
+kit=$(printf '%q' "$SRC/..")
+owner=$(id -u)
+refuse() {
+  echo "cti-agent-update: REFUSING to run the kit as root: \$1" >&2
+  echo "  Anyone who can write there chooses what root runs. \$2" >&2
+  exit 1
+}
+real=\$(cd -P -- "\$kit" 2>/dev/null && pwd -P) || { echo "cti-agent-update: cannot open the kit at \$kit" >&2; exit 1; }
+d=\$real
+while [ "\$d" != / ]; do
+  d=\$(dirname -- "\$d")
+  if [ -n "\$(find "\$d" -maxdepth 0 \\( \\( ! -user 0 ! -user "\$owner" \\) -o \\( \\( -perm -0020 -o -perm -0002 \\) ! -perm -1000 \\) \\) -print)" ]; then
+    refuse "\$d, a folder above the kit, is not root's or others can write to it" \\
+      "Move the kit under a folder only root can write, such as /root/cti-agent-kit, and install from there."
+  fi
+done
+bad=\$(find "\$real" ! -type l \\( \\( ! -user 0 ! -user "\$owner" \\) -o -perm -0020 -o -perm -0002 \\) -print -quit) \\
+  || refuse "the kit at \$real could not be checked" "Check that root can read all of it."
+[ -z "\$bad" ] || refuse "\$bad is not root's or others can write to it" \\
+  "Make the kit root's alone, then run this again: chown -R root:root \$real && chmod -R go-w \$real"
 exec $(printf '%q' "$SRC/update-fedora.sh") "\$@"
 UPDATER
   chmod 0755 /usr/local/sbin/cti-agent-update

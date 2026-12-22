@@ -401,6 +401,50 @@ exit 7
                 self.assertEqual(r.stdout, "UPDATER args=--dry-run\n")
                 self.assertFalse((self.tmp / "PWNED").exists(), "the path ran as a command")
 
+    def test_the_wrapper_refuses_a_kit_others_can_change(self):
+        """The wrapper runs the kit as root, so it refuses one that anyone but
+        the installing user (root on a box) could have changed: a writable
+        file or folder in the kit, or a writable folder above it (Prime threat
+        15934896). A clean kit still runs."""
+        base = self.tmp / "own"
+        src = base / "kit" / "fleet-kit"
+        src.mkdir(parents=True)
+        os.chmod(base, 0o755)
+        os.chmod(base / "kit", 0o755)
+        os.chmod(src, 0o755)
+        upd = src / "update-fedora.sh"
+        upd.write_text('#!/usr/bin/env bash\necho "UPDATER args=$*"\n', encoding="utf-8")
+        upd.chmod(0o755)
+        w = self.wrapper_for(src)
+
+        def run():
+            return subprocess.run(["bash", str(w), "--dry-run"], cwd=self.tmp, check=False,
+                                  capture_output=True, text=True)
+
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "UPDATER args=--dry-run\n")
+        for target, mode, restore in ((upd, 0o775, 0o755), (src, 0o757, 0o755), (base, 0o777, 0o755)):
+            with self.subTest(target=target.name, mode=oct(mode)):
+                os.chmod(target, mode)
+                try:
+                    r = run()
+                finally:
+                    os.chmod(target, restore)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("REFUSING to run the kit as root", r.stderr)
+                self.assertNotIn("UPDATER args", r.stdout)
+
+    def test_a_purge_that_cannot_remove_the_account_says_so(self):
+        """userdel's failure is reported and the purge exits non-zero; it used
+        to be swallowed and the account reported removed (Prime guardrail
+        15202779)."""
+        inst = (ROOT / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")
+        self.assertNotIn('userdel "$FLEET_USER" 2>/dev/null || true', inst)
+        self.assertIn('userdel_err="$(userdel "$FLEET_USER" 2>&1)"', inst)
+        self.assertIn("was NOT removed", inst)
+        self.assertIn('[ -z "${PURGE_FAILED:-}" ] || bail 1', inst)
+
     def test_the_installer_refuses_a_kit_path_with_shell_characters(self):
         """And the installer will not start from such a path at all."""
         for name in ('kit$(touch PWNED)', 'kit`id`', 'k"it', "k it", "k;it"):
