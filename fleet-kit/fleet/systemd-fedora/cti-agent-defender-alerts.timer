@@ -1,0 +1,16 @@
+[Unit]
+Description=Defender for Cloud security alerts every 15 minutes
+
+[Timer]
+# A High Defender alert may be a live compromise, so it is read every 15
+# minutes (alerts design D20), on minutes 05/20/35/50: clear of the path
+# run at :40 and the scout sweep at :15. Its own lock, so it never waits on
+# the path run.
+OnCalendar=*-*-* *:05,20,35,50:00
+AccuracySec=1min
+RandomizedDelaySec=60
+Persistent=true
+Unit=cti-agent-defender-alerts.service
+
+[Install]
+WantedBy=timers.target

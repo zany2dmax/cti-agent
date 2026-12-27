@@ -15,6 +15,11 @@ Cloud's attack paths from Azure Resource Graph, and mails `DEFENDER_TO` only
 when a path is **new, reopened, worse or closed**. A run with nothing new
 sends nothing.
 
+A second timer, `cti-agent-defender-alerts.timer`, runs `run-defender
+--alerts` every 15 minutes for Defender's **security alerts** ("Potential SQL
+Injection", "Suspicious process executed"): see
+[Security alerts](#security-alerts) below.
+
 It only reads Azure. It signs in as its own app registration with the Reader
 role and changes nothing there. It writes only its own state, Jira and mail.
 
@@ -169,10 +174,101 @@ read (then no CVE is marked as on KEV that run). `WARNING: some attack-path
 tickets were not filed or updated` means the email went out but Jira is
 behind: the next run tries again.
 
+### Security alerts
+
+Attack paths say what *could* be attacked. Security alerts say something
+*may be happening now*. Before this timer, an alert reached people only
+through Microsoft's email to the shared mailbox and a hand-forward to the help
+desk.
+
+`run-defender --alerts` reads the alerts Defender raised in the last
+`DEFENDER_ALERTS_LOOKBACK_DAYS` (default 7) every 15 minutes, at 05, 20, 35 and
+50 past the hour. Only alerts at `DEFENDER_ALERT_MIN_SEVERITY` (default High)
+or above are mailed and ticketed; the rest are counted in the journal. It
+mails `DEFENDER_TO` when an alert is:
+
+| Change | Meaning |
+|---|---|
+| **New alert** | Active or In progress, and not seen before |
+| **Reopened** | Active again after it was closed in Defender |
+| **Resolved** / **Dismissed** | Someone closed it in Defender. One line in the next email |
+
+An alert is never treated as closed because it stopped being returned (it aged
+out of the lookback): only Defender saying Resolved or Dismissed closes it.
+
+Each alert in the email says:
+
+- the alert, its severity, the resource and when it started;
+- **whether the VM is on an open attack path** (from the path run's state).
+  This is the worst case, and the email puts it in bold;
+- the VM's OS, power state and owner tag;
+- what Microsoft says happened, and its entities (IP addresses, accounts,
+  processes). Addresses are defanged (`203[.]0[.]113[.]7`), so nothing is a
+  live link;
+- Microsoft's remediation steps, and a link to the alert in the portal (only
+  when it really is `portal.azure.com`).
+
+**Tickets.** One URGENT ticket per resource per day, filed by `cti-jira
+--defender-alerts` in the same project as the attack-path tickets and
+labelled `cti-defender-alert-<group>`. A later High alert on the same resource
+the same day is a comment on it. When every alert on the ticket is Resolved or
+Dismissed in Defender, **the fleet closes the ticket**, if the project is in
+`JIRA_ALLOW_CLOSE`:
+
+| Alerts on the ticket | The close |
+|---|---|
+| Any Resolved | `JIRA_CLOSE_TRANSITION`, `JIRA_CLOSE_RESOLUTION`; the comment says "Resolved" |
+| All Dismissed | `JIRA_DEFENDER_DISMISS_TRANSITION` and `_RESOLUTION` (for example "Won't Do") when set, else the same as Resolved; the comment says "false positive or accepted risk" |
+
+With the close gate shut, the ticket gets one comment saying every alert is
+closed, and a person closes it. A project with more than one way to a done
+status and no `JIRA_CLOSE_TRANSITION` is refused, never guessed.
+
+Unlike an attack path, an alert's status is a person's decision in Defender,
+which is why the fleet closes these tickets but not the path tickets.
+
+**Turning it on**, after the path timer works:
+
+```bash
+sudo cti-agent cti-defender --check
+sudo cti-agent run-defender --alerts --dry-run
+sudo systemctl enable --now cti-agent-defender-alerts.timer
+```
+
+`--check` now prints a second line, which proves the app can read alerts:
+
+```
+OK: 3 security alerts in the last 7 days (1 still open): High 1, Medium 1, Low 1, Informational 0
+```
+
+Each alert run ends with one `done` line:
+
+```
+done   : 3 alerts in 7 days (High 1, Medium 1, Low 1, Informational 0); at High or above: new 1, reopened 0, resolved 0, dismissed 0
+```
+
+```bash
+sudo journalctl -u cti-agent-defender-alerts.service --since -1h
+```
+
+It has its own lock, files and state (`state/defender-alerts.json`), so it
+never waits on the 4-hourly path run. It writes no health report of its own:
+the path run's report shows `alerts_stale` when the alert run has not
+finished in 45 minutes, and `alerts_unreadable` for alert rows it could not
+read.
+
+**Running alongside Microsoft's email.** For the first two weeks, keep the
+hand-forward of Microsoft's alert email to the help desk going, and compare:
+every alert the help desk got should also have reached `DEFENDER_TO` with a
+ticket. Then stop the forward.
+
 ### Not yet
 
 - Cross-checking each host against Qualys and the Falcon sensor.
-- Archiving Defender's own notification emails once their path is reported.
+- Archiving Defender's own notification emails once their path or alert is
+  reported (alerts design D25: it stays off until the two weeks alongside
+  Microsoft's email are over).
+- Medium alerts in the Daily Brief (alerts design D26).
 
 See [cti-defender(1)](../../man/man1/cti-defender.1) and
 [run-defender(1)](../../man/man1/run-defender.1) for every flag and exit

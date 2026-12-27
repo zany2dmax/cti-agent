@@ -81,6 +81,10 @@ func run() int {
 	defenderPaths := flag.String("defender-paths", "",
 		"file or update ONE ticket per Defender for Cloud attack path from this cti-defender --tickets-out JSON "+
 			"(URGENT when a CVE on it is on CISA KEV), and comment on the ticket of a path that closed")
+	defenderAlerts := flag.String("defender-alerts", "",
+		"file, comment on or close ONE ticket per resource per day of Defender for Cloud High alerts from this "+
+			"cti-defender --alerts --tickets-out JSON (always URGENT); the ticket closes when every alert on it is "+
+			"closed in Defender, if the project is in JIRA_ALLOW_CLOSE")
 	appscanTickets := flag.String("appscan-tickets", "",
 		"file or update ONE ticket per application from this cti-appscan --tickets-out JSON, "+
 			"assigned to the owner in app-owners.txt")
@@ -89,7 +93,8 @@ func run() int {
 			"status, action) here as JSON, for cti-domains --stamp-ticket; with "+
 			"--vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with "+
 			"--appscan-tickets, one entry per application for cti-appscan --stamp-tickets; with "+
-			"--defender-paths, one entry per path for cti-defender --stamp-tickets")
+			"--defender-paths, one entry per path for cti-defender --stamp-tickets; with --defender-alerts, one entry "+
+			"per ticket group for cti-defender --alerts --stamp-tickets")
 	appscanReports := flag.String("appscan-reports", "",
 		"with --appscan-tickets: a cti-appreport --out-dir; each application's zipped "+
 			"scanner report listed in its reports.json is attached when its ticket is "+
@@ -121,11 +126,11 @@ func run() int {
 		return die("--all and --json go with --list")
 	}
 	if *postFixSteps && (*list || *check || *testTicket || *fromEnriched != "" || *followUpFlag ||
-		*domainsActions != "" || *vmscanFixes != "" || *defenderPaths != "" || *appscanTickets != "" || *appscanCloseTest != "") {
+		*domainsActions != "" || *vmscanFixes != "" || *defenderPaths != "" || *defenderAlerts != "" || *appscanTickets != "" || *appscanCloseTest != "") {
 		return die("--post-fix-steps runs on its own: it cannot be combined with another action")
 	}
 	if *list && (*check || *testTicket || *fromEnriched != "" || *followUpFlag || *domainsActions != "" || *vmscanFixes != "" ||
-		*defenderPaths != "" || *appscanTickets != "" || *appscanCloseTest != "" || *dryRun || *forReal) {
+		*defenderPaths != "" || *defenderAlerts != "" || *appscanTickets != "" || *appscanCloseTest != "" || *dryRun || *forReal) {
 		return die("--list reads and stops: it cannot be combined with another action or with --dry-run/--for-real")
 	}
 	if *appscanCommentProbe != "" && (*appscanTest == "" || *appscanTickets == "") {
@@ -135,10 +140,10 @@ func run() int {
 		return die("--appscan-test needs --appscan-tickets (the cti-appscan --tickets-out file)")
 	}
 	if !*check && !*list && !*testTicket && *fromEnriched == "" && !*followUpFlag && *domainsActions == "" &&
-		*vmscanFixes == "" && *defenderPaths == "" && *appscanTickets == "" && *appscanCloseTest == "" && !*postFixSteps {
+		*vmscanFixes == "" && *defenderPaths == "" && *defenderAlerts == "" && *appscanTickets == "" && *appscanCloseTest == "" && !*postFixSteps {
 		flag.Usage()
 		return die("nothing to do - pass --check, --list, --test-ticket, --from-enriched, --follow-up, " +
-			"--domains-actions, --vmscan-fixes, --defender-paths, --appscan-tickets, --appscan-close-test or --post-fix-steps")
+			"--domains-actions, --vmscan-fixes, --defender-paths, --defender-alerts, --appscan-tickets, --appscan-close-test or --post-fix-steps")
 	}
 	// --check and --list only read. Everything else writes tickets, so it is told how.
 	if !*check && !*list {
@@ -214,6 +219,9 @@ func run() int {
 	}
 	if *defenderPaths != "" {
 		return doDefenderPaths(ctx, c, cfg, *defenderPaths, *forReal, time.Now(), *refOut)
+	}
+	if *defenderAlerts != "" {
+		return doDefenderAlerts(ctx, c, cfg, *defenderAlerts, *forReal, time.Now(), *refOut)
 	}
 	if *appscanCloseTest != "" {
 		return doAppscanCloseTest(ctx, c, cfg, *appscanCloseTest, *forReal)

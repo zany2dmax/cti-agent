@@ -33,12 +33,13 @@ type defJira struct {
 	comments map[string][]string
 	created  []map[string]any
 	searches []string
+	closes   map[string]string // key: the transition request body
 }
 
 func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 	t.Helper()
 	fj := &defJira{next: 100, issues: map[string]map[string]any{}, props: map[string]json.RawMessage{},
-		comments: map[string][]string{}}
+		comments: map[string][]string{}, closes: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fj.mu.Lock()
 		defer fj.mu.Unlock()
@@ -54,6 +55,9 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 			fj.searches = append(fj.searches, q.JQL)
 			var out []map[string]any
 			for _, is := range fj.issues {
+				if is["fields"].(map[string]any)["status"].(map[string]any)["statusCategory"].(map[string]any)["key"] == "done" {
+					continue
+				}
 				for _, l := range is["fields"].(map[string]any)["labels"].([]string) {
 					if strings.Contains(q.JQL, `labels = "`+l+`"`) && strings.HasPrefix(l, defenderLabel+"-") {
 						out = append(out, is)
@@ -77,11 +81,20 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 				"summary": req.Fields["summary"], "labels": labels, "priority": req.Fields["priority"],
 				"status": map[string]any{"name": "To Do", "statusCategory": map[string]any{"key": "new"}}}}
 			_ = json.NewEncoder(w).Encode(map[string]any{"key": k})
+		case strings.HasSuffix(p, "/transitions") && r.Method == http.MethodGet:
+			// Two ways to a done status, as many Jira projects have.
+			_, _ = io.WriteString(w, `{"transitions": [
+			 {"id": "31", "name": "Done", "to": {"name": "Done", "statusCategory": {"key": "done"}}, "fields": {"resolution": {"required": true}}},
+			 {"id": "41", "name": "Won't Do", "to": {"name": "Won't Do", "statusCategory": {"key": "done"}}, "fields": {}}]}`)
+		case strings.HasSuffix(p, "/transitions") && r.Method == http.MethodPost:
+			fj.closes[key] = string(body)
+			fj.issues[key]["fields"].(map[string]any)["status"] = map[string]any{"name": "Done", "statusCategory": map[string]any{"key": "done"}}
+			w.WriteHeader(http.StatusNoContent)
 		case strings.Contains(p, "/properties/"):
 			// Kept per issue AND property: the lane's state and the
 			// fleet's priority record are two properties on one ticket.
 			pk := key
-			if name := p[strings.LastIndex(p, "/")+1:]; name != defenderPropKey {
+			if name := p[strings.LastIndex(p, "/")+1:]; name != defenderPropKey && name != defenderAlertPropKey {
 				pk = key + "|" + name
 			}
 			if r.Method == http.MethodGet {

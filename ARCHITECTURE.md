@@ -252,7 +252,7 @@ flowchart TB
 | Primitive | Here | Why it exists |
 |---|---|---|
 | **Orchestrator** | A Claude session every 2 hours | Judgment. Decides what to chase and what to say nothing about |
-| **Executor lanes** | Sixteen systemd timers for thirteen lanes (appscan has two; the digest three: daily, weekly and the indicator re-check), plus the heartbeat's and the daily credential checks' (Patch Tuesday's is off for now; the operator runs that lane by hand). Advisory triage runs inside the daily digest's unit. A box runs only the lanes `FLEET_LANES` names, none by default | Deterministic work. Each does one thing and cannot reach a human |
+| **Executor lanes** | Seventeen systemd timers for thirteen lanes (appscan and defender have two each; the digest three: daily, weekly and the indicator re-check), plus the heartbeat's and the daily credential checks' (Patch Tuesday's is off for now; the operator runs that lane by hand). Advisory triage runs inside the daily digest's unit. A box runs only the lanes `FLEET_LANES` names, none by default | Deterministic work. Each does one thing and cannot reach a human |
 | **Heartbeat** | `cti-agent-checkin.timer` | Turns a program into a presence. It wakes whether or not you asked |
 | **Message board** | Append-only markdown | How parts that never run at the same time talk to each other |
 | **Persistent memory** | SQLite | Continuity. Without it every beat is a stranger starting over |

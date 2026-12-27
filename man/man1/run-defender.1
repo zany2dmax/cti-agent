@@ -1,11 +1,13 @@
-.TH RUN-DEFENDER 1 "2026-12-17" "cti-agent 2.1" "CTI Fleet Manual"
+.TH RUN-DEFENDER 1 "2026-12-27" "cti-agent 2.2" "CTI Fleet Manual"
 .SH NAME
-run-defender \- Defender for Cloud attack paths every 4 hours: one Jira ticket per path, email when a path is new, reopened, worse or closed
+run-defender \- Defender for Cloud attack paths every 4 hours, and with \-\-alerts its High security alerts every 15 minutes: Jira tickets, and email when something changed
 .SH SYNOPSIS
 .B run\-defender
+.RB [ \-\-alerts ]
 .RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
 .PP
 .B sudo cti\-agent run\-defender
+.RB [ \-\-alerts ]
 .RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
 .SH DESCRIPTION
 .B run-defender
@@ -46,6 +48,32 @@ as
 from
 .BR cti\-agent\-defender.timer ,
 every 4 hours at 40 minutes past.
+.SS Security alerts (\-\-alerts)
+With
+.BR \-\-alerts ,
+it runs
+.B cti\-defender \-\-alerts
+instead: Defender's security alerts, every 15 minutes, from
+.B cti\-agent\-defender\-alerts.timer
+(off until the operator turns it on). A report goes to the same
+.B DEFENDER_TO
+only when an alert at
+.B DEFENDER_ALERT_MIN_SEVERITY
+(default High) is new, reopened, or closed in Defender. Its tickets are
+.BR "cti\-jira \-\-defender\-alerts" :
+one URGENT ticket per resource per day, closed by the fleet when every alert on
+it is Resolved or Dismissed in Defender, if the project is in
+.BR JIRA_ALLOW_CLOSE .
+It has its own lock
+.RI ( state/locks/defender\-alerts.lock ),
+rehearsal folder
+.RI ( $FLEET_HOME/dryrun/defender\-alerts/ )
+and state
+.RI ( state/defender\-alerts.json ),
+so it never waits on the path run. It writes no health report: the path run's
+report reads the alert state, and shows
+.B alerts_stale
+when the alert run has not finished in 45 minutes.
 .SH HOW TO RUN
 \fBrun\-defender\fR mails a report, so it has no default: it has to be told how to run. Give exactly one of
 \fB\-\-dry\-run\fR (read and render, preview the tickets, print the subject; send, file and record nothing), \fB\-\-for\-real\fR (file or update the tickets, send when something changed and record the paths),
@@ -69,6 +97,10 @@ A test send to
 .B FLEET_DEV_EMAIL
 only, with a [DEV TEST] subject. Tickets are previewed, not filed. It records nothing, so the real run still
 reports the paths.
+.TP
+.B \-\-alerts
+Security alerts instead of attack paths (see above). Goes with one of the
+three modes.
 .SH ENVIRONMENT
 The lane is off until
 .B FLEET_LANES
@@ -111,6 +143,10 @@ gate is closed.
 .I $FLEET_HOME/state/defender-paths.json
 The paths the lane has reported.
 .TP
+.I $FLEET_HOME/state/defender-alerts.json
+The alerts the lane has reported (with
+.BR \-\-alerts ).
+.TP
 .I $FLEET_HOME/reports/health/defender.json
 The lane health report, written by every real run.
 .SH EXIT STATUS
@@ -134,6 +170,7 @@ Nothing was done.
 .nf
 sudo cti-agent run-defender --dry-run
 sudo cti-agent run-defender --to-dev
+sudo cti-agent run-defender --alerts --dry-run
 .fi
 .SH SEE ALSO
 .BR cti\-defender (1),

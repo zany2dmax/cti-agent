@@ -1,4 +1,4 @@
-.TH CTI-JIRA 1 "2026-11-17" "cti-agent 1.3" "CTI Fleet Manual"
+.TH CTI-JIRA 1 "2026-12-27" "cti-agent 2.2" "CTI Fleet Manual"
 .SH NAME
 cti-jira \- file and follow one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ or QDS 91+ exposure
 .SH SYNOPSIS
@@ -30,6 +30,12 @@ cti-jira \- file and follow one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ o
 .IR FILE ]
 .PP
 .B cti-jira \-\-defender\-paths
+.I FILE
+.RB [ \-\-for\-real ]
+.RB [ \-\-ref\-out
+.IR FILE ]
+.PP
+.B cti-jira \-\-defender\-alerts
 .I FILE
 .RB [ \-\-for\-real ]
 .RB [ \-\-ref\-out
@@ -268,6 +274,9 @@ lower low. A finding that is only potential counts one tier lower.
 the attack path's Defender risk level; critical whenever a CVE on the path is
 on CISA KEV.
 .TP
+\fB\-\-defender\-alerts\fR
+critical, always: a High Defender alert may be a live compromise.
+.TP
 \fB\-\-domains\-actions\fR, \fB\-\-vmscan\-fixes\fR
 medium and low, fixed.
 .TP
@@ -481,6 +490,36 @@ one run; the rest wait for the next. One path's Jira failure does not stop the
 others. Without
 .B \-\-for\-real
 it prints each new ticket and writes nothing.
+.TP
+.BI \-\-defender\-alerts " FILE"
+File ONE ticket per resource per day of Defender for Cloud High security
+alerts in this
+.B cti\-defender \-\-alerts \-\-tickets\-out
+file, in the same project as the attack-path tickets, always URGENT (labels
+.BR cti\-agent ,
+.BR cti\-defender ,
+.BR cti\-defender\-urgent ,
+.B cti\-defender\-alert
+and
+.BI cti\-defender\-alert\- "<group>" ).
+A later High alert on the same resource the same day is a comment on that
+ticket. When every alert on a ticket is Resolved or Dismissed in Defender, the
+ticket is CLOSED, if its project is in
+.BR JIRA_ALLOW_CLOSE :
+Resolved with
+.B JIRA_CLOSE_TRANSITION
+and
+.BR JIRA_CLOSE_RESOLUTION ;
+all Dismissed with
+.B JIRA_DEFENDER_DISMISS_TRANSITION
+and
+.B JIRA_DEFENDER_DISMISS_RESOLUTION
+when either is set. With the close gate shut it gets one comment instead, and a
+person closes it. A project with more than one way to a done status and no
+.B JIRA_CLOSE_TRANSITION
+is refused, not guessed. At most 20 tickets are filed in one run. Without
+.B \-\-for\-real
+it prints each new ticket and each close, and writes nothing.
 .TP
 .BI \-\-domains\-actions " FILE"
 File the DNS changes in this
@@ -697,6 +736,12 @@ one entry per path, for
 .B "cti\-defender \-\-stamp\-tickets"
 (run by
 .BR run\-defender (1)).
+With
+.BR \-\-defender\-alerts ,
+one entry per ticket group, for
+.B "cti\-defender \-\-alerts \-\-stamp\-tickets"
+(run by
+.BR "run\-defender \-\-alerts" ).
 Default:\~not written.
 .TP
 .B \-\-follow\-up

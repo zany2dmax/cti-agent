@@ -355,11 +355,13 @@ What to do:
 Two lanes have one today. `appscan`'s: `cti-agent-appaudit.timer` writes it
 daily at 08:30, listing every web application in the scanner and whether a
 scan covered it and its owner got a report. `defender`'s: every real
-`run-defender` writes it (every 4 hours; stale after 9), with the kinds
-`no_cspm` (a subscription the app can read has no Defender CSPM on Standard),
-`vm_unresolved` (a path's VM was not found), `kev_unavailable` (the KEV
-catalog could not be read) and `unreadable_row` (a Resource Graph row it
-could not read). A subscription without Defender CSPM is a `no_cspm`
+path run of `run-defender` writes it (every 4 hours; stale after 9), with the
+kinds `no_cspm` (a subscription the app can read has no Defender CSPM on
+Standard), `vm_unresolved` (a path's VM was not found), `kev_unavailable` (the
+KEV catalog could not be read), `unreadable_row` (a Resource Graph row it
+could not read), `alerts_stale` (the 15-minute alert run has not finished in
+45 minutes) and `alerts_unreadable` (alert rows the alert run could not
+read). A subscription without Defender CSPM is a `no_cspm`
 accident unless the org pack declares it. The other lanes get theirs in a
 later 2.x release.
 
@@ -399,7 +401,7 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@proton` | `$FLEET_CODE/bin/cti-proton` | Daily 05:45, before the digest (`cti-agent-proton.timer`) | nobody: feeds the digest |
 | `@mailbrief` | `$FLEET_CODE/bin/run-mailbrief` | Daily 07:00 (`cti-agent-mailbrief.timer`) | `$MAILBRIEF_TO`, the mailbox's owner |
 | `@mailclean` | `$FLEET_CODE/bin/cti-mailclean` | Daily 06:30, before the rollup (`cti-agent-mailclean.timer`) | nobody: the next rollup lists every move |
-| `@defender` | `$FLEET_CODE/bin/run-defender` | Every 4 hours (`cti-agent-defender.timer`); emails only when a path is new, reopened, worse or closed | `$DEFENDER_TO` |
+| `@defender` | `$FLEET_CODE/bin/run-defender` | Attack paths every 4 hours (`cti-agent-defender.timer`), High alerts every 15 minutes (`cti-agent-defender-alerts.timer`, `run-defender --alerts`); emails only when something is new, reopened, worse or closed | `$DEFENDER_TO` |
 <!-- END lane table -->
 
 ### What to know about each
@@ -491,6 +493,15 @@ also has one Jira ticket (`cti-defender-<path ID>`), URGENT when a CVE on it is
 on KEV, commented when the path closes but never closed by the fleet; a closed
 path's ticket stays open until a person confirms the fix. The report never goes to a model and
 the journal line carries counts only; do not quote a VM name or IP on the board.
+Its second timer, `cti-agent-defender-alerts.timer` (`run-defender --alerts`,
+every 15 minutes, off until the operator turns it on), reads Defender's
+security alerts: a High alert that is new, reopened or closed in Defender is
+mailed to `$DEFENDER_TO` with one URGENT ticket per resource per day
+(`cti-defender-alert-<group>`), and the fleet closes that ticket when every
+alert on it is Resolved or Dismissed in Defender (if the project is in
+`JIRA_ALLOW_CLOSE`). The alert is already mailed and ticketed when you see it:
+never re-escalate it. The `defender` health report shows `alerts_stale` when
+the alert run has not finished in 45 minutes.
 
 **Supplier requests** (`@supplier`). It reads new supplier-request mail and
 its request form (never the W-9 or bank files), judges with one model call and

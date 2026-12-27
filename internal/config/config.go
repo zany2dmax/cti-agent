@@ -148,6 +148,12 @@ type Config struct {
 	JiraAllowClose       string
 	JiraCloseTransition  string
 	JiraCloseResolution  string
+	// JiraDefenderDismissTransition and JiraDefenderDismissResolution close
+	// the ticket of Defender alerts that were all Dismissed (a false
+	// positive or accepted risk), when the project has a separate way to say
+	// so ("Won't Do"). Both empty: the same close as a resolved alert.
+	JiraDefenderDismissTransition string
+	JiraDefenderDismissResolution string
 }
 
 // DefaultDigestSkipSubjects is what the digest ignores when
@@ -470,10 +476,12 @@ func load(needGraph, needQualys, needJira bool) (Config, error) {
 		JiraVMScanIssueType:   os.Getenv("JIRA_VMSCAN_ISSUE_TYPE"),
 		JiraSupplierProject:   os.Getenv("SUPPLIER_JIRA_PROJECT"),
 
-		JiraAllowClose:       os.Getenv("JIRA_ALLOW_CLOSE"),
-		JiraTrustedReporters: os.Getenv("JIRA_TRUSTED_REPORTERS"),
-		JiraCloseTransition:  os.Getenv("JIRA_CLOSE_TRANSITION"),
-		JiraCloseResolution:  os.Getenv("JIRA_CLOSE_RESOLUTION"),
+		JiraAllowClose:                os.Getenv("JIRA_ALLOW_CLOSE"),
+		JiraTrustedReporters:          os.Getenv("JIRA_TRUSTED_REPORTERS"),
+		JiraCloseTransition:           os.Getenv("JIRA_CLOSE_TRANSITION"),
+		JiraCloseResolution:           os.Getenv("JIRA_CLOSE_RESOLUTION"),
+		JiraDefenderDismissTransition: os.Getenv("JIRA_DEFENDER_DISMISS_TRANSITION"),
+		JiraDefenderDismissResolution: os.Getenv("JIRA_DEFENDER_DISMISS_RESOLUTION"),
 
 		JiraPriorityCritical: os.Getenv("JIRA_PRIORITY_CRITICAL"),
 		JiraPriorityHigh:     os.Getenv("JIRA_PRIORITY_HIGH"),

@@ -5,6 +5,7 @@
 //	cti-defender --check
 //	cti-defender --out r.html --text-out r.txt --subject-out r.subject --state-out r.state.json --health-out h.json
 //	cti-defender --commit-state r.state.json     # after the send
+//	cti-defender --alerts ...                     # security alerts; see alerts.go
 //
 // It reads Azure Resource Graph as the app registration cti-agent-defender
 // (Reader on the management group): every attack path, the "Update
@@ -72,6 +73,7 @@ type options struct {
 	minRisk                  string
 	ticketsOut               string
 	ticketSlot               bool
+	alertsState              string
 }
 
 func run() int {
@@ -104,6 +106,16 @@ func run() int {
 	stampTickets := flag.String("stamp-tickets", "",
 		"fill the Ticket slots of the --out and --text-out reports from this cti-jira --ref-out file, then exit; "+
 			"a missing or unreadable file stamps each slot \"status unavailable\"")
+	alerts := flag.Bool("alerts", false,
+		"security alerts instead of attack paths (its own 15-minute timer): new, reopened and closed alerts at "+
+			"DEFENDER_ALERT_MIN_SEVERITY or above; the state defaults to $FLEET_HOME/state/defender-alerts.json, and "+
+			"--commit-state, --stamp-tickets and --tickets-out work on alerts")
+	pathsState := flag.String("paths-state", "",
+		"with --alerts: the path state to read (never written), to say whether an alert's VM is on an attack path "+
+			"(default $FLEET_HOME/state/defender-paths.json)")
+	alertsState := flag.String("alerts-state", "",
+		"without --alerts: the alert state the path run reads for its health report (alerts_stale, alerts_unreadable; "+
+			"default $FLEET_HOME/state/defender-alerts.json)")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		logf("error  : unexpected argument %q", safelog.LineMax(flag.Arg(0), 60))
@@ -111,23 +123,36 @@ func run() int {
 	}
 
 	if *stampTickets != "" {
+		if *alerts {
+			return doStampAlerts(*stampTickets, *out, *textOut)
+		}
 		return doStamp(*stampTickets, *out, *textOut)
 	}
 	fleetenv.Load()
 	o := options{
 		out: *out, textOut: *textOut, subjectOut: *subjectOut,
 		statePath: *stateFile, stateOut: *stateOut, healthOut: *healthOut, gapsPath: *gaps, from: *from,
-		ticketsOut: *ticketsOut, ticketSlot: *ticketSlot,
+		ticketsOut: *ticketsOut, ticketSlot: *ticketSlot, alertsState: *alertsState,
 	}
+	home := strings.TrimSpace(os.Getenv("FLEET_HOME"))
 	if o.statePath == "" {
-		home := strings.TrimSpace(os.Getenv("FLEET_HOME"))
 		if home == "" {
 			return die("FLEET_HOME is not set, so the state file cannot be found (or pass --state)")
 		}
-		o.statePath = filepath.Join(home, "state", "defender-paths.json")
+		name := "defender-paths.json"
+		if *alerts {
+			name = "defender-alerts.json"
+		}
+		o.statePath = filepath.Join(home, "state", name)
 	}
 	if *commitState != "" {
+		if *alerts {
+			return doCommitAlerts(*commitState, o.statePath)
+		}
 		return doCommit(*commitState, o.statePath)
+	}
+	if o.alertsState == "" && home != "" {
+		o.alertsState = filepath.Join(home, "state", "defender-alerts.json")
 	}
 	subs, err := subscriptions(os.Getenv("DEFENDER_SUBSCRIPTIONS"))
 	if err != nil {
@@ -146,7 +171,29 @@ func run() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	if *check {
-		return doCheck(ctx, src, o.subs)
+		if rc := doCheck(ctx, src, o.subs); rc != exitOK {
+			return rc
+		}
+		return checkAlerts(ctx, src, o.subs)
+	}
+	if *alerts {
+		if o.out == "" || o.textOut == "" || o.subjectOut == "" || o.stateOut == "" {
+			logf("error  : --alerts needs --out, --text-out, --subject-out and --state-out (or --commit-state, or --stamp-tickets)")
+			return exitUsage
+		}
+		if o.healthOut != "" {
+			logf("error  : --health-out is the path run's: the lane's one health report reads the alert state")
+			return exitUsage
+		}
+		minSev, days, err := alertSettings()
+		if err != nil {
+			return die("%s", err)
+		}
+		ao := alertOptions{options: o, pathsState: *pathsState, minSev: minSev, lookback: days}
+		if ao.pathsState == "" && home != "" {
+			ao.pathsState = filepath.Join(home, "state", "defender-paths.json")
+		}
+		return doAlerts(ctx, src, ao)
 	}
 	if o.out == "" || o.textOut == "" || o.subjectOut == "" || o.stateOut == "" {
 		logf("error  : --out, --text-out, --subject-out and --state-out are all required (or --check, or --commit-state)")
@@ -426,6 +473,7 @@ func doReport(ctx context.Context, src querier, o options) int {
 	}
 	if o.healthOut != "" {
 		hr := healthReport(d, subs, b, findings, kerr, now)
+		alertHealth(&hr, o.alertsState, now)
 		hr.Apply(decls, now)
 		if err := health.Write(o.healthOut, hr); err != nil {
 			return die("--health-out: %s", safelog.Line(err.Error()))

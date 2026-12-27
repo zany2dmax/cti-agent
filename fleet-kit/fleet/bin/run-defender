@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# run-defender - Microsoft Defender for Cloud attack paths, every 4 hours.
+# run-defender - Microsoft Defender for Cloud attack paths, every 4 hours;
+# with --alerts, its security alerts, every 15 minutes.
 #
 # cti-defender reads Azure Resource Graph (read-only, as the app
 # cti-agent-defender) and writes a report only when an attack path is new,
@@ -18,11 +19,21 @@
 # Recipients are DEFENDER_TO, checked against DEFENDER_ALLOW_TO, which has no
 # fallback: unset means the mailer refuses. See cti-mailer(1).
 #
+# ALERTS (--alerts, its own timer, cti-agent-defender-alerts): cti-defender
+# --alerts writes a report only when a High alert (DEFENDER_ALERT_MIN_SEVERITY)
+# is new, reopened, or closed in Defender, to the same DEFENDER_TO. Its tickets
+# are cti-jira --defender-alerts: one per resource per day, always URGENT,
+# closed when every alert on it is closed in Defender (if the project is in
+# JIRA_ALLOW_CLOSE). Its own lock, files and state (state/defender-alerts.json),
+# so it never waits on the 4-hourly path run. It writes no health report: the
+# path run's report reads the alert state (alerts_stale, alerts_unreadable).
+#
 # USAGE (one of the three is required; with none it prints usage and exits 2)
 #   run-defender --for-real   read, send when something changed, record the paths
 #   run-defender --dry-run    read and render, print the subject, send and record nothing
 #   run-defender --to-dev     test send: FLEET_DEV_EMAIL only, [DEV TEST] subject;
 #                             records nothing, so the real run still reports the paths
+#   run-defender --alerts ... the same three, for security alerts
 #
 # The lane health report (reports/health/defender.json) is written by every
 # real run: subscriptions without Defender CSPM, paths whose VM was not found,
@@ -59,12 +70,14 @@ log()  { echo "[run-defender] $*" >&2; }
 DRY=""
 REAL=""
 TODEV=""
+ALERTS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run)  DRY="--dry-run" ;;
     --for-real) REAL=1 ;;
     --to-dev)   TODEV=1 ;;
-    *)          fail "unknown argument: $1 (only --dry-run, --for-real and --to-dev are accepted)" ;;
+    --alerts)   ALERTS=1 ;;
+    *)          fail "unknown argument: $1 (only --dry-run, --for-real, --to-dev and --alerts are accepted)" ;;
   esac
   shift
 done
@@ -84,10 +97,27 @@ chmod 0700 "$STATE" 2>/dev/null || true
 
 # One run of this lane at a time; a dry run or test send refuses while a run
 # is active instead of waiting (see fleet_lock in fleet-mode.sh).
+# The path run and the alert run each have their own name: their lock, their
+# rehearsal folder and their files. ALERTFLAG goes to every cti-defender call.
+NAME="defender"
+WHAT="attack paths"
+STATEFILE="$STATE/defender-paths.json"
+ALERTFLAG=()
+JIRAFLAG="--defender-paths"
+TICKETFAIL="some attack-path tickets were not filed or updated"
+if [ -n "$ALERTS" ]; then
+  NAME="defender-alerts"
+  WHAT="alerts"
+  STATEFILE="$STATE/defender-alerts.json"
+  ALERTFLAG=(--alerts)
+  JIRAFLAG="--defender-alerts"
+  TICKETFAIL="some alert tickets were not filed, updated or closed"
+fi
+
 if [ -n "$REAL" ]; then
-  fleet_lock defender real || fail "another run of run-defender is still going - this one did not start"
+  fleet_lock "$NAME" real || fail "another run of run-defender ${ALERTS:+--alerts }is still going - this one did not start"
 else
-  fleet_lock defender dry
+  fleet_lock "$NAME" dry
 fi
 
 # A dry run or test send has its own files, under $FLEET_HOME/dryrun/defender/,
@@ -96,7 +126,7 @@ fi
 OUTDIR="$STATE"
 HEALTH="$FLEET_HOME/reports/health/defender.json"
 if [ -z "$REAL" ]; then
-  OUTDIR="$(fleet_dryrun_dir defender)" || fail "no rehearsal directory - nothing was run"
+  OUTDIR="$(fleet_dryrun_dir "$NAME")" || fail "no rehearsal directory - nothing was run"
   HEALTH="$OUTDIR/defender-health.json"
 else
   mkdir -p "$FLEET_HOME/reports/health"
@@ -104,12 +134,12 @@ else
 fi
 
 STAMP="$(date -u +%Y-%m-%dT%H%M)"
-HTML="$OUTDIR/defender-$STAMP.html"
-TXT="$OUTDIR/defender-$STAMP.txt"
-SUBJFILE="$OUTDIR/defender-subject-$STAMP.txt"
-NEXT="$OUTDIR/defender-state-$STAMP.json"
-TICKETS="$OUTDIR/defender-tickets-$STAMP.json"
-REFS="$OUTDIR/defender-ticket-refs-$STAMP.json"
+HTML="$OUTDIR/$NAME-$STAMP.html"
+TXT="$OUTDIR/$NAME-$STAMP.txt"
+SUBJFILE="$OUTDIR/$NAME-subject-$STAMP.txt"
+NEXT="$OUTDIR/$NAME-state-$STAMP.json"
+TICKETS="$OUTDIR/$NAME-tickets-$STAMP.json"
+REFS="$OUTDIR/$NAME-ticket-refs-$STAMP.json"
 # Mode set before anything is written: the report names VMs and public IPs.
 : > "$HTML"; chmod 0600 "$HTML"
 : > "$TXT";  chmod 0600 "$TXT"
@@ -118,29 +148,32 @@ rm -f "$SUBJFILE" "$NEXT" "$TICKETS" "$REFS"
 # A ticket slot on each path only when there is a ticket step to fill it.
 SLOT=()
 [ -x "$JIRA" ] && SLOT=(--ticket-slot)
-"$DEFENDER" --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" \
-  --state "$STATE/defender-paths.json" --state-out "$NEXT" --health-out "$HEALTH" \
+# The alert run writes no health report (the path run's reads its state).
+HEALTHARG=(--health-out "$HEALTH")
+[ -n "$ALERTS" ] && HEALTHARG=()
+"$DEFENDER" ${ALERTFLAG[@]+"${ALERTFLAG[@]}"} --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" \
+  --state "$STATEFILE" --state-out "$NEXT" ${HEALTHARG[@]+"${HEALTHARG[@]}"} \
   --tickets-out "$TICKETS" ${SLOT[@]+"${SLOT[@]}"} \
-  || fail "cti-defender exited non-zero (check outbound 443 to login.microsoftonline.com and management.azure.com, and the app's secret)"
+  || fail "cti-defender ${ALERTS:+--alerts }exited non-zero (check outbound 443 to login.microsoftonline.com and management.azure.com, and the app's secret)"
 
 # The tickets. Every failure is logged and survived. A dry run or test send
 # previews only (cti-jira --dry-run files nothing).
 if [ ! -x "$JIRA" ]; then
-  log "cti-jira not installed - no attack-path tickets"
+  log "cti-jira not installed - no ${ALERTS:+alert}${ALERTS:-attack-path} tickets"
 elif [ -z "$REAL" ]; then
   log "tickets: rehearsal, previewing only"
-  "$JIRA" --defender-paths "$TICKETS" --dry-run --ref-out "$REFS" >/dev/null \
+  "$JIRA" "$JIRAFLAG" "$TICKETS" --dry-run --ref-out "$REFS" >/dev/null \
     || log "WARNING: ticket preview failed"
 else
-  "$JIRA" --defender-paths "$TICKETS" --for-real --ref-out "$REFS" \
-    || log "WARNING: some attack-path tickets were not filed or updated - see the lines above"
+  "$JIRA" "$JIRAFLAG" "$TICKETS" --for-real --ref-out "$REFS" \
+    || log "WARNING: $TICKETFAIL - see the lines above"
 fi
 
 if [ ! -s "$SUBJFILE" ]; then
   log "nothing new, worse or closed - no email"
   if [ -n "$REAL" ]; then
-    "$DEFENDER" --state "$STATE/defender-paths.json" --commit-state "$NEXT" \
-      || fail "could not record the paths as seen"
+    "$DEFENDER" ${ALERTFLAG[@]+"${ALERTFLAG[@]}"} --state "$STATEFILE" --commit-state "$NEXT" \
+      || fail "could not record the $WHAT as seen"
   fi
   rm -f "$NEXT" "$HTML" "$TXT" "$SUBJFILE" "$TICKETS" "$REFS"
   log "done"
@@ -153,9 +186,10 @@ log "subject: $SUBJECT"
 # it) stamps "status unavailable"; if stamping itself fails, the slots say
 # so too. The report goes out either way.
 if [ "${#SLOT[@]}" -gt 0 ]; then
-  "$DEFENDER" --stamp-tickets "$REFS" --out "$HTML" --text-out "$TXT" \
+  "$DEFENDER" ${ALERTFLAG[@]+"${ALERTFLAG[@]}"} --stamp-tickets "$REFS" --out "$HTML" --text-out "$TXT" \
     || { log "WARNING: could not stamp the tickets into the report"
-         sed -i.bak 's/CTIDEFENDERTICKETSLOT-[0-9a-fA-F-]\{36\}/status unavailable/g' "$HTML" "$TXT" 2>/dev/null || true
+         sed -i.bak -e 's/CTIDEFENDERTICKETSLOT-[0-9a-fA-F-]\{36\}/status unavailable/g' \
+           -e 's/CTIDEFENDERALERTSLOT-[0-9a-f]\{16\}-[0-9]\{8\}/status unavailable/g' "$HTML" "$TXT" 2>/dev/null || true
          rm -f "$HTML.bak" "$TXT.bak"; }
 fi
 rm -f "$TICKETS" "$REFS"
@@ -173,8 +207,8 @@ else
   # Sent: only now do the paths count as reported. A failure here is loud:
   # the next run would mail the same paths again.
   if [ -n "$REAL" ]; then
-    "$DEFENDER" --state "$STATE/defender-paths.json" --commit-state "$NEXT" \
-      || fail "the email went out but the paths were not recorded - the next run will mail them again"
+    "$DEFENDER" ${ALERTFLAG[@]+"${ALERTFLAG[@]}"} --state "$STATEFILE" --commit-state "$NEXT" \
+      || fail "the email went out but the $WHAT were not recorded - the next run will mail them again"
   fi
 fi
 rm -f "$NEXT"

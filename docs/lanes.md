@@ -26,7 +26,7 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | [`proton`](#proton) | Read a Proton Mail mailbox through Proton Mail Bridge on this box, read-only, to feed the digest. | proton |
 | [`mailbrief`](#mailbrief) | The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge. | mailbrief |
 | [`mailclean`](#mailclean) | Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete. | mailclean |
-| [`defender`](#defender) | Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed. | defender |
+| [`defender`](#defender) | Microsoft Defender for Cloud from Azure (read-only): attack paths (the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed) and High security alerts every 15 minutes (mailed when new, reopened or closed in Defender). | defender, defender-alerts |
 
 ## checkin
 
@@ -248,7 +248,7 @@ Move what the personal mail rollup listed as Junk, a day later, into one folder 
 
 ## defender
 
-Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed.
+Microsoft Defender for Cloud from Azure (read-only): attack paths (the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed) and High security alerts every 15 minutes (mailed when new, reopened or closed in Defender).
 
 - **Handles** on the board: `@defender`
 - **Sends to:** `$DEFENDER_TO`
@@ -256,9 +256,10 @@ Microsoft Defender for Cloud attack paths from Azure (read-only): the exposed VM
 | Unit | Runs | Schedule | Time limit |
 |---|---|---|---|
 | `cti-agent-defender` | `run-defender --for-real` | `*-*-* 00,04,08,12,16,20:40:00`, catches up after downtime | 15 min |
+| `cti-agent-defender-alerts` | `run-defender --alerts --for-real` | `*-*-* *:05,20,35,50:00`, catches up after downtime | 5 min |
 
-- **Settings in `fleet.d/defender.env`** (with the shared ones in `00-core.env`): `DEFENDER_ALLOW_TO`, `DEFENDER_MIN_RISK`, `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_TO`.
+- **Settings in `fleet.d/defender.env`** (with the shared ones in `00-core.env`): `DEFENDER_ALERTS_LOOKBACK_DAYS`, `DEFENDER_ALERT_MIN_SEVERITY`, `DEFENDER_ALLOW_TO`, `DEFENDER_MIN_RISK`, `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_TO`.
 - **A new setting goes in that file** when its name starts with `DEFENDER_`, `JIRA_DEFENDER_`.
 - **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-defender --check`
-- **Health report:** `reports/health/defender.json`, written by `cti-agent-defender`, stale after 9h; gap kinds `no_cspm`, `vm_unresolved`, `kev_unavailable`, `unreadable_row`.
+- **Health report:** `reports/health/defender.json`, written by `cti-agent-defender`, stale after 9h; gap kinds `no_cspm`, `vm_unresolved`, `kev_unavailable`, `unreadable_row`, `alerts_stale`, `alerts_unreadable`.

@@ -76,6 +76,39 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ## Unreleased
 
+### Added
+
+- **Defender for Cloud security alerts** (`run-defender --alerts`,
+  `cti-defender --alerts`, `cti-jira --defender-alerts`, the new
+  `cti-agent-defender-alerts.timer`). The Defender lane read attack paths
+  only, so a High alert ("Potential SQL Injection" on a SQL VM, 27 December)
+  reached people only through Microsoft's email and a hand-forward to the help
+  desk. Every 15 minutes the alert run now reads Defender's alerts from Azure
+  Resource Graph with the same app, and mails `DEFENDER_TO` when an alert at
+  `DEFENDER_ALERT_MIN_SEVERITY` (default High) is new, reopened, or closed in
+  Defender. Each alert says whether its VM is on an open attack path, its OS
+  and power state, what Microsoft says happened, its entities (addresses
+  defanged), and Microsoft's remediation steps. One URGENT Jira ticket per
+  resource per day; later alerts on it the same day are comments; the fleet
+  closes the ticket when every alert on it is Resolved or Dismissed in
+  Defender, if the project is in `JIRA_ALLOW_CLOSE` (all Dismissed can use its
+  own transition: `JIRA_DEFENDER_DISMISS_TRANSITION`, `_RESOLUTION`). An alert
+  is never closed because it stopped being returned. Its own lock and state
+  (`state/defender-alerts.json`); the path run's health report adds
+  `alerts_stale` and `alerts_unreadable`. `cti-defender --check` prints a
+  second line counting the alerts the app can read.
+
+  **Upgrade:** off until you turn it on. After the path timer works, run
+  `sudo cti-agent cti-defender --check` (its new alerts line must say OK),
+  read one `sudo cti-agent run-defender --alerts --dry-run`, then `sudo
+  systemctl enable --now cti-agent-defender-alerts.timer`. To let the fleet
+  close alert tickets, put the Defender project in `JIRA_ALLOW_CLOSE` and set
+  `JIRA_CLOSE_TRANSITION`. New optional settings:
+  `DEFENDER_ALERT_MIN_SEVERITY` and `DEFENDER_ALERTS_LOOKBACK_DAYS` in
+  `defender.env`; `JIRA_DEFENDER_DISMISS_TRANSITION` and
+  `JIRA_DEFENDER_DISMISS_RESOLUTION` in `00-core.env`. Keep Microsoft's email
+  hand-forward going for two weeks and compare before stopping it.
+
 ### Security
 
 - **A secret scan gate: `task secrets` (gitleaks), in `task check` and `task

@@ -60,7 +60,7 @@ file: core
 
 key: AUDIT_RETAIN_DAYS
 section: 10. MAILBOX CLEANUP WINDOW
-readers: cti-agent cti-agent-alert@.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-defender.service cti-agent-digest.service cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-patchtuesday.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appscan cti-audit cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-proton cti-supplier cti-vmscan installer run-mailbox-cleanup
+readers: cti-agent cti-agent-alert@.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-defender-alerts.service cti-agent-defender.service cti-agent-digest.service cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-patchtuesday.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appscan cti-audit cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-proton cti-supplier cti-vmscan installer run-mailbox-cleanup
 code-default: 120
 file: core
 
@@ -172,6 +172,16 @@ key: CTI_REPLY_MAILBOX
 section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
 readers: cti-mailer
 file: core
+
+key: DEFENDER_ALERTS_LOOKBACK_DAYS
+section: 13. DEFENDER FOR CLOUD - the Azure app registration
+readers: cti-defender
+file: defender
+
+key: DEFENDER_ALERT_MIN_SEVERITY
+section: 13. DEFENDER FOR CLOUD - the Azure app registration
+readers: cti-defender run-defender
+file: defender
 
 key: DEFENDER_ALLOW_TO
 section: 4. RECIPIENTS AND THE SEND GATE - required
@@ -376,7 +386,7 @@ file: checkin
 
 key: FLEET_CODE
 section: 3. PATHS - re-check these on every box
-readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-defender.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-onboard cti-agent-patchtuesday.service cti-agent-proton.service cti-agent-scout.service cti-agent-secrets cti-agent-settings cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-defender cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-podprobe cti-proton cti-scout cti-supplier cti-triage cti-vmscan dev-run fleet-config fleet-health fleet-journal fleet-mode.sh fleet-owners fleet-timers installer model-lane.sh org-pack run-appaudit run-appowners run-appscan run-checkin run-credcheck run-defender run-digest run-domains run-iocrecheck run-mailbox-cleanup run-mailbrief run-patchtuesday run-supplier run-vmscan
+readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-defender-alerts.service cti-agent-defender.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-onboard cti-agent-patchtuesday.service cti-agent-proton.service cti-agent-scout.service cti-agent-secrets cti-agent-settings cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-alert cti-appreport cti-appscan cti-audit cti-brief cti-budget cti-defender cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-podprobe cti-proton cti-scout cti-supplier cti-triage cti-vmscan dev-run fleet-config fleet-health fleet-journal fleet-mode.sh fleet-owners fleet-timers installer model-lane.sh org-pack run-appaudit run-appowners run-appscan run-checkin run-credcheck run-defender run-digest run-domains run-iocrecheck run-mailbox-cleanup run-mailbrief run-patchtuesday run-supplier run-vmscan
 file: core
 
 key: FLEET_DEV_EMAIL
@@ -396,7 +406,7 @@ file: core
 
 key: FLEET_FEEDS
 section: 3. PATHS - re-check these on every box
-readers: cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-defender.service cti-agent-digest.service cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-patchtuesday.service cti-agent-proton.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-scout installer run-checkin run-digest
+readers: cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-defender-alerts.service cti-agent-defender.service cti-agent-digest.service cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-patchtuesday.service cti-agent-proton.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-scout installer run-checkin run-digest
 file: core
 
 key: FLEET_GROUP
@@ -406,7 +416,7 @@ file: core
 
 key: FLEET_HOME
 section: 3. PATHS - re-check these on every box
-readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-defender.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-patchtuesday.service cti-agent-proton.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-appreport cti-appscan cti-budget cti-checkin-check cti-checkin-verdict cti-defender cti-domains cti-enrich cti-jira cti-kev cti-lock cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-scout cti-supplier cti-vmscan dev-run fleet-board fleet-db fleet-health fleet-mode.sh fleet-trace installer model-lane.sh run-appaudit run-appowners run-appscan run-checkin run-credcheck run-defender run-digest run-domains run-iocrecheck run-mailbox-cleanup run-mailbrief run-patchtuesday run-supplier run-vmscan
+readers: checkin-bash-guard cti-agent cti-agent-alert@.service cti-agent-appaudit.service cti-agent-appowners.service cti-agent-appscan.service cti-agent-checkin.service cti-agent-credcheck.service cti-agent-defender-alerts.service cti-agent-defender.service cti-agent-digest.service cti-agent-doctor cti-agent-domains.service cti-agent-iocrecheck.service cti-agent-mailbox.service cti-agent-mailbrief.service cti-agent-mailclean.service cti-agent-patchtuesday.service cti-agent-proton.service cti-agent-scout.service cti-agent-supplier.service cti-agent-vmscan.service cti-agent-weekly.service cti-appreport cti-appscan cti-budget cti-checkin-check cti-checkin-verdict cti-defender cti-domains cti-enrich cti-jira cti-kev cti-lock cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-patchtuesday cti-scout cti-supplier cti-vmscan dev-run fleet-board fleet-db fleet-health fleet-mode.sh fleet-trace installer model-lane.sh run-appaudit run-appowners run-appscan run-checkin run-credcheck run-defender run-digest run-domains run-iocrecheck run-mailbox-cleanup run-mailbrief run-patchtuesday run-supplier run-vmscan
 file: core
 
 key: FLEET_LANES
@@ -531,7 +541,7 @@ note: no default on purpose: an unconfigured install must fail
 
 key: JIRA_ALLOW_CLOSE
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
-readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan run-defender
 file: core
 
 key: JIRA_ALLOW_CREATE
@@ -564,6 +574,18 @@ key: JIRA_CLOUD_ID
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
 readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan installer
 credential: yes
+
+key: JIRA_DEFENDER_DISMISS_RESOLUTION
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+file-why: wanted defender, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
+
+key: JIRA_DEFENDER_DISMISS_TRANSITION
+section: 9. JIRA TICKETING - confirmed exposure becomes tracked work
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+file: core
+file-why: wanted defender, also read by the appowners, appscan, digest, domains, mailbox, patchtuesday, supplier, vmscan lane(s)
 
 key: JIRA_DEFENDER_ISSUE_TYPE
 section: 9. JIRA TICKETING - confirmed exposure becomes tracked work

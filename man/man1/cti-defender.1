@@ -1,6 +1,6 @@
-.TH CTI-DEFENDER 1 "2026-12-17" "cti-agent 2.1" "CTI Fleet Manual"
+.TH CTI-DEFENDER 1 "2026-12-27" "cti-agent 2.2" "CTI Fleet Manual"
 .SH NAME
-cti-defender \- report Microsoft Defender for Cloud attack paths from Azure, read-only
+cti-defender \- report Microsoft Defender for Cloud attack paths and security alerts from Azure, read-only
 .SH SYNOPSIS
 .B cti-defender
 .B \-\-out
@@ -36,6 +36,23 @@ cti-defender \- report Microsoft Defender for Cloud attack paths from Azure, rea
 .I FILE
 .RB [ \-\-state
 .IR FILE ]
+.PP
+.B cti-defender \-\-alerts
+.B \-\-out
+.I FILE
+.B \-\-text\-out
+.I FILE
+.B \-\-subject\-out
+.I FILE
+.B \-\-state\-out
+.I FILE
+.RB [ \-\-state
+.IR FILE ]
+.RB [ \-\-paths\-state
+.IR FILE ]
+.RB [ \-\-tickets\-out
+.IR FILE ]
+.RB [ \-\-ticket\-slot ]
 .PP
 .B cti-defender \-\-check
 .PP
@@ -148,6 +165,50 @@ reports already written, from this
 .B cti\-jira \-\-ref\-out
 file: the key and its link, its status, or why there is none. A missing or
 unreadable file stamps each line "status unavailable". Then exit.
+.TP
+.BI \-\-alerts
+Security alerts instead of attack paths (the lane's 15-minute timer). Reads the
+alerts Defender raised in the last
+.B DEFENDER_ALERTS_LOOKBACK_DAYS
+and writes a report only when an alert at
+.B DEFENDER_ALERT_MIN_SEVERITY
+or above is new, reopened (Active again after being closed), or closed in
+Defender (Resolved or Dismissed). An alert is never closed because it stopped
+being returned. Each alert in the report says whether its VM is on an open
+attack path, its OS and power state, what Microsoft says happened, its
+entities (addresses defanged), and Microsoft's remediation steps. With
+.BR \-\-alerts ,
+.BR \-\-state ,
+.BR \-\-commit\-state ,
+.B \-\-tickets\-out
+and
+.B \-\-stamp\-tickets
+work on the alert state and the alert tickets (one per resource per day, for
+.BR "cti\-jira \-\-defender\-alerts" );
+.B \-\-health\-out
+is refused: the lane's one health report is the path run's.
+.TP
+.BI \-\-paths\-state " FILE"
+With
+.BR \-\-alerts :
+the path state to read, never written, to say whether an alert's VM is on an
+attack path. Default
+.IR $FLEET_HOME/state/defender\-paths.json .
+.TP
+.BI \-\-alerts\-state " FILE"
+Without
+.BR \-\-alerts :
+the alert state the path run reads for its health report: the kind
+.B alerts_stale
+when the alert run has not finished in 45 minutes, and
+.B alerts_unreadable
+for alert rows it could not read. No such file (the alert timer was never
+turned on) is no gap. Default
+.IR $FLEET_HOME/state/defender\-alerts.json .
+.PP
+.B \-\-check
+also prints a second line: how many alerts the app can read in the lookback,
+by severity. A failed alert read fails the check.
 .SH ENVIRONMENT
 .TP
 .BR TENANT_ID ", " DEFENDER_CLIENT_ID ", " DEFENDER_CLIENT_SECRET
@@ -160,11 +221,27 @@ can read.
 .TP
 .B DEFENDER_MIN_RISK
 The lowest risk to report. Default High.
+.TP
+.B DEFENDER_ALERT_MIN_SEVERITY
+With
+.BR \-\-alerts :
+the lowest alert severity to mail and ticket: Informational, Low, Medium or
+High. Default High.
+.TP
+.B DEFENDER_ALERTS_LOOKBACK_DAYS
+With
+.BR \-\-alerts :
+how many days of alerts to read, 1 to 30. Default 7.
 .SH FILES
 .TP
 .I $FLEET_HOME/state/defender-paths.json
 Every path seen: first and last seen (Azure gives a path no timestamps), risk,
 host, vulnerable software and KEV CVEs. Mode 0600.
+.TP
+.I $FLEET_HOME/state/defender-alerts.json
+Every alert at the minimum severity seen: first and last seen, severity,
+status, host and its ticket group; the last alert run and the rows it could
+not read. Kept 90 days after an alert was last seen. Mode 0600.
 .TP
 .I $FLEET_HOME/reports/health/defender.json
 The lane health report.
@@ -183,6 +260,7 @@ Usage error.
 .nf
 sudo cti-agent cti-defender --check
 sudo cti-agent run-defender --dry-run
+sudo cti-agent run-defender --alerts --dry-run
 .fi
 .SH SEE ALSO
 .BR cti-mailer (1),
