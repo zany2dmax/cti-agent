@@ -96,7 +96,12 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   is never closed because it stopped being returned. Its own lock and state
   (`state/defender-alerts.json`); the path run's health report adds
   `alerts_stale` and `alerts_unreadable`. `cti-defender --check` prints a
-  second line counting the alerts the app can read.
+  second line counting the alerts the app can read, and how many Microsoft
+  masks (Resource Graph returns an alert's sensitive details as `****` to a
+  reader without access to them; the report says so and links to the
+  portal). The query reads Resource Graph's PascalCase property names
+  (`TimeGeneratedUtc`); the first build filtered on the REST API's camelCase,
+  found nothing, and `--check` said 0 alerts on a tenant with 64.
 
   **Upgrade:** off until you turn it on. After the path timer works, run
   `sudo cti-agent cti-defender --check` (its new alerts line must say OK),

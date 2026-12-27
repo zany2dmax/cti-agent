@@ -322,3 +322,48 @@ func TestAlertReport(t *testing.T) {
 		t.Errorf("empty report subject %q", got)
 	}
 }
+
+// Resource Graph's alert properties are PascalCase and KQL is case-sensitive:
+// the filter must read TimeGeneratedUtc (and the REST spelling too).
+func TestAlertsQueryReadsResourceGraphCasing(t *testing.T) {
+	q, _ := AlertsQuery(7)
+	for _, want := range []string{"properties.TimeGeneratedUtc", "properties.timeGeneratedUtc", `type =~ "microsoft.security/locations/alerts"`} {
+		if !strings.Contains(q, want) {
+			t.Errorf("query has no %s:\n%s", want, q)
+		}
+	}
+}
+
+// Resource Graph's real shape (2026-12-27): PascalCase keys, the details
+// masked for a reader without access to sensitive data, a network entity
+// whose address is a $ref to an ip entity, Markdown links in the steps.
+func TestParseAlertsResourceGraphShape(t *testing.T) {
+	row := json.RawMessage(`{"id": "` + tAlert + `", "subscriptionId": "` + tSub + `", "properties": {
+	 "AlertDisplayName": "Potential SQL Injection", "Severity": "High", "Status": "Active",
+	 "TimeGeneratedUtc": "2026-12-27T19:23:43.937Z", "StartTimeUtc": "2026-12-27T19:23:00Z",
+	 "Description": "****************************", "AlertUri": "https://portal.azure.com/#blade/x",
+	 "RemediationSteps": ["Read more about [SQL Injection](https://example.com/sqli) threats.", "*******"],
+	 "ResourceIdentifiers": [{"$id": "1", "AzureResourceId": "` + strings.ToUpper(tVM) + `", "Type": "AzureResource"}],
+	 "Entities": [
+	  {"$id": "2", "Type": "host", "HostName": "VM-SQL-01", "IpInterfaces": [{"$id": "3", "Type": "ip", "Address": "203.0.113.9"}]},
+	  {"$id": "4", "Type": "network-connection", "SourceAddress": {"$ref": "3"}},
+	  {"$id": "5", "Type": "account", "Name": "*************** (MASKED)"},
+	  {"$ref": "2"}]}}`)
+	as, problems := ParseAlerts([]json.RawMessage{row})
+	if len(as) != 1 || len(problems) != 0 {
+		t.Fatalf("%+v %v", as, problems)
+	}
+	a := as[0]
+	if !a.Masked || a.Description != MaskedDescription {
+		t.Errorf("masked description: %v %q", a.Masked, a.Description)
+	}
+	if a.Resource != tVM || a.Severity != "High" || !a.Open() || a.Generated.IsZero() || a.Portal == "" {
+		t.Errorf("parsed %+v", a)
+	}
+	if got := strings.Join(a.Entities, "|"); got != "host VM-SQL-01|network-connection 203[.]0[.]113[.]9" {
+		t.Errorf("entities %q", got)
+	}
+	if len(a.Remediation) != 1 || a.Remediation[0] != "Read more about SQL Injection (https://example.com/sqli) threats." {
+		t.Errorf("remediation %q", a.Remediation)
+	}
+}

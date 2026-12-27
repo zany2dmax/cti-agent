@@ -1,21 +1,75 @@
-{"data": [
- {"id": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Security/locations/eastus/alerts/2517000000000000001_11111111-aaaa-bbbb-cccc-000000000001",
-  "name": "2517000000000000001_11111111-aaaa-bbbb-cccc-000000000001", "subscriptionId": "11111111-2222-3333-4444-555555555555",
-  "properties": {"alertDisplayName": "Potential SQL Injection", "alertType": "SQL.VM_SQLInjection", "severity": "High", "status": "Active",
-   "compromisedEntity": "VM-WEB-01", "intent": "PreAttack",
-   "description": "A possible SQL injection was detected in a statement run against a database on this machine.",
-   "startTimeUtc": "2026-12-27T19:20:00.000Z", "timeGeneratedUtc": "2026-12-27T19:23:11.123Z",
-   "alertUri": "https://portal.azure.com/#blade/Microsoft_Azure_Security_AzureDefenderForData/AlertBlade/alertId/2517000000000000001_11111111-aaaa-bbbb-cccc-000000000001/subscriptionId/11111111-2222-3333-4444-555555555555",
-   "remediationSteps": ["Investigate the statement and the application that sent it.", "Use parameterized queries."],
-   "resourceIdentifiers": [{"type": "AzureResource", "azureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"}],
-   "entities": [{"$id": "1", "type": "ip", "address": "198.51.100.23"}, {"$id": "2", "type": "host", "hostName": "VM-WEB-01"}]}},
- {"id": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Security/locations/eastus/alerts/2517000000000000002_11111111-aaaa-bbbb-cccc-000000000002",
-  "name": "2517000000000000002_11111111-aaaa-bbbb-cccc-000000000002", "subscriptionId": "11111111-2222-3333-4444-555555555555",
-  "properties": {"alertDisplayName": "Suspicious login", "alertType": "VM_Login", "severity": "Medium", "status": "Active",
-   "startTimeUtc": "2026-12-26T10:00:00Z", "timeGeneratedUtc": "2026-12-26T10:05:00Z",
-   "resourceIdentifiers": [{"type": "AzureResource", "azureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"}]}},
- {"id": "/subscriptions/66666666-7777-8888-9999-000000000000/providers/Microsoft.Security/locations/eastus/alerts/2517000000000000003_11111111-aaaa-bbbb-cccc-000000000003",
-  "name": "2517000000000000003_11111111-aaaa-bbbb-cccc-000000000003", "subscriptionId": "66666666-7777-8888-9999-000000000000",
-  "properties": {"alertDisplayName": "Storage anomaly", "alertType": "Storage.Anomaly", "severity": "Low", "status": "Resolved",
-   "startTimeUtc": "2026-12-25T10:00:00Z", "timeGeneratedUtc": "2026-12-25T10:05:00Z"}}
-]}
+{
+ "data": [
+  {
+   "id": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Security/locations/eastus/alerts/2517000000000000001_11111111-aaaa-bbbb-cccc-000000000001",
+   "name": "2517000000000000001_11111111-aaaa-bbbb-cccc-000000000001",
+   "subscriptionId": "11111111-2222-3333-4444-555555555555",
+   "properties": {
+    "AlertDisplayName": "Potential SQL Injection",
+    "AlertType": "SQL.VM_SQLInjection",
+    "Severity": "High",
+    "Status": "Active",
+    "CompromisedEntity": "VM-WEB-01",
+    "Intent": "PreAttack",
+    "Description": "A possible SQL injection was detected in a statement run against a database on this machine.",
+    "StartTimeUtc": "2026-12-27T19:20:00.000Z",
+    "TimeGeneratedUtc": "2026-12-27T19:23:11.123Z",
+    "AlertUri": "https://portal.azure.com/#blade/Microsoft_Azure_Security_AzureDefenderForData/AlertBlade/alertId/2517000000000000001_11111111-aaaa-bbbb-cccc-000000000001/subscriptionId/11111111-2222-3333-4444-555555555555",
+    "RemediationSteps": [
+     "Investigate the statement and the application that sent it.",
+     "Use parameterized queries."
+    ],
+    "ResourceIdentifiers": [
+     {
+      "Type": "AzureResource",
+      "AzureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"
+     }
+    ],
+    "Entities": [
+     {
+      "$id": "1",
+      "Type": "network-connection",
+      "SourceAddress": "198.51.100.23"
+     },
+     {
+      "$id": "2",
+      "Type": "host",
+      "HostName": "VM-WEB-01"
+     }
+    ]
+   }
+  },
+  {
+   "id": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Security/locations/eastus/alerts/2517000000000000002_11111111-aaaa-bbbb-cccc-000000000002",
+   "name": "2517000000000000002_11111111-aaaa-bbbb-cccc-000000000002",
+   "subscriptionId": "11111111-2222-3333-4444-555555555555",
+   "properties": {
+    "AlertDisplayName": "Suspicious login",
+    "AlertType": "VM_Login",
+    "Severity": "Medium",
+    "Status": "Active",
+    "StartTimeUtc": "2026-12-26T10:00:00Z",
+    "TimeGeneratedUtc": "2026-12-26T10:05:00Z",
+    "ResourceIdentifiers": [
+     {
+      "Type": "AzureResource",
+      "AzureResourceId": "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/RG-WEB/providers/Microsoft.Compute/virtualMachines/VM-WEB-01"
+     }
+    ]
+   }
+  },
+  {
+   "id": "/subscriptions/66666666-7777-8888-9999-000000000000/providers/Microsoft.Security/locations/eastus/alerts/2517000000000000003_11111111-aaaa-bbbb-cccc-000000000003",
+   "name": "2517000000000000003_11111111-aaaa-bbbb-cccc-000000000003",
+   "subscriptionId": "66666666-7777-8888-9999-000000000000",
+   "properties": {
+    "AlertDisplayName": "Storage anomaly",
+    "AlertType": "Storage.Anomaly",
+    "Severity": "Low",
+    "Status": "Resolved",
+    "StartTimeUtc": "2026-12-25T10:00:00Z",
+    "TimeGeneratedUtc": "2026-12-25T10:05:00Z"
+   }
+  }
+ ]
+}

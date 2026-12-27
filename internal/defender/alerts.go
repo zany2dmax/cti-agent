@@ -37,13 +37,21 @@ import (
 
 // AlertsQuery is the Resource Graph query for alerts generated in the last
 // days days. days is bounded so a bad setting cannot ask for years.
+//
+// Resource Graph stores an alert's properties in PascalCase
+// (TimeGeneratedUtc), not the camelCase of the Alerts REST API
+// (timeGeneratedUtc), and KQL property names are case-sensitive: the first
+// build filtered on properties.timeGeneratedUtc, which is always null there,
+// so it read no alert at all (2026-12-27, 64 alerts in the tenant). The
+// filter reads both spellings; the row parser ignores case.
 func AlertsQuery(days int) (string, error) {
 	if days < 1 || days > 30 {
 		return "", fmt.Errorf("alerts lookback %d days: must be 1 to 30", days)
 	}
 	return fmt.Sprintf(`securityresources
-| where type == "microsoft.security/locations/alerts"
-| where todatetime(properties.timeGeneratedUtc) > ago(%dd)
+| where type =~ "microsoft.security/locations/alerts"
+| extend generated = todatetime(coalesce(tostring(properties.TimeGeneratedUtc), tostring(properties.timeGeneratedUtc)))
+| where generated > ago(%dd)
 | project id, name, subscriptionId, properties`, days), nil
 }
 
@@ -124,7 +132,27 @@ type Alert struct {
 	Remediation []string
 	// Portal is set only when the alert's link is an https portal.azure.com URL.
 	Portal string
+	// Masked: Microsoft returned the description as asterisks, as it does for
+	// a reader without access to the alert's sensitive data. Description then
+	// says so, and points to the portal.
+	Masked bool
 }
+
+// MaskedDescription stands in for a description Microsoft masked.
+const MaskedDescription = "Microsoft hides this alert's details (the statement, addresses and accounts) from the fleet's " +
+	"app. Open the alert in the Azure portal to read them."
+
+// masked reports whether s is only Microsoft's mask: asterisks, spaces and
+// the word MASKED.
+func masked(s string) bool {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "(MASKED)", ""))
+	return strings.Contains(s, "*") && strings.Trim(s, `*\ `) == ""
+}
+
+var mdLinkRE = regexp.MustCompile(`\[([^\]\n]{1,200})\]\((https?://[^)\s]{1,500})\)`)
+
+// plainLinks turns Markdown links in Microsoft's text into "text (url)".
+func plainLinks(s string) string { return mdLinkRE.ReplaceAllString(s, "$1 ($2)") }
 
 // Open reports whether Defender still has the alert open.
 func (a Alert) Open() bool { return alertStatusOpen(a.Status) }
@@ -202,7 +230,7 @@ func ParseAlerts(rows []json.RawMessage) ([]Alert, []string) {
 			Status:       normAlertStatus(p.Status),
 			Title:        clean(p.AlertDisplayName, 160),
 			Type:         clean(p.AlertType, 120),
-			Description:  clean(p.Description, 1200),
+			Description:  clean(plainLinks(p.Description), 1200),
 			Intent:       clean(p.Intent, 120),
 			Start:        parseAlertTime(p.StartTimeUtc),
 			Generated:    parseAlertTime(p.TimeGeneratedUtc),
@@ -214,6 +242,9 @@ func ParseAlerts(rows []json.RawMessage) ([]Alert, []string) {
 		}
 		if a.Title == "" {
 			a.Title = "Defender alert"
+		}
+		if masked(p.Description) {
+			a.Description, a.Masked = MaskedDescription, true
 		}
 		if !IsGUID(a.Subscription) {
 			a.Subscription = ""
@@ -235,7 +266,7 @@ func ParseAlerts(rows []json.RawMessage) ([]Alert, []string) {
 			a.Host = "an unnamed resource"
 		}
 		for _, s := range p.RemediationSteps {
-			if s = clean(s, 400); s != "" && len(a.Remediation) < 12 {
+			if s = clean(plainLinks(s), 400); s != "" && !masked(s) && len(a.Remediation) < 12 {
 				a.Remediation = append(a.Remediation, s)
 			}
 		}
@@ -274,9 +305,44 @@ func portalOnly(raw string) string {
 func alertEntities(es []map[string]any) []string {
 	var out []string
 	seen := map[string]bool{}
+	// Entities refer to each other: {"$ref": "3"} is the entity whose "$id" is
+	// "3", which may itself be nested inside another entity.
+	byID := map[string]map[string]any{}
+	var collect func(v any, depth int)
+	collect = func(v any, depth int) {
+		if depth > 6 {
+			return
+		}
+		switch t := v.(type) {
+		case map[string]any:
+			if id, ok := t["$id"].(string); ok && len(byID) < 500 {
+				byID[id] = t
+			}
+			for _, x := range t {
+				collect(x, depth+1)
+			}
+		case []any:
+			for _, x := range t {
+				collect(x, depth+1)
+			}
+		}
+	}
+	for _, e := range es {
+		collect(map[string]any(e), 0)
+	}
+	// Resource Graph spells entity keys in PascalCase (Type, HostName), the
+	// REST API in camelCase: look them up without case.
 	str := func(m map[string]any, k string) string {
-		v, _ := m[k].(string)
-		return strings.TrimSpace(v)
+		if v, ok := m[k].(string); ok {
+			return strings.TrimSpace(v)
+		}
+		for mk, mv := range m {
+			if strings.EqualFold(mk, k) {
+				v, _ := mv.(string)
+				return strings.TrimSpace(v)
+			}
+		}
+		return ""
 	}
 	for _, e := range es {
 		if len(out) == 20 {
@@ -287,6 +353,8 @@ func alertEntities(es []map[string]any) []string {
 		switch typ {
 		case "ip":
 			val = defang(str(e, "address"))
+		case "network-connection":
+			val = defang(firstOf(addr(e, "sourceAddress", byID), addr(e, "destinationAddress", byID)))
 		case "url":
 			val = defang(str(e, "url"))
 		case "host":
@@ -308,13 +376,39 @@ func alertEntities(es []map[string]any) []string {
 			continue
 		}
 		line := clean(typ+" "+val, 160)
-		if val == "" || seen[line] {
+		if val == "" || masked(val) || seen[line] {
 			continue
 		}
 		seen[line] = true
 		out = append(out, line)
 	}
 	return out
+}
+
+// addr is an address field of a network entity: a string, an inline ip
+// entity, or a {"$ref"} to one.
+func addr(e map[string]any, k string, byID map[string]map[string]any) string {
+	var v any
+	for mk, mv := range e {
+		if strings.EqualFold(mk, k) {
+			v = mv
+		}
+	}
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case map[string]any:
+		if ref, ok := t["$ref"].(string); ok {
+			t = byID[ref]
+		}
+		for mk, mv := range t {
+			if strings.EqualFold(mk, "address") {
+				s, _ := mv.(string)
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
 }
 
 func firstOf(vals ...string) string {

@@ -208,6 +208,12 @@ Each alert in the email says:
 - Microsoft's remediation steps, and a link to the alert in the portal (only
   when it really is `portal.azure.com`).
 
+Microsoft masks an alert's sensitive details (the SQL statement, client
+addresses, accounts) as `****` for a reader without access to them. The
+report then says the details are hidden and links to the portal; the title,
+severity, resource, start time and steps are never masked. `--check` counts
+the alerts whose details are masked for the app.
+
 **Tickets.** One URGENT ticket per resource per day, filed by `cti-jira
 --defender-alerts` in the same project as the attack-path tickets and
 labelled `cti-defender-alert-<group>`. A later High alert on the same resource

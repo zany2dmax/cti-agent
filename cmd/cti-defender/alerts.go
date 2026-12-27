@@ -113,15 +113,21 @@ func checkAlerts(ctx context.Context, src querier, subs []string) int {
 		return exitErr
 	}
 	by := map[string]int{}
-	open := 0
+	open, hidden := 0, 0
 	for _, a := range d.alerts {
 		by[a.Severity]++
 		if a.Open() {
 			open++
 		}
+		if a.Masked {
+			hidden++
+		}
 	}
 	fmt.Printf("OK: %d security alerts in the last %d days (%d still open): High %d, Medium %d, Low %d, Informational %d\n",
 		len(d.alerts), days, open, by["High"], by["Medium"], by["Low"], by["Informational"])
+	if hidden > 0 {
+		fmt.Printf("  %d of them have their details masked by Microsoft for this app (the reports say so and link to the portal)\n", hidden)
+	}
 	if len(d.problems) > 0 {
 		fmt.Printf("  %d alert rows did not parse; the first: %s\n", len(d.problems), safelog.Line(d.problems[0]))
 	}
