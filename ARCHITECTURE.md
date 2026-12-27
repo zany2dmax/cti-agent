@@ -552,7 +552,7 @@ one.
 ```bash
 task build              # all thirty-one into bin/
 task test               # Go tests + Python lane tests
-task ship               # fmt, build, test, lint, scan, gosec, govulncheck, ruff, bandit, shellcheck, then push
+task ship               # fmt, build, test, lint, scan, gosec, govulncheck, gitleaks, ruff, bandit, shellcheck, then push
 task --list             # everything else
 ```
 
@@ -561,7 +561,7 @@ Go throughout, with Python only where a standard-library SQL driver is needed -
 decision](SECURITY.md#why-two-languages-and-why-that-is-the-security-decision).
 
 Go is gated by `gofmt`, `go vet`, `staticcheck`, `golangci-lint`, `gosec` and
-`govulncheck`. The Python lanes are gated by their own unit tests, a syntax
+`govulncheck`, and every file and commit by `gitleaks` (`task secrets`). The Python lanes are gated by their own unit tests, a syntax
 check, `ruff` and `bandit`, and the bash runners by `shellcheck` (settings in
 `pyproject.toml`; `task lint:py`, `task bandit`, `task lint:shell`). There is
 no type checker or formatter.

@@ -24,8 +24,8 @@ that it is installed and current ([RUNBOOK.md §6](docs/guides/development.md#6-
 the Mac-to-box workflow, the man pages and the release steps.
 
 You need Go and [Task](https://taskfile.dev), plus the tools the gates run:
-`golangci-lint`, `staticcheck`, `gosec`, `govulncheck`, `ruff`, `bandit` and
-`shellcheck`. They are dev-machine tools; nothing is installed on the box.
+`golangci-lint`, `staticcheck`, `gosec`, `govulncheck`, `gitleaks`, `ruff`,
+`bandit` and `shellcheck`. They are dev-machine tools; nothing is installed on the box.
 
 ## The ship gates
 
@@ -41,6 +41,7 @@ stops at the first failure:
 | `scan` | `staticcheck` (correctness, not security) |
 | `gosec` | insecure Go patterns |
 | `govulncheck` | known vulnerabilities in the code paths used, standard library included |
+| `secrets` | `gitleaks`: no secret in any commit on the branch, in staged or unstaged changes, or in new files git does not ignore |
 | `lint:py` | `ruff` on the Python |
 | `bandit` | insecure Python patterns |
 | `lint:shell` | `shellcheck` on the runners, installers and scripts |

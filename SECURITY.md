@@ -1769,7 +1769,7 @@ credential report, the org pack and `run-checkin --audit`.
 `task ship` is the only thing that pushes, and it stops at the first failure:
 
 ```
-fmt:check → build → test → lint → scan → gosec → govulncheck → lint:py → bandit → lint:shell → sbom → lane:check → release:check → push
+fmt:check → build → test → lint → scan → gosec → govulncheck → secrets → lint:py → bandit → lint:shell → sbom → lane:check → release:check → push
 ```
 
 It exists because a push once outran a red test when the two were separate

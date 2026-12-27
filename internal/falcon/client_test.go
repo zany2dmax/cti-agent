@@ -19,7 +19,7 @@ func TestOnlyTheCrowdStrikeAPIHostsAreAccepted(t *testing.T) {
 		"api.us-2.crowdstrike.com":          "https://api.us-2.crowdstrike.com",
 		"https://api.us-2.crowdstrike.com":  "https://api.us-2.crowdstrike.com",
 		"https://API.US-2.crowdstrike.com/": "https://api.us-2.crowdstrike.com",
-		" https://api.crowdstrike.com ":     "https://api.crowdstrike.com",
+		" https://api.crowdstrike.com ":     "https://api.crowdstrike.com", // gitleaks:allow: public API hostnames, no secret
 		"api.eu-1.crowdstrike.com":          "https://api.eu-1.crowdstrike.com",
 	}
 	for in, want := range good {

@@ -262,7 +262,8 @@ sudo cti-agent cti-alert --unit cti-agent-digest.service --dry-run
 | `task vet` / `task lint` / `task scan` | `go vet` / golangci-lint / staticcheck. **`scan` is staticcheck**, not a vulnerability scan — it predates the security tasks below |
 | `task gosec` | Insecure code patterns. Deliberate exceptions carry an inline `#nosec <RULE> -- reason` beside the code, never a blanket exclusion in config: a suppression whose justification lives elsewhere is one nobody re-examines |
 | `task govulncheck` | stdlib and dependencies against the Go vulnerability database. `go.mod` has no third-party dependencies, so this is about the stdlib — and the agent parses untrusted HTML and XML off the public internet through `encoding/xml` and `net/http`, so an advisory in either is a live finding here |
-| `task ship` | fmt, build, all tests, lint, scan, gosec, govulncheck, **then** push. Task stops at the first failure, so the push cannot outrun a red gate — which it did once, when `task test` and `git push` were separate lines in the same paste |
+| `task secrets` | gitleaks over every commit on the branch, staged and unstaged changes, and new files git does not ignore. The repository is public, so a secret in a commit is published at the push, and the only fix is to rotate it. Findings checked by hand and holding no secret are listed in `.gitleaksignore` |
+| `task ship` | fmt, build, all tests, lint, scan, gosec, govulncheck, secrets, **then** push. Task stops at the first failure, so the push cannot outrun a red gate — which it did once, when `task test` and `git push` were separate lines in the same paste |
 | `task man:lint` | Every man page in `man/man1/` renders without warnings (mandoc or groff). The drift test that every flag is documented runs with the lane tests |
 | `task cheatsheet:pdf` | Render `CHEATSHEET.md` to `CHEATSHEET.pdf` (needs `pandoc` and `pdflatex`) |
 | `task clean` / `task clean:all` | Build artifacts / also local state and a Qualys KB cache left at the repo root |
@@ -356,6 +357,7 @@ brew install gosec                        # the security gate
 go install honnef.co/go/tools/cmd/staticcheck@latest
 go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
 go install golang.org/x/vuln/cmd/govulncheck@latest
+brew install gitleaks                     # the secret scan (task secrets)
 cp .env.example .env && vi .env           # 0600, gitignored, never committed
 
 # ── the inner loop, while changing one thing ─────────────────────────────────
@@ -372,7 +374,7 @@ task mailbox                              # what cleanup WOULD do. Moves nothing
 task ship
 ```
 
-`task ship` is `fmt → build → test → lint → scan → gosec → govulncheck → push`,
+`task ship` is `fmt → build → test → lint → scan → gosec → govulncheck → secrets → push`,
 and Task stops at the first failure, so the push cannot outrun a red gate. That
 matters because it did once: `task test` and `git push` on separate lines in the
 same paste meant a failing suite scrolled by and the push went out anyway.
@@ -545,7 +547,7 @@ is tenant-wide.
 | `task ship` | yes — the push gate | no |
 | `task dev:doctor` | yes — live token check | `sudo cti-agent cti-mailer --check` |
 | Unit tests | yes | run by the installer's own gate |
-| `gosec` / `govulncheck` | yes | no — code is already proven by then |
+| `gosec` / `govulncheck` / `gitleaks` | yes | no — code is already proven by then |
 | Timers | never | yes, one at a time |
 | Sending real mail | only with `dev:send:real` | yes, on a schedule |
 

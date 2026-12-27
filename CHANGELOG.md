@@ -74,6 +74,25 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Security
+
+- **A secret scan gate: `task secrets` (gitleaks), in `task check` and `task
+  ship`.** The repository is public, so a secret in any commit is published
+  at the push, and rewriting history does not take it back: the only fix is
+  to rotate it. Until now no gate looked for secrets at all. The new step
+  scans every commit on the branch, staged and unstaged changes, and new
+  files git does not ignore; ignored files (`*.env`, `.logs/`) never leave
+  the machine and are not scanned. A first scan of all 1,005 commits on
+  2026-12-26 found no real secret: three false positives in tests (two
+  public API hostnames and an invented JWT), now listed in `.gitleaksignore`
+  or marked `gitleaks:allow` on the line.
+
+  **Upgrade:** nothing on the box. To run the gates on a dev machine,
+  install gitleaks (`brew install gitleaks`); `task secrets` says how if it
+  is missing.
+
 ## 2.2.0 — 2026-12-22
 
 ### Added

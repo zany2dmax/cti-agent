@@ -1,0 +1,10 @@
+# Findings gitleaks may skip, one fingerprint per line (commit:file:rule:line).
+# Each was checked by hand on 2026-12-26 and holds no real secret. Add a line
+# only after the same check; a real secret is rotated, never listed here.
+
+# A public Qualys API hostname in a URL-parsing test.
+b42e9c51763b825627e68ae18fb6b0d28ca08b48:fleet-kit/tests/test_lanes.py:generic-api-key:2544
+# Public CrowdStrike API hostnames in a base-URL test.
+0ea321e8bdaf6b770feebd06d8bf5d6a6122b045:internal/falcon/client_test.go:generic-api-key:22
+# An invented JWT ({"alg":"HS256"} {"sub":"1234"}) the redactor must catch.
+6a436e7a8c35f937259ccda7d48bb8c7acd00ba4:internal/appscan/redact_test.go:jwt:96

@@ -1125,7 +1125,7 @@ class TestFileShape(unittest.TestCase):
             return subprocess.run(["bash", "-c", stubs + helpers + call, "t", *args],
                                   capture_output=True, text=True, check=False).stdout
 
-        for url, host in (("https://qualysapi.qg3.apps.qualys.com", "qualysapi.qg3.apps.qualys.com"),
+        for url, host in (("https://qualysapi.qg3.apps.qualys.com", "qualysapi.qg3.apps.qualys.com"),  # gitleaks:allow: a public hostname
                           ("https://qualysapi.qualys.com/api/2.0/", "qualysapi.qualys.com"),
                           ("https://api.us-2.crowdstrike.com:443/x?y=1", "api.us-2.crowdstrike.com"),
                           ("api.godaddy.com", "api.godaddy.com"), ("", "")):

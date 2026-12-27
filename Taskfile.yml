@@ -335,6 +335,29 @@ tasks:
         echo "== are the annotations earning their place? =="
         python3 scripts/nosec-audit.py "$report" || true
 
+  secrets:
+    desc: "Secret scan (gitleaks): every commit on this branch, uncommitted changes, and new files"
+    # The repository is public, so a secret that reaches a commit is published
+    # the moment it is pushed, and rewriting history does not take it back:
+    # the only fix is to rotate it. This runs before the push, over what the
+    # push would publish (the branch's history) and what the next commit could
+    # (staged, unstaged and new files git does not ignore). Ignored files
+    # (*.env, .logs/) are never scanned: they never leave the machine.
+    # .gitleaksignore lists findings checked by hand and holding no secret; a
+    # line in a test can carry a "gitleaks:allow" comment for the same reason.
+    cmds:
+      - |
+        if ! command -v gitleaks >/dev/null 2>&1; then
+          echo "gitleaks not installed:" >&2
+          echo "  brew install gitleaks   (or see https://github.com/gitleaks/gitleaks)" >&2
+          exit 1
+        fi
+        gitleaks git --redact --no-banner .
+        gitleaks git --staged --redact --no-banner .
+        gitleaks git --pre-commit --redact --no-banner .
+        git ls-files -z --others --exclude-standard \
+          | xargs -0 -n 1 gitleaks dir --redact --no-banner
+
   govulncheck:
     desc: Check stdlib and dependencies against the Go vulnerability database
     # This matters more than the empty go.mod suggests. The agent parses
@@ -553,6 +576,7 @@ tasks:
       - scripts/quiet-step.sh scan task scan
       - scripts/quiet-step.sh gosec task gosec
       - scripts/quiet-step.sh govulncheck task govulncheck
+      - scripts/quiet-step.sh secrets task secrets
       - scripts/quiet-step.sh lint:py task lint:py
       - scripts/quiet-step.sh bandit task bandit
       - scripts/quiet-step.sh lint:shell task lint:shell
@@ -787,6 +811,7 @@ tasks:
       - task: scan
       - task: gosec
       - task: govulncheck
+      - task: secrets
       - task: lint:py
       - task: bandit
       - task: lint:shell
