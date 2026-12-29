@@ -1,0 +1,179 @@
+.TH CTI-ASSESS 1 "2026-12-29" "cti-agent 2.2" "CTI Fleet Manual"
+.SH NAME
+cti-assess \- read the monthly compromise-assessment deck from SharePoint and render the one email about it
+.SH SYNOPSIS
+.B cti\-assess \-\-check
+.PP
+.B cti\-assess
+.B \-\-out
+.I FILE
+.B \-\-text\-out
+.I FILE
+.B \-\-subject\-out
+.I FILE
+.B \-\-brief\-out
+.I FILE
+.B \-\-state\-out
+.I FILE
+.RB [ \-\-brief\-name\-out
+.IR FILE ]
+.RB [ \-\-state
+.IR FILE ]
+.RB [ \-\-deck\-dir
+.IR DIR ]
+.RB [ \-\-findings\-dir
+.IR DIR ]
+.RB [ \-\-top
+.IR INT ]
+.PP
+.B cti\-assess \-\-commit\-state
+.I FILE
+.PP
+.B cti\-assess \-\-file
+.I deck.pptx
+.B \-\-out
+.I FILE
+.B \-\-text\-out
+.I FILE
+.B \-\-subject\-out
+.I FILE
+.B \-\-brief\-out
+.I FILE
+.SH DESCRIPTION
+.B cti\-assess
+lists the assessor's folder on SharePoint
+.RB ( ASSESS_DRIVE_ID ,
+.BR ASSESS_FOLDER )
+as the fleet's Graph app, read-only, through a Sites.Selected read grant on
+that one site. It picks the newest final deck (a .pptx whose name does not
+start with DRAFT) that is new, or changed since the lane last mailed one, by
+drive item and content tag (cTag). On the first run the older decks in the folder are
+recorded as the baseline, not mailed.
+.PP
+It downloads that deck (0600) and parses the slide XML itself: the trend
+tables (each area's previous and current counts), every finding slide's
+lettered items with their severity and NEW or RESOLVED tags, counts and
+changes, the risk level and the pull dates. A slide may hold several findings;
+text goes to the nearest heading above it. Hidden slides are left out. It checks the deck against itself
+(a printed change that does not match its numbers, a number word that
+disagrees with its digits such as "Five (7)", a number of checks that
+disagrees with the findings listed, an active-findings total that disagrees
+with the areas listed) and lists what it could not read rather than
+guessing, including any area in the trend tables with no finding slide read. When
+.B ASSESS_MODEL
+is set, a finding slide it could not read goes to that model, one finding at a
+time, and only items whose text is in the slide are kept; they are marked
+"read by AI" in the brief.
+.PP
+It scores the findings (severity, internet exposure or a tenant-wide setting,
+and possible signs of compromise; an area with no severity counts as Medium),
+joins the findings one piece of work would fix into one action, and ranks those
+(compromised passwords and suspicious inbox
+rules are always in the top list) and renders one email: the executive summary
+as the body, HTML and plain text, and the full brief as an HTML file to attach.
+Both carry counts only: summaries replace quoted names and domain names.
+.PP
+It sends nothing.
+.BR run\-assess (1)
+hands the files to
+.BR cti\-mailer (1),
+then runs
+.BR \-\-commit\-state ,
+so a deck counts as mailed only once the email went out. An empty
+.B \-\-subject\-out
+means no final deck is new: nothing to send.
+.SH OPTIONS
+.TP
+.B \-\-check
+List the folder and say how many final decks it holds and which one a run would
+read. Downloads, writes and sends nothing.
+.TP
+.BI \-\-file " FILE"
+Read this local .pptx instead of SharePoint, for testing. Records nothing and
+needs no
+.BR \-\-state\-out .
+.TP
+.BI \-\-out " FILE"
+Write the email's HTML body, the executive summary, here.
+.TP
+.BI \-\-text\-out " FILE"
+Write the plain-text body here.
+.TP
+.BI \-\-subject\-out " FILE"
+Write the subject line here. Left empty when no final deck is new.
+.TP
+.BI \-\-brief\-out " FILE"
+Write the full brief, the attachment, here.
+.TP
+.BI \-\-brief\-name\-out " FILE"
+Write the attachment's file name,
+.IR assessment\-brief\-YYYY\-MM.html ,
+here.
+.TP
+.BI \-\-state " FILE"
+The record of decks dealt with (default
+.IR $FLEET_HOME/state/assess/processed.json ).
+A damaged record stops the run: a guess would mail old decks again.
+.TP
+.BI \-\-state\-out " FILE"
+Write the record this run leads to here, for
+.B \-\-commit\-state
+after the send.
+.TP
+.BI \-\-commit\-state " FILE"
+Replace the record with this
+.B \-\-state\-out
+file, validated, then exit.
+.TP
+.BI \-\-deck\-dir " DIR"
+Keep the downloaded deck here, as
+.IR <item>.pptx ,
+mode 0600 (default the
+.I decks
+folder next to the record).
+.TP
+.BI \-\-findings\-dir " DIR"
+Write the parsed findings,
+.IR findings\-<item>.json ,
+here (default the record's folder). Next month's email compares with them.
+.TP
+.BI \-\-top " INT"
+How many findings the top list previews, 1 to 50 (default
+.BR ASSESS_TOP_N ,
+else 10).
+.SH ENVIRONMENT
+.TP
+.BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET
+The fleet's Graph app, as credentials.
+.TP
+.BR ASSESS_DRIVE_ID ", " ASSESS_FOLDER
+The document library and the folder in it.
+.TP
+.B ASSESS_ASSESSOR
+The name the email gives the assessor (default Assessor).
+.TP
+.B ASSESS_TOP_N
+The length of the top list (default 10).
+.TP
+.BR ASSESS_MODEL ", " CLAUDE_BIN
+The model asked about unreadable slides, and the CLI; unset model means none
+is asked.
+.SH EXIT STATUS
+.TP
+.B 0
+Done, including "nothing new".
+.TP
+.B 1
+The folder could not be listed, the deck could not be downloaded or read, the
+record is damaged, or a file could not be written.
+.TP
+.B 2
+Usage error.
+.SH EXAMPLES
+.nf
+sudo cti\-agent cti\-assess \-\-check
+cti\-assess \-\-file deck.pptx \-\-out s.html \-\-text\-out s.txt \-\-subject\-out s.subject \-\-brief\-out b.html
+.fi
+.SH SEE ALSO
+.BR run\-assess (1),
+.BR cti\-mailer (1)

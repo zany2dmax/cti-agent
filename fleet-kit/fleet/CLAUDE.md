@@ -125,6 +125,7 @@ escalation rather than run:
 | `$FLEET_CODE/bin/run-domains` | no | The Tuesday domains check; a run advances the week-over-week baseline |
 | `$FLEET_CODE/bin/run-vmscan` | no | The weekly VM scan report |
 | `$FLEET_CODE/bin/run-defender` | no | The Defender for Cloud attack-path email and one Jira ticket per path; a real run files the tickets and records the paths as reported |
+| `$FLEET_CODE/bin/run-assess` | no | The compromise-assessment email; a real run records the deck as mailed |
 | `$FLEET_CODE/bin/run-iocrecheck` | no | The indicator re-check: looks recent advisories' indicators up in Falcon again; a real run alerts the operator on a new sighting and records it in `$FLEET_HOME/state/ioc-recheck.json` |
 | `$FLEET_CODE/bin/run-supplier` | no | The supplier-request lane; it files Jira items |
 | `$FLEET_CODE/bin/run-mailbox-cleanup` | no | Moves mail in a shared mailbox other people read |
@@ -235,7 +236,7 @@ The `/checkin` skill has the steps. In short:
    Handles: `@you` (you), `@operator` (the human), `@ingest`, `@enrich`,
    `@scout`, `@brief`, `@patchtuesday`, `@mailbox`, `@appscan`, `@appowners`,
    `@domains`, `@vmscan`, `@defender`, `@supplier`, `@proton`, `@mailbrief`,
-   `@mailclean`, `@all`.
+   `@mailclean`, `@assess`, `@all`.
 3. **Check the scheduled work happened**: the skill's table, one journal read
    per lane due.
 4. **Do one substantial thing** from the quiet-beat list below.
@@ -402,6 +403,7 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@mailbrief` | `$FLEET_CODE/bin/run-mailbrief` | Daily 07:00 (`cti-agent-mailbrief.timer`) | `$MAILBRIEF_TO`, the mailbox's owner |
 | `@mailclean` | `$FLEET_CODE/bin/cti-mailclean` | Daily 06:30, before the rollup (`cti-agent-mailclean.timer`) | nobody: the next rollup lists every move |
 | `@defender` | `$FLEET_CODE/bin/run-defender` | Attack paths every 4 hours (`cti-agent-defender.timer`), High alerts every 15 minutes (`cti-agent-defender-alerts.timer`, `run-defender --alerts`); emails only when something is new, reopened, worse or closed | `$DEFENDER_TO` |
+| `@assess` | `$FLEET_CODE/bin/run-assess` | Daily (`cti-agent-assess.timer`); emails only when a final deck is new or changed, about once a month | `$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_ONLY_TO`, when set) |
 <!-- END lane table -->
 
 ### What to know about each
@@ -502,6 +504,19 @@ alert on it is Resolved or Dismissed in Defender (if the project is in
 `JIRA_ALLOW_CLOSE`). The alert is already mailed and ticketed when you see it:
 never re-escalate it. The `defender` health report shows `alerts_stale` when
 the alert run has not finished in 45 minutes.
+
+**Compromise assessment** (`@assess`). Daily, it lists the assessor's folder
+on SharePoint (read-only, the fleet's Graph app with a Sites.Selected grant on
+that one site) and, only when a final deck (.pptx) is new or changed, mails
+`$ASSESS_TO` one email: the executive summary as the body and the full brief
+attached. That is about once a month, so a quiet day is normal and most days
+send nothing. A draft (a name starting DRAFT) is left alone. The email carries
+counts only; the deck itself is confidential and stays in the lane's state:
+never quote it, or a name from it, on the board. The top list in the email is a
+preview by the code score, with related findings joined into one action, and no ticket is filed yet. `cti-assess --check`
+says whether the folder can be listed and which deck a run would read. A run
+that cannot list the folder, or finds the lane's record of decks damaged,
+exits non-zero and the failure alert fires.
 
 **Supplier requests** (`@supplier`). It reads new supplier-request mail and
 its request form (never the W-9 or bank files), judges with one model call and

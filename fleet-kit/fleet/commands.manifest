@@ -125,6 +125,32 @@ sub: check | exit 0 to proceed, 3 to skip this beat
 sub: record | record a beat after it ran
 sub: status | what it would do and why
 
+command: cti-assess
+about: Read the monthly compromise-assessment deck (.pptx) from SharePoint (read-only) and render the one email about it, the executive summary with the full brief to attach, when a final deck is new or changed
+runs: local
+risk: --out writes
+risk: --text-out writes
+risk: --subject-out writes
+risk: --brief-out writes
+risk: --brief-name-out writes
+risk: --state-out writes
+risk: --commit-state writes
+risk: --deck-dir writes
+risk: --findings-dir writes
+flag: --check | read-only: list the assessment folder as the fleet's Graph app and say which deck a run would read; download and send nothing
+flag: --file FILE | read this local .pptx instead of SharePoint, for testing; records nothing
+flag: --out FILE | write the email's HTML body (the executive summary) here
+flag: --text-out FILE | write the email's plain-text body here
+flag: --subject-out FILE | write the subject line here; the file is empty when no final deck is new (nothing to send)
+flag: --brief-out FILE | write the full brief, the attachment (HTML), here
+flag: --brief-name-out FILE | write the attachment's file name (assessment-brief-YYYY-MM.html) here
+flag: --state FILE | the record of decks dealt with (default $FLEET_HOME/state/assess/processed.json)
+flag: --state-out FILE | write the record this run leads to here, for --commit-state after the send
+flag: --commit-state FILE | replace the record with this --state-out file (validated), after the send; then exit
+flag: --deck-dir DIR | keep the downloaded deck here, 0600 (default $FLEET_HOME/state/assess/decks)
+flag: --findings-dir DIR | write the parsed findings (findings-<item>.json) here (default the state file's folder)
+flag: --top INT | how many findings the top list previews (default ASSESS_TOP_N, else 10)
+
 command: cti-defender
 about: Read Defender for Cloud attack paths (or, with --alerts, security alerts) from Azure Resource Graph (read-only) and render a report when something is new, reopened, worse or closed
 runs: local
@@ -542,6 +568,14 @@ flag: --no-ai | with --dry-run or --to-dev: skip every model call (the advisory 
 flag: --for-real | send the digest and record it
 sub: daily | the morning digest
 sub: weekly | the Monday weekly
+
+command: run-assess
+about: The monthly compromise-assessment deck: one email per final deck (executive summary body, full brief attached), checked daily
+runs: effect
+modes: --dry-run --for-real --to-dev
+flag: --dry-run | read and render into the rehearsal folder, print the subject; send and record nothing
+flag: --for-real | send when a final deck is new or changed, then record it as mailed
+flag: --to-dev | test send to FLEET_DEV_EMAIL only; records nothing
 
 command: run-defender
 about: Defender for Cloud attack paths every 4 hours (one Jira ticket per path, email when a path is new, reopened, worse or closed); with --alerts, High security alerts every 15 minutes (one URGENT ticket per resource per day, email when an alert is new, reopened or closed in Defender)

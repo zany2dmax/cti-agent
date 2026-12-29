@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+#
+# run-assess - the monthly compromise-assessment deck: one email per final
+# deck, the executive summary as the body and the full brief attached.
+#
+# cti-assess lists the assessment folder on SharePoint (read-only, the
+# fleet's Graph app and its Sites.Selected grant), and writes an email only
+# when a final .pptx is new or changed since the lane last mailed one. This
+# hands it to cti-mailer --lane assess with the brief attached and, once it
+# is sent, records the deck as mailed (--commit-state). A run with nothing
+# new sends nothing and records nothing. The timer is daily: a day with no
+# new deck costs one folder listing.
+#
+# Recipients are ASSESS_TO, checked against ASSESS_ALLOW_TO, which has no
+# fallback: unset means the mailer refuses. When ASSESS_SUMMARY_ONLY_TO is
+# set, the same email WITHOUT the attachment also goes there, through
+# cti-mailer --lane assess_summary_only (ASSESS_SUMMARY_ONLY_ALLOW_TO); a
+# failure of that second send is logged and survived. See cti-mailer(1).
+#
+# USAGE (one of the three is required; with none it prints usage and exits 2)
+#   run-assess --for-real   read, send when a deck is new, record it as mailed
+#   run-assess --dry-run    read and render, print the subject, send and record nothing
+#   run-assess --to-dev     test send: FLEET_DEV_EMAIL only, [DEV TEST] subject;
+#                           records nothing, so the real run still mails the deck
+#
+# A dry run or test send downloads the deck into its own rehearsal folder,
+# never the lane's state.
+set -euo pipefail
+# shellcheck source=../share/fleet-mode.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../share/fleet-mode.sh"
+
+# Sourced here AND loaded by the binary, as every runner does: the `sudo
+# cti-agent` wrapper passes only the layout variables, so the settings can
+# only arrive through the files FLEET_ENV_FILES names.
+FLEET_HOME="${FLEET_HOME:-$HOME}"
+_inj_home="${FLEET_HOME:-}"; _inj_code="${FLEET_CODE:-}"
+set -a
+# The per-lane settings files (step 3, RUNBOOK 11o): core, then this lane's.
+for _f in ${FLEET_ENV_FILES:-}; do
+  # shellcheck source=/dev/null
+  if [ -f "$_f" ]; then . "$_f"; fi
+done
+set +a
+# Secrets systemd provided as credentials: drop the environment copy (fleet-mode.sh).
+fleet_secrets_from_credentials
+[ -n "$_inj_home" ] && FLEET_HOME="$_inj_home"
+[ -n "$_inj_code" ] && FLEET_CODE="$_inj_code"
+FLEET_CODE="${FLEET_CODE:-$FLEET_HOME}"
+export FLEET_HOME FLEET_CODE
+STATE="$FLEET_HOME/state"
+
+fail() { echo "[run-assess] error: $*" >&2; exit 1; }
+log()  { echo "[run-assess] $*" >&2; }
+
+DRY=""
+REAL=""
+TODEV=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)  DRY="--dry-run" ;;
+    --for-real) REAL=1 ;;
+    --to-dev)   TODEV=1 ;;
+    *)          fail "unknown argument: $1 (only --dry-run, --for-real and --to-dev are accepted)" ;;
+  esac
+  shift
+done
+fleet_require_mode run-assess "$DRY" "$REAL" "$TODEV" allow-dev
+if [ -n "$TODEV" ] && [ -z "${FLEET_DEV_EMAIL:-}" ]; then
+  fail "--to-dev needs FLEET_DEV_EMAIL set in /etc/cti-agent/fleet.d/00-core.env"
+fi
+
+ASSESS="$FLEET_CODE/bin/cti-assess"
+MAILER="$FLEET_CODE/bin/cti-mailer"
+[ -x "$ASSESS" ] || fail "cti-assess not found at $ASSESS - rerun the installer"
+[ -x "$MAILER" ] || fail "cti-mailer not found at $MAILER - rerun the installer"
+
+LANESTATE="$STATE/assess"
+mkdir -p "$LANESTATE"
+chmod 0700 "$STATE" "$LANESTATE" 2>/dev/null || true
+STATEFILE="$LANESTATE/processed.json"
+
+# One run of this lane at a time; a dry run or test send refuses while a run
+# is active instead of waiting (see fleet_lock in fleet-mode.sh).
+if [ -n "$REAL" ]; then
+  fleet_lock assess real || fail "another run of run-assess is still going - this one did not start"
+else
+  fleet_lock assess dry
+fi
+
+# A rehearsal has its own files under $FLEET_HOME/dryrun/assess/: the deck,
+# the findings and the email. It never writes the lane's state.
+OUTDIR="$LANESTATE"
+DECKDIR="$LANESTATE/decks"
+FINDDIR="$LANESTATE"
+if [ -z "$REAL" ]; then
+  OUTDIR="$(fleet_dryrun_dir assess)" || fail "no rehearsal directory - nothing was run"
+  DECKDIR="$OUTDIR"
+  FINDDIR="$OUTDIR"
+fi
+
+STAMP="$(date -u +%Y-%m-%dT%H%M)"
+HTML="$OUTDIR/assess-$STAMP.html"
+TXT="$OUTDIR/assess-$STAMP.txt"
+SUBJFILE="$OUTDIR/assess-subject-$STAMP.txt"
+NAMEFILE="$OUTDIR/assess-brief-name-$STAMP.txt"
+NEXT="$OUTDIR/assess-state-$STAMP.json"
+BRIEFDIR="$OUTDIR/assess-brief-$STAMP"
+# Mode set before anything is written: the summary and the brief are confidential.
+: > "$HTML"; chmod 0600 "$HTML"
+: > "$TXT";  chmod 0600 "$TXT"
+rm -rf "$SUBJFILE" "$NAMEFILE" "$NEXT" "$BRIEFDIR"
+mkdir -m 0700 "$BRIEFDIR"
+TMPBRIEF="$BRIEFDIR/brief.html"
+: > "$TMPBRIEF"; chmod 0600 "$TMPBRIEF"
+
+"$ASSESS" --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" --brief-out "$TMPBRIEF" \
+  --brief-name-out "$NAMEFILE" --state "$STATEFILE" --state-out "$NEXT" \
+  --deck-dir "$DECKDIR" --findings-dir "$FINDDIR" \
+  || fail "cti-assess exited non-zero (check outbound 443 to graph.microsoft.com, ASSESS_DRIVE_ID / ASSESS_FOLDER, and the Graph app's Sites.Selected grant)"
+
+if [ ! -s "$SUBJFILE" ]; then
+  log "no new final deck - no email"
+  rm -rf "$NEXT" "$HTML" "$TXT" "$SUBJFILE" "$NAMEFILE" "$BRIEFDIR"
+  [ -n "$REAL" ] || rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json
+  log "done"
+  exit 0
+fi
+SUBJECT="$(head -n 1 "$SUBJFILE")"
+log "subject: $SUBJECT"
+
+# The attachment's name is what the mailer sends: assessment-brief-YYYY-MM.html.
+BRIEFNAME="$(head -n 1 "$NAMEFILE" 2>/dev/null || true)"
+case "$BRIEFNAME" in
+  assessment-brief-[0-9][0-9][0-9][0-9]-[0-9][0-9].html|assessment-brief.html) ;;
+  *) BRIEFNAME="assessment-brief.html" ;;
+esac
+BRIEF="$BRIEFDIR/$BRIEFNAME"
+mv "$TMPBRIEF" "$BRIEF"
+
+if [ -n "$TODEV" ]; then
+  # FLEET_DEV_EMAIL only. ASSESS_TO / ASSESS_ALLOW_TO are not consulted, so a
+  # test works before the lane's audience is configured.
+  # shellcheck disable=SC2086
+  "$MAILER" --to-dev --html "$HTML" --text "$TXT" --subject "$SUBJECT" --attach "$BRIEF" $DRY \
+    || fail "test send failed"
+else
+  # shellcheck disable=SC2086
+  "$MAILER" --lane assess --html "$HTML" --text "$TXT" --subject "$SUBJECT" --attach "$BRIEF" "${DRY:---for-real}" \
+    || fail "send failed - if ASSESS_TO or ASSESS_ALLOW_TO is unset the mailer refuses by design"
+  # The summary-only audience (leadership, later): the same body, no brief.
+  if [ -n "${ASSESS_SUMMARY_ONLY_TO:-}" ]; then
+    # shellcheck disable=SC2086
+    "$MAILER" --lane assess_summary_only --html "$HTML" --text "$TXT" --subject "$SUBJECT" "${DRY:---for-real}" \
+      || log "WARNING: the summary-only send failed (ASSESS_SUMMARY_ONLY_TO / ASSESS_SUMMARY_ONLY_ALLOW_TO); the main email went out"
+  fi
+  # Sent: only now does the deck count as mailed. A failure here is loud:
+  # the next run would mail the same deck again.
+  if [ -n "$REAL" ]; then
+    "$ASSESS" --state "$STATEFILE" --commit-state "$NEXT" \
+      || fail "the email went out but the deck was not recorded - the next run will mail it again"
+  fi
+fi
+rm -f "$NEXT"
+
+# A rehearsal keeps the summary and brief to read, never the confidential deck.
+if [ -z "$REAL" ]; then
+  rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json
+fi
+if [ -n "$DRY" ]; then
+  log "dry run - nothing was sent or recorded. The rendered summary is at $HTML, the brief at $BRIEF"
+elif [ -n "$TODEV" ]; then
+  log "test send - mailed to FLEET_DEV_EMAIL only, nothing recorded. The rendered summary is at $HTML"
+else
+  # The brief is kept with the deck's findings; the email files are not needed.
+  rm -f "$HTML" "$TXT" "$SUBJFILE" "$NAMEFILE"
+fi
+log "done"

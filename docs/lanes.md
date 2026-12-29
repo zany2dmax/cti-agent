@@ -27,6 +27,7 @@ more than this to run has an operating guide in [lanes/](lanes/).
 | [`mailbrief`](#mailbrief) | The daily rollup of a personal Proton mailbox: what needs you, what needs a reply, what is worth a look, and what is junk, mailed to the owner through Bridge. | mailbrief |
 | [`mailclean`](#mailclean) | Move what the personal mail rollup listed as Junk, a day later, into one folder of the Proton mailbox; never delete. | mailclean |
 | [`defender`](#defender) | Microsoft Defender for Cloud from Azure (read-only): attack paths (the exposed VM, its open port and its vulnerable software, mailed when a path is new, reopened, worse or closed) and High security alerts every 15 minutes (mailed when new, reopened or closed in Defender). | defender, defender-alerts |
+| [`assess`](#assess) | The monthly compromise-assessment deck from SharePoint (read-only): one email per final deck, the executive summary as the body and the full brief attached, counts only. | assess |
 
 ## checkin
 
@@ -263,3 +264,20 @@ Microsoft Defender for Cloud from Azure (read-only): attack paths (the exposed V
 - **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-defender --check`
 - **Health report:** `reports/health/defender.json`, written by `cti-agent-defender`, stale after 9h; gap kinds `no_cspm`, `vm_unresolved`, `kev_unavailable`, `unreadable_row`, `alerts_stale`, `alerts_unreadable`.
+
+## assess
+
+The monthly compromise-assessment deck from SharePoint (read-only): one email per final deck, the executive summary as the body and the full brief attached, counts only.
+
+- **Handles** on the board: `@assess`
+- **Sends to:** `$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_ONLY_TO`, when set)
+
+| Unit | Runs | Schedule | Time limit |
+|---|---|---|---|
+| `cti-agent-assess` | `run-assess --for-real` | `*-*-* 09:10:00`, catches up after downtime | 15 min |
+
+- **Settings in `fleet.d/assess.env`** (with the shared ones in `00-core.env`): `ASSESS_ALLOW_TO`, `ASSESS_ASSESSOR`, `ASSESS_DRIVE_ID`, `ASSESS_FOLDER`, `ASSESS_MODEL`, `ASSESS_SUMMARY_ONLY_ALLOW_TO`, `ASSESS_SUMMARY_ONLY_TO`, `ASSESS_TO`, `ASSESS_TOP_N`.
+- **A new setting goes in that file** when its name starts with `ASSESS_`.
+- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `TENANT_ID`.
+- **Credential check,** daily by `run-credcheck`: `cti-assess --check`
+- **Health report:** none yet (planned with ticketing (slice 2): decks the parser could not read in full, and findings no source could check).

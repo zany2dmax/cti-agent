@@ -1,0 +1,34 @@
+# The assess lane. docs/lane-manifest.md has the schema; scripts/lanes --write
+# generates its systemd unit(s) from this file. Edit here, never the unit.
+lane = "assess"
+handles = ["@assess"]
+summary = "The monthly compromise-assessment deck from SharePoint (read-only): one email per final deck, the executive summary as the body and the full brief attached, counts only."
+# No lane health report yet (internal/health, docs/lane-manifest.md).
+health_exempt = "planned with ticketing (slice 2): decks the parser could not read in full, and findings no source could check"
+# Settings whose names start with these live in this lane's fleet.d file
+# (scripts/settings-manifest); the longest matching prefix wins.
+setting_prefixes = ["ASSESS_"]
+
+# Run daily by run-credcheck (the checkin lane's credcheck unit), which
+# writes the result where the beat reads it: would this lane get past its logins?
+credential_checks = ["cti-assess"]
+
+# The orchestrator's lane table row (fleet-kit/fleet/CLAUDE.md, generated).
+[orchestrator]
+order = 14
+runs = "`$FLEET_CODE/bin/run-assess`"
+when = "Daily (`cti-agent-assess.timer`); emails only when a final deck is new or changed, about once a month"
+sends_to = "`$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_ONLY_TO`, when set)"
+
+[[unit]]
+name = "assess"
+description = "CTI compromise-assessment deck (read-only SharePoint; email when a final deck is new or changed)"
+exec = "/opt/cti-agent/bin/run-assess --for-real"
+timeout = 900
+nice = 10
+audit_log = true
+
+[unit.timer]
+description = "Compromise-assessment deck check, daily"
+on_calendar = "*-*-* 09:10:00"
+persistent = true

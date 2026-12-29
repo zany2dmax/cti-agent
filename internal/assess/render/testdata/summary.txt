@@ -1,0 +1,35 @@
+COMPROMISE ASSESSMENT, JANUARY 2027: EXECUTIVE SUMMARY
+XA deck of 12 Jan 2027. Data pulled 4 Jan 2027, compared with 3 Nov 2026.
+
+XA risk level: MEDIUM, 8 finding areas.
+Open findings: 2 High, 4 Medium, 3 Low, 1 Info.
+
+WHAT CHANGED
+  better: Storage Misconfigurations 300 -> 250
+  worse:  Stale Accounts and Hosts 500 -> 640
+  worse:  Cloud Network Misconfigurations 40 -> 52
+  worse:  Duplicated Passwords 80 -> 85
+  Not a full list: changes under 5, and smaller ones, are left out. The brief has every count.
+  New this month: 1 (1a.b). Resolved: 1 (1a.c).
+  Still open, and the most serious (2 High in all):
+    - Close public network exposure. 14 network security groups that allow RDP access from any source (and 1 more)
+    - Enforce MFA and block risky sign-ins. No Conditional Access Policy enforcing MFA for all users
+
+POSSIBLE SIGNS OF COMPROMISE
+  - Accounts using known-compromised passwords (6): 9 (down 3); rating none given; ticket —
+  - Inbox rules forwarding or redirecting mail (3a.a): 42 (up 1); rating Low; ticket —
+  - Remote monitoring and management (RMM) tools (8): 7; rating none given; ticket —
+
+THIS MONTH'S TOP 5 (PREVIEW, NOT FILED)
+   1. Close public network exposure. 14 network security groups that allow RDP access from any source (and 1 more) [1a.a, 1a.b]
+   2. Enforce MFA and block risky sign-ins. No Conditional Access Policy enforcing MFA for all users [2a.a]
+   3. Reset compromised passwords and check their sign-ins. Compromised Passwords: 9 [6]
+   4. Review remote-access (RMM) tools. Remote Monitoring and Management (RMM) Tools: 7 [8]
+   5. Review and remove suspicious inbox rules. 42 Suspicious Inbox Rules [3a.a]
+  Last month's ten: none (first month).
+
+Coverage: Our own data has not checked this deck yet: every count here is the assessor's. Checking it against CrowdStrike, Entra and Azure comes next.
+Deck problems: 2 inconsistencies ("Five (7)": the word says 5, the digits 7; Monitor Misconfigurations: 4 -> 6 is shown as no change). Details in the attached brief.
+
+The full brief, with every finding, goes to the security team as an attachment. Counts only; names are replaced where the lane recognizes them.
+Sent by the example fleet

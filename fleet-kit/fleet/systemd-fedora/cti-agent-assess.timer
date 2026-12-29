@@ -1,0 +1,16 @@
+[Unit]
+Description=Compromise-assessment deck check, daily
+
+[Timer]
+# The deck arrives about once a month, on no fixed day, so the lane looks
+# daily: a day with no new deck costs one folder listing. Mid-morning, after
+# the assessor's overnight uploads and away from the scout sweep (:15) and the
+# Defender runs (:40). Persistent, so a box that was off checks at boot.
+OnCalendar=*-*-* 09:10:00
+AccuracySec=5min
+RandomizedDelaySec=300
+Persistent=true
+Unit=cti-agent-assess.service
+
+[Install]
+WantedBy=timers.target

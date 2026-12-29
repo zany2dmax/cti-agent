@@ -1,0 +1,86 @@
+.TH RUN-ASSESS 1 "2026-12-29" "cti-agent 2.2" "CTI Fleet Manual"
+.SH NAME
+run-assess \- the monthly compromise-assessment deck, checked daily: one email per final deck, the executive summary with the full brief attached
+.SH SYNOPSIS
+.B run\-assess
+.RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.PP
+.B sudo cti\-agent run\-assess
+.RB ( \-\-dry\-run | \-\-for\-real | \-\-to\-dev )
+.SH DESCRIPTION
+.B run-assess
+runs
+.BR cti\-assess (1),
+which lists the assessor's SharePoint folder and writes an email only when a
+final deck is new or changed. It mails it through
+.BR cti\-mailer (1)
+\-\-lane assess with the brief attached, and only after the send records the
+deck as mailed
+.RB ( "cti\-assess \-\-commit\-state" ).
+A day with no new deck sends and records nothing. A run that cannot list the
+folder exits non-zero, so the unit's failure alert fires.
+.PP
+Recipients are
+.BR ASSESS_TO ,
+checked against
+.BR ASSESS_ALLOW_TO ,
+with no fallback: unset means the mailer refuses. When
+.B ASSESS_SUMMARY_ONLY_TO
+is set, the same email without the attachment also goes there, through
+\-\-lane assess_summary_only and its own
+.BR ASSESS_SUMMARY_ONLY_ALLOW_TO ;
+a failure of that second send is logged and survived.
+.PP
+It is run by
+.B cti\-agent\-assess.service
+as
+.B run\-assess \-\-for\-real
+from
+.BR cti\-agent\-assess.timer ,
+daily at 09:10.
+.SH HOW TO RUN
+\fBrun\-assess\fR mails a report, so it has no default: it has to be told how to run. Give exactly one of
+\fB\-\-dry\-run\fR (read and render into the rehearsal folder, print the subject; send and record nothing), \fB\-\-for\-real\fR (send when a deck is new and record it),
+or \fB\-\-to\-dev\fR (a test send to FLEET_DEV_EMAIL only; it may be combined with \fB\-\-dry\-run\fR).
+.SH OPTIONS
+.TP
+.B \-\-dry\-run
+Read, download and render into
+.IR $FLEET_HOME/dryrun/assess/ ;
+send and record nothing.
+.TP
+.B \-\-for\-real
+Send when a final deck is new or changed, then record it as mailed.
+.TP
+.B \-\-to\-dev
+Test send to FLEET_DEV_EMAIL only, with the brief attached; records nothing,
+so the real run still mails the deck.
+.SH FILES
+.TP
+.I $FLEET_HOME/state/assess/processed.json
+The decks dealt with: mailed, superseded, or the first run's baseline.
+.TP
+.I $FLEET_HOME/state/assess/decks/
+The downloaded decks (0600). Confidential: they never leave the box.
+.TP
+.I $FLEET_HOME/state/assess/findings\-<item>.json
+Each deck's parsed findings, for next month's comparison.
+.SH EXIT STATUS
+.TP
+.B 0
+Done, sent or with nothing new.
+.TP
+.B 1
+cti-assess failed, the send failed, or the deck could not be recorded after
+the send (the next run would mail it again).
+.TP
+.B 2
+No mode, or an unknown argument.
+.SH EXAMPLES
+.nf
+sudo cti\-agent run\-assess \-\-dry\-run
+sudo cti\-agent run\-assess \-\-to\-dev
+.fi
+.SH SEE ALSO
+.BR cti\-assess (1),
+.BR cti\-mailer (1)

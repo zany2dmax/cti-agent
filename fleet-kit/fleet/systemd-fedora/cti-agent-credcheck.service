@@ -39,6 +39,7 @@ WorkingDirectory=/var/lib/cti-agent
 EnvironmentFile=-/etc/cti-agent/fleet.d/00-core.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/appowners.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/appscan.env
+EnvironmentFile=-/etc/cti-agent/fleet.d/assess.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/checkin.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/defender.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/digest.env
@@ -48,7 +49,7 @@ EnvironmentFile=-/etc/cti-agent/fleet.d/mailbrief.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/mailclean.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/supplier.env
 EnvironmentFile=-/etc/cti-agent/fleet.d/vmscan.env
-Environment="FLEET_ENV_FILES=/etc/cti-agent/fleet.d/00-core.env /etc/cti-agent/fleet.d/appowners.env /etc/cti-agent/fleet.d/appscan.env /etc/cti-agent/fleet.d/checkin.env /etc/cti-agent/fleet.d/defender.env /etc/cti-agent/fleet.d/digest.env /etc/cti-agent/fleet.d/domains.env /etc/cti-agent/fleet.d/mailbox.env /etc/cti-agent/fleet.d/mailbrief.env /etc/cti-agent/fleet.d/mailclean.env /etc/cti-agent/fleet.d/supplier.env /etc/cti-agent/fleet.d/vmscan.env"
+Environment="FLEET_ENV_FILES=/etc/cti-agent/fleet.d/00-core.env /etc/cti-agent/fleet.d/appowners.env /etc/cti-agent/fleet.d/appscan.env /etc/cti-agent/fleet.d/assess.env /etc/cti-agent/fleet.d/checkin.env /etc/cti-agent/fleet.d/defender.env /etc/cti-agent/fleet.d/digest.env /etc/cti-agent/fleet.d/domains.env /etc/cti-agent/fleet.d/mailbox.env /etc/cti-agent/fleet.d/mailbrief.env /etc/cti-agent/fleet.d/mailclean.env /etc/cti-agent/fleet.d/supplier.env /etc/cti-agent/fleet.d/vmscan.env"
 # END settings
 Environment=HOME=/var/lib/cti-agent
 Environment=FLEET_HOME=/var/lib/cti-agent

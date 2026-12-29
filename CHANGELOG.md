@@ -114,6 +114,46 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `JIRA_DEFENDER_DISMISS_RESOLUTION` in `00-core.env`. Keep Microsoft's email
   hand-forward going for two weeks and compare before stopping it.
 
+- **The assess lane: the monthly compromise-assessment deck** (`run-assess`,
+  `cti-assess`, the new `cti-agent-assess.timer`, daily). The assessor's
+  monthly deck runs to about 60 slides; nobody read it end to end, and its
+  numbers went unchecked. Each day the lane lists the assessor's SharePoint
+  folder (read-only, the fleet's Graph app with Sites.Selected on that one
+  site) and, when a final .pptx is new or changed (by content tag; a name starting
+  DRAFT is left alone), mails `ASSESS_TO` one email: a one-screen executive
+  summary as the body (risk level, open findings by severity against last
+  month, the biggest better and worse trends, possible signs of compromise
+  whatever their rating, a top-10 preview
+  by a code score with related findings joined into one action, one coverage line
+  and one deck-problems line) and the full brief attached (every finding, the
+  trend tables, every problem). It parses the slide XML, not extracted text:
+  trend tables are real rows, letters PowerPoint draws itself are counted out,
+  and each text box goes to the finding heading above it, since one slide can
+  hold several. Hidden slides are left out. It checks the
+  deck against itself (a printed change that does not match its numbers, a
+  number word that disagrees with its digits such as "Five (7)", a number of
+  checks that disagrees with the findings listed) and lists what it could not
+  read instead of guessing, including any area with no finding
+  slide read, a trend row, a severity tag or a table it does not understand,
+  and a slide the AI read only in part. With `ASSESS_MODEL` set, a
+  finding slide the parser could not read goes to the model, and only items
+  whose text is in the slide are kept, marked "read by AI". Counts only:
+  summaries replace quoted names and domain names. The deck and its parsed
+  findings stay in `state/assess/` (0600). No tickets yet; the top 10 says
+  "not filed". New: `DriveFolderChildren` in the Graph client, a folder
+  listing that follows next links only to Graph.
+
+  **Upgrade:** off until you add `assess` to `FLEET_LANES`. Grant the fleet's
+  Graph app Sites.Selected read on the assessor's site, set `ASSESS_DRIVE_ID`,
+  `ASSESS_FOLDER`, `ASSESS_TO` and `ASSESS_ALLOW_TO` in `assess.env`, run
+  `sudo cti-agent cti-assess --check`, read one `sudo cti-agent run-assess
+  --dry-run` (summary and brief), send one `--to-dev`, then enable
+  `cti-agent-assess.timer`. The first real run mails only the newest deck and
+  records the older ones as the baseline. Optional: `ASSESS_ASSESSOR`,
+  `ASSESS_TOP_N`, `ASSESS_MODEL`, and `ASSESS_SUMMARY_ONLY_TO` /
+  `ASSESS_SUMMARY_ONLY_ALLOW_TO` for a second audience that gets the summary
+  without the brief.
+
 ### Security
 
 - **A secret scan gate: `task secrets` (gitleaks), in `task check` and `task
