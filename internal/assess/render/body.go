@@ -105,6 +105,13 @@ func HTML(in Input) string {
 		emailkit.Item(&b, fmt.Sprintf("Still open, and the most serious (%s in all): %s.", highs(open), strings.Join(parts, "; ")))
 	}
 
+	if in.Live != nil {
+		emailkit.Section(&b, liveTitle, emailkit.Navy)
+		for _, l := range liveLines(in) {
+			emailkit.Item(&b, l)
+		}
+	}
+
 	emailkit.Section(&b, "Possible signs of compromise", emailkit.Red.Fg)
 	if len(in.Leads) == 0 {
 		emailkit.Item(&b, noLeads(d))
@@ -121,10 +128,10 @@ func HTML(in Input) string {
 	emailkit.Section(&b, "This month's top "+fmt.Sprint(in.TopN)+" (preview)", emailkit.Navy)
 	rows = nil
 	for i, c := range top(in) {
-		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.Summary), esc(c.IDs(maxIDs)), "not filed"})
+		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.Summary), esc(c.IDs(maxIDs)), esc(now(in, c)), "not filed"})
 	}
 	if len(rows) > 0 {
-		table(&b, []string{"#", "Action", "IDs", "Ticket"}, rows)
+		table(&b, []string{"#", "Action", "IDs", "CrowdStrike now", "Ticket"}, rows)
 	}
 	emailkit.Item(&b, "Related findings are one action. Ranked by the code score (severity, exposure, signs of compromise). Tickets are not filed yet.")
 	if in.Prev == nil {
@@ -132,7 +139,7 @@ func HTML(in Input) string {
 	}
 	emailkit.BodyClose(&b)
 
-	emailkit.Note(&b, "<b>Coverage:</b> "+esc(coverageLine)+"<br><b>Deck problems:</b> "+esc(problemsLine(in)))
+	emailkit.Note(&b, "<b>Coverage:</b> "+esc(coverage(in))+"<br><b>Deck problems:</b> "+esc(problemsLine(in)))
 	emailkit.Foot(&b, esc(briefNote+" "+namesNote), in.Credit)
 	return b.String()
 }
@@ -198,6 +205,12 @@ func Text(in Input) string {
 			fmt.Fprintf(&b, "    - %s\n", ser[i].Summary)
 		}
 	}
+	if in.Live != nil {
+		b.WriteString("\n" + strings.ToUpper(liveTitle) + "\n")
+		for _, l := range liveLines(in) {
+			b.WriteString("  - " + l + "\n")
+		}
+	}
 	b.WriteString("\nPOSSIBLE SIGNS OF COMPROMISE\n")
 	if len(in.Leads) == 0 {
 		b.WriteString("  " + noLeads(d) + "\n")
@@ -207,11 +220,15 @@ func Text(in Input) string {
 	}
 	fmt.Fprintf(&b, "\nTHIS MONTH'S TOP %d (PREVIEW, NOT FILED)\n", in.TopN)
 	for i, c := range top(in) {
-		fmt.Fprintf(&b, "  %2d. %s [%s]\n", i+1, c.Summary, c.IDs(maxIDs))
+		at := ""
+		if in.Live != nil {
+			at = "; CrowdStrike now: " + now(in, c)
+		}
+		fmt.Fprintf(&b, "  %2d. %s [%s]%s\n", i+1, c.Summary, c.IDs(maxIDs), at)
 	}
 	if in.Prev == nil {
 		b.WriteString("  Last month's ten: none (first month).\n")
 	}
-	fmt.Fprintf(&b, "\nCoverage: %s\nDeck problems: %s\n\n%s %s\n%s\n", coverageLine, problemsLine(in), briefNote, namesNote, in.CreditText)
+	fmt.Fprintf(&b, "\nCoverage: %s\nDeck problems: %s\n\n%s %s\n%s\n", coverage(in), problemsLine(in), briefNote, namesNote, in.CreditText)
 	return b.String()
 }

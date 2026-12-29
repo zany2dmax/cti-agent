@@ -1414,7 +1414,8 @@ on the read. The service allows one session per token, so the fleet's token
 is its own.
 
 `cti-falcon` holds a CrowdStrike Falcon API client that is created with Read
-scopes only (Hosts, Assets, IOC Management, Alerts), and its code has GET for
+scopes only (Hosts, Assets, IOC Management, Alerts, and for the assess lane
+Cloud Security API Detections, SaaS Security and Vulnerabilities), and its code has GET for
 queries and no other request method. The secret comes only from the
 environment or its systemd credential, never a flag. Before any request, `FALCON_BASE_URL`
 must be exactly one of the published CrowdStrike API hosts over https, with no

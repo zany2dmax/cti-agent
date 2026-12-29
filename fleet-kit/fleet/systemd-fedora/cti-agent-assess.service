@@ -60,12 +60,15 @@ ImportCredential=ANTHROPIC_AUTH_TOKEN
 ImportCredential=CLAUDE_CODE_OAUTH_TOKEN
 ImportCredential=CLIENT_ID
 ImportCredential=CLIENT_SECRET
+ImportCredential=FALCON_BASE_URL
+ImportCredential=FALCON_CLIENT_ID
+ImportCredential=FALCON_CLIENT_SECRET
 ImportCredential=NVD_API_KEY
 ImportCredential=QUALYS_BASE_URL
 ImportCredential=TENANT_ID
 # END credentials
 ExecStart=/opt/cti-agent/bin/run-assess --for-real
-TimeoutStartSec=900
+TimeoutStartSec=1200
 Nice=10
 
 # Least privilege. ProtectHome=yes is stronger than the read-only variant and

@@ -39,11 +39,14 @@ func Check(d deck.Deck) []Problem {
 			}
 		}
 	}
-	listed := map[string]int{}
+	listed, pairs := map[string]int{}, map[string]int{}
 	for _, s := range d.Sections {
 		for _, it := range s.Items {
 			if !it.Resolved {
 				listed[s.AreaID()]++
+				if _, _, ok := deck.Either(it.Text); ok {
+					pairs[s.AreaID()]++ // "Inbound/Outbound Filters" may be two checks
+				}
 			}
 			for _, mm := range it.WordDigit {
 				out = append(out, Problem{ID: deck.Key(s.ID, it.Letter), Slide: s.Slide, Kind: KindWordDigit,
@@ -58,7 +61,9 @@ func Check(d deck.Deck) []Problem {
 	for _, a := range d.Areas {
 		// Only areas that count checks: one finding is one check there. The
 		// cloud areas count affected resources instead.
-		if n := listed[a.ID]; n > 0 && len(a.Metrics) == 1 && strings.EqualFold(a.Metrics[0].Name, "Total Number of Checks") && n != a.Metrics[0].Current {
+		n := listed[a.ID]
+		if n > 0 && len(a.Metrics) == 1 && strings.EqualFold(a.Metrics[0].Name, "Total Number of Checks") &&
+			(a.Metrics[0].Current < n || a.Metrics[0].Current > n+pairs[a.ID]) {
 			out = append(out, Problem{ID: a.ID, Slide: a.Slide, Kind: KindTotal,
 				Detail: fmt.Sprintf("%s: the trend table says %d checks, the finding slides list %d", a.Name, a.Metrics[0].Current, n)})
 		}

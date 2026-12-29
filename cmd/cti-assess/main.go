@@ -14,14 +14,19 @@
 // and eTag). Drafts are left alone. It downloads that deck to --deck-dir,
 // parses it (internal/assess/deck), checks it against itself
 // (internal/assess/validate), asks the model about any slide the parser could
-// not read (ASSESS_MODEL; unset means none is asked), scores the findings
+// not read (ASSESS_MODEL; unset means none is asked), sets each number beside
+// what CrowdStrike says now (internal/assess/live), scores the findings
 // (internal/assess/rank) and renders the email (internal/assess/render).
+// CrowdStrike failing, or not being set up, never stops the email: it says
+// which numbers were not checked and why.
 //
 // An empty --subject-out means there is nothing new to send. run-assess hands
 // the files to cti-mailer, then runs --commit-state, so a deck counts as
 // mailed only once the email went out.
 //
-// Credentials: TENANT_ID, CLIENT_ID and CLIENT_SECRET (the fleet's Graph app).
+// Credentials: TENANT_ID, CLIENT_ID and CLIENT_SECRET (the fleet's Graph app),
+// and optionally FALCON_BASE_URL, FALCON_CLIENT_ID and FALCON_CLIENT_SECRET
+// (the fleet's read-only CrowdStrike API client).
 // Settings in assess.env: ASSESS_DRIVE_ID, ASSESS_FOLDER, ASSESS_TOP_N
 // (default 10), ASSESS_ASSESSOR (the name shown for the assessor, default
 // "Assessor"), ASSESS_MODEL and CLAUDE_BIN.
@@ -40,11 +45,13 @@ import (
 
 	"github.com/zany2dmax/cti-agent/internal/assess/airead"
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
+	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/render"
 	"github.com/zany2dmax/cti-agent/internal/assess/source"
 	"github.com/zany2dmax/cti-agent/internal/assess/validate"
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
+	"github.com/zany2dmax/cti-agent/internal/falcon"
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 	"github.com/zany2dmax/cti-agent/internal/graph"
 	"github.com/zany2dmax/cti-agent/internal/modelcall"
@@ -192,6 +199,9 @@ func doCheck(ctx context.Context, o options) int {
 		logf("next   : a run would read %s (%d bytes), skipping %d older new deck(s)",
 			safelog.LineMax(pk.Deck.Name, 120), pk.Deck.Size, len(pk.Skipped))
 	}
+	if bad := checkFalcon(ctx); bad != "" {
+		return die("CrowdStrike cannot be read (%s) - a run would still mail, and say what was not checked", bad)
+	}
 	logf("check OK")
 	return exitOK
 }
@@ -274,6 +284,7 @@ func doReport(ctx context.Context, o options) int {
 			}
 		}
 	}
+	compared, why := compare(ctx, d, now)
 	problems := validate.Check(d)
 	cs, leads := rank.Rank(d)
 
@@ -286,6 +297,7 @@ func doReport(ctx context.Context, o options) int {
 
 	org := emailkit.Org()
 	in := render.Input{Deck: d, Prev: prev, Problems: problems, Candidates: cs, Leads: leads, TopN: o.topN,
+		Live: compared, LiveWhy: why,
 		FileName: name, Assessor: o.assessor, Org: org, Generated: now,
 		Credit:     emailkit.Credit(org, "cti-assess", "cti-agent assess lane"),
 		CreditText: emailkit.CreditText(org, "cti-assess", "cti-agent assess lane")}
@@ -310,6 +322,98 @@ func doReport(ctx context.Context, o options) int {
 	logf("subject: %s", safelog.Line(render.Subject(in)))
 	logf("report : %d problem(s), %d candidate(s), %d lead(s)", len(problems), len(cs), len(leads))
 	return exitOK
+}
+
+// falconClient is what the lane uses of the CrowdStrike client.
+type falconClient interface {
+	live.Reader
+	RunProbe(context.Context, falcon.Probe) falcon.ProbeResult
+	Revoke(context.Context) error
+}
+
+// newFalcon is the CrowdStrike client, nil when none is set up; tests put a
+// fake here.
+var newFalcon = crowdStrike
+
+func crowdStrike() (falconClient, error) {
+	base, id, secret := fleetenv.Secret("FALCON_BASE_URL"), fleetenv.Secret("FALCON_CLIENT_ID"), fleetenv.Secret("FALCON_CLIENT_SECRET")
+	if strings.TrimSpace(base) == "" && strings.TrimSpace(id) == "" && strings.TrimSpace(secret) == "" {
+		return nil, nil
+	}
+	c, err := falcon.New(base, id, secret)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+const (
+	noFalcon = "no CrowdStrike API client is stored on this host"
+	// liveTime bounds the CrowdStrike reads, so a slow API costs the
+	// comparison and not the email.
+	liveTime = 5 * time.Minute
+)
+
+// compare sets the deck's numbers beside CrowdStrike's, or says why not.
+func compare(ctx context.Context, d deck.Deck, now time.Time) (*live.Result, string) {
+	c, err := newFalcon()
+	if err != nil {
+		why := safelog.LineMax(err.Error(), 200)
+		logf("WARNING: crowdstrike: %s - the numbers are not checked", why)
+		return nil, "the CrowdStrike API client's settings are not usable"
+	}
+	if c == nil {
+		logf("falcon : %s - the numbers are not checked", noFalcon)
+		return nil, noFalcon
+	}
+	defer revoke(c)
+	lctx, cancel := context.WithTimeout(ctx, liveTime)
+	defer cancel()
+	s := live.Read(lctx, c, now)
+	for src, e := range s.Detail {
+		logf("WARNING: crowdstrike: %s: %s", src, e)
+	}
+	r := live.Compare(d, s)
+	t := r.Tally()
+	logf("falcon : %d same, %d higher, %d lower, %d still failing, %d passing, %d approximate; %d not measured, %d not matched, %d not comparable, %d no source, %d not read",
+		t[live.Same], t[live.Higher], t[live.Lower], t[live.Failing], t[live.Passing], t[live.Approximate],
+		t[live.NotMeasured], t[live.NotMatched], t[live.NotComparable], t[live.NoSource], t[live.NotRead])
+	return r, ""
+}
+
+// revoke ends the token; the context is its own, since the run's may be over.
+func revoke(c falconClient) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := c.Revoke(ctx); err != nil {
+		logf("WARNING: crowdstrike: could not end the token (it expires in 30 minutes): %s", safelog.Line(err.Error()))
+	}
+}
+
+// checkFalcon tries each read the comparison needs. No client is fine: the
+// comparison is optional. It returns what failed, "" for nothing.
+func checkFalcon(ctx context.Context) string {
+	c, err := newFalcon()
+	if err != nil {
+		logf("falcon : %s", safelog.Line(err.Error()))
+		return "the API client's settings"
+	}
+	if c == nil {
+		logf("falcon : %s - a run would mail the deck's numbers unchecked", noFalcon)
+		return ""
+	}
+	defer revoke(c)
+	var bad []string
+	for _, p := range falcon.PostureProbes {
+		r := c.RunProbe(ctx, p)
+		if r.Result != falcon.ProbeOK {
+			bad = append(bad, p.Scope)
+			logf("falcon : %s %s: %s", r.Result, p.Scope, safelog.Line(r.Detail))
+			continue
+		}
+		logf("falcon : ok %s", p.Scope)
+	}
+	return strings.Join(bad, ", ")
 }
 
 func fillByAI(ctx context.Context, o options, d *deck.Deck) (airead.Result, bool) {

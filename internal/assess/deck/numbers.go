@@ -2,6 +2,7 @@ package deck
 
 import (
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -133,4 +134,88 @@ func Itoa(n int) string {
 		return "-" + b.String()
 	}
 	return b.String()
+}
+
+// Count is one count a finding states, with the words it belongs to.
+type Count struct {
+	N    int
+	Text string // from this count up to the next one
+	// Digits: the count is bare digits, not "Six (6)".
+	Digits bool
+}
+
+var (
+	// "within 90 days": a period, not a count of things.
+	rePeriod = regexp.MustCompile(`(?i)^\s*(?:days?|hours?|minutes?|months?|years?|characters?|%|percent)\b`)
+	// "5 or 6 keys": a range the finding compares with.
+	reRangeAfter  = regexp.MustCompile(`(?i)^\s+(?:or|to)\s+\d`)
+	reRangeBefore = regexp.MustCompile(`(?i)\d\s+(?:or|to)\s*$`)
+	// "5 of 20 vaults": the 20 is what the 5 are out of.
+	reOutOf = regexp.MustCompile(`(?i)\d\)?\s+(?:out\s+)?of\s+(?:the\s+)?$`)
+	// "fewer than 2 owners", after a count: a limit, not a count.
+	reLimit    = regexp.MustCompile(`(?i)\b(?:(?:fewer|less|more|greater)\s+than|at\s+(?:least|most)|up\s+to|over|under|exactly|only)\s+$`)
+	reBrackets = regexp.MustCompile(`\[[^\]]*\]`)
+)
+
+// Unbracketed is the text without its "[an increase of Five (5)]" notes.
+func Unbracketed(text string) string { return reBrackets.ReplaceAllString(text, "") }
+
+// Counts are the counts in a text, in order, leaving out changes in
+// brackets, ports, versions, periods and ranges. One finding can hold
+// several: "30 gates that are open and Four (4) gates that are ajar".
+func Counts(text string) []Count {
+	text = Unbracketed(text)
+	type at struct {
+		start, end, n int
+		digits        bool
+	}
+	var found []at
+	for _, m := range reWordDigits.FindAllStringSubmatchIndex(text, -1) {
+		if _, ok := wordNumber(text[m[2]:m[3]]); ok && !reOutOf.MatchString(text[:m[2]]) {
+			found = append(found, at{m[2], m[1], atoi(text[m[4]:m[5]]), false})
+		}
+	}
+	for _, m := range reDigitsWord.FindAllStringSubmatchIndex(text, -1) {
+		if m[2] > 0 && strings.ContainsAny(text[m[2]-1:m[2]], "(./") || reNotCount.MatchString(text[:m[2]]) {
+			continue
+		}
+		if rest := text[m[3]:]; rePeriod.MatchString(rest) || reRangeAfter.MatchString(rest) || reRangeBefore.MatchString(text[:m[2]]) || reOutOf.MatchString(text[:m[2]]) {
+			continue
+		}
+		found = append(found, at{m[2], m[3], atoi(text[m[2]:m[3]]), true})
+	}
+	sort.Slice(found, func(i, j int) bool { return found[i].start < found[j].start })
+	counts := found[:0]
+	for i, f := range found {
+		if i == 0 || !reLimit.MatchString(text[:f.start]) {
+			counts = append(counts, f)
+		}
+	}
+	found = counts
+	out := make([]Count, 0, len(found))
+	for i, f := range found {
+		end := len(text)
+		if i+1 < len(found) {
+			end = found[i+1].start
+		}
+		if f.end > end {
+			continue
+		}
+		out = append(out, Count{N: f.n, Text: strings.TrimSpace(text[f.end:end]), Digits: f.digits})
+	}
+	return out
+}
+
+// reEither is "Inbound/Outbound Filters": two capitalized words that each
+// name one check.
+var reEither = regexp.MustCompile(`\b([A-Z][a-z]{3,})/([A-Z][a-z]{3,})\b`)
+
+// Either is the pair of alternatives a finding names together, for a finding
+// that covers two checks whose names differ by that word.
+func Either(text string) (a, b string, ok bool) {
+	m := reEither.FindStringSubmatch(FirstSentence(text))
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
 }

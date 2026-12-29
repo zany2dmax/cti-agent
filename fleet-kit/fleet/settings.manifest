@@ -370,17 +370,17 @@ ask: yes
 
 key: FALCON_BASE_URL
 section: 4. RECIPIENTS AND THE SEND GATE - required
-readers: cti-agent cti-falcon cti-triage installer
+readers: cti-agent cti-assess cti-falcon cti-triage installer
 credential: yes
 
 key: FALCON_CLIENT_ID
 section: not in fleet.d.example
-readers: cti-agent cti-falcon cti-triage
+readers: cti-agent cti-assess cti-falcon cti-triage
 credential: yes
 
 key: FALCON_CLIENT_SECRET
 section: 4. RECIPIENTS AND THE SEND GATE - required
-readers: cti-agent cti-falcon cti-triage
+readers: cti-agent cti-assess cti-falcon cti-triage
 secret: yes
 
 key: FLEET_ALLOW_TO
@@ -548,7 +548,7 @@ file: core
 
 key: FLEET_USER_AGENT
 section: 6. ENRICHMENT
-readers: cti-agent cti-domains cti-enrich cti-falcon cti-jira cti-patchtuesday cti-scout cti-triage
+readers: cti-agent cti-assess cti-domains cti-enrich cti-falcon cti-jira cti-patchtuesday cti-scout cti-triage
 file: core
 
 key: FLEET_VMSCAN_DAY
@@ -585,7 +585,7 @@ file: core
 
 key: GRAPH_MAILBOX
 section: 1. MICROSOFT GRAPH - required by the lanes that use Microsoft 365
-readers: cti-agent cti-alert cti-appreport cti-appscan cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-scout cti-supplier cti-triage cti-vmscan dev-run run-appscan run-digest
+readers: cti-agent cti-alert cti-appreport cti-appscan cti-assess cti-domains cti-enrich cti-falcon cti-jira cti-mailbox cti-mailer cti-patchtuesday cti-scout cti-supplier cti-triage cti-vmscan dev-run run-appscan run-digest
 file: core
 required: always
 note: no default on purpose: an unconfigured install must fail

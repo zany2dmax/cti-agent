@@ -29,6 +29,19 @@ and tools > **Client Management** > Create API client. Name it
 | IOC Management | which hosts saw a domain, IP or hash |
 | Alerts | detections and their ATT&CK techniques |
 
+The assess lane uses the same client, to set the assessor's numbers beside
+CrowdStrike's. If you run it, tick **Read** for these too:
+
+| Scope | What the assess lane uses it for |
+|---|---|
+| Cloud Security API Detections | how many resources fail each cloud rule |
+| SaaS Security | each SaaS security check, its state and count |
+| Vulnerabilities | totals of open vulnerabilities |
+| Assets | managed hosts by security setting (already ticked above) |
+
+`cti-assess --check` tries those four; `cti-falcon --check` tries the first
+table's.
+
 Tick no Write box, and not the older **IOCs** scope: its routes are retired.
 The secret is shown once. Put it in 1Password, then store it and the login
 as credentials, together with the base URL shown next to it:

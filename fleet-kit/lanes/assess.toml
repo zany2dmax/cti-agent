@@ -24,7 +24,7 @@ sends_to = "`$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_
 name = "assess"
 description = "CTI compromise-assessment deck (read-only SharePoint; email when a final deck is new or changed)"
 exec = "/opt/cti-agent/bin/run-assess --for-real"
-timeout = 900
+timeout = 1200
 nice = 10
 audit_log = true
 

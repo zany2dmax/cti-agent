@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
+	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/validate"
 )
@@ -27,6 +28,8 @@ type Input struct {
 	Problems   []validate.Problem
 	Candidates []rank.Candidate // scored, best first
 	Leads      []rank.Lead
+	Live       *live.Result // the deck's numbers beside CrowdStrike's; nil when it was not asked
+	LiveWhy    string       // why it was not asked
 	TopN       int
 	FileName   string // the deck's file name, shown in the brief
 	Assessor   string // ASSESS_ASSESSOR; "Assessor" when unset
@@ -297,8 +300,6 @@ func problemsLine(in Input) string {
 	}
 	return strings.Join(parts, ", ") + ". Details in the attached brief."
 }
-
-const coverageLine = "Our own data has not checked this deck yet: every count here is the assessor's. Checking it against CrowdStrike, Entra and Azure comes next."
 
 const briefNote = "The full brief, with every finding, goes to the security team as an attachment."
 

@@ -274,10 +274,10 @@ The monthly compromise-assessment deck from SharePoint (read-only): one email pe
 
 | Unit | Runs | Schedule | Time limit |
 |---|---|---|---|
-| `cti-agent-assess` | `run-assess --for-real` | `*-*-* 09:10:00`, catches up after downtime | 15 min |
+| `cti-agent-assess` | `run-assess --for-real` | `*-*-* 09:10:00`, catches up after downtime | 20 min |
 
 - **Settings in `fleet.d/assess.env`** (with the shared ones in `00-core.env`): `ASSESS_ALLOW_TO`, `ASSESS_ASSESSOR`, `ASSESS_DRIVE_ID`, `ASSESS_FOLDER`, `ASSESS_MODEL`, `ASSESS_SUMMARY_ONLY_ALLOW_TO`, `ASSESS_SUMMARY_ONLY_TO`, `ASSESS_TO`, `ASSESS_TOP_N`.
 - **A new setting goes in that file** when its name starts with `ASSESS_`.
-- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `TENANT_ID`.
+- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `FALCON_BASE_URL`, `FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-assess --check`
 - **Health report:** none yet (planned with ticketing (slice 2): decks the parser could not read in full, and findings no source could check).

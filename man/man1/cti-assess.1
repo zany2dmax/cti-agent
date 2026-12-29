@@ -65,6 +65,19 @@ is set, a finding slide it could not read goes to that model, one finding at a
 time, and only items whose text is in the slide are kept; they are marked
 "read by AI" in the brief.
 .PP
+It then sets each number beside what CrowdStrike says now, when the fleet's
+read-only CrowdStrike API client is stored: resources failing each cloud rule,
+SaaS checks, open vulnerabilities, and managed hosts by security setting. The
+deck gives no rule IDs, so a finding is matched to a rule by its wording, never
+by its count; one that fits no rule, or two equally well, is "not matched". A
+stale check, a check that cannot run and a pass that looked at nothing are "not
+measured". Neither ever counts as fixed. Endpoint counts are "approximate",
+since the assessor may filter hosts differently, and Identity Protection,
+external exposure and device control have no live source. The email says how
+many numbers are unchanged, higher or lower and names the biggest moves; the
+brief lists every number with the rule it was matched to. A CrowdStrike read
+that fails, or takes over 5 minutes, costs the comparison and never the email.
+.PP
 It scores the findings (severity, internet exposure or a tenant-wide setting,
 and possible signs of compromise; an area with no severity counts as Medium),
 joins the findings one piece of work would fix into one action, and ranks those
@@ -86,7 +99,10 @@ means no final deck is new: nothing to send.
 .TP
 .B \-\-check
 List the folder and say how many final decks it holds and which one a run would
-read. Downloads, writes and sends nothing.
+read. Then try each CrowdStrike read the comparison needs, one record each; a
+read that fails (a missing scope, or CrowdStrike not answering) fails the check;
+no CrowdStrike client at all does not.
+Downloads, writes and sends nothing.
 .TP
 .BI \-\-file " FILE"
 Read this local .pptx instead of SharePoint, for testing. Records nothing and
@@ -146,6 +162,13 @@ else 10).
 .BR TENANT_ID ", " CLIENT_ID ", " CLIENT_SECRET
 The fleet's Graph app, as credentials.
 .TP
+.BR FALCON_BASE_URL ", " FALCON_CLIENT_ID ", " FALCON_CLIENT_SECRET
+Optional: the CrowdStrike API client
+.BR cti\-falcon (1)
+uses, as credentials, with Read on Cloud Security API Detections, SaaS
+Security, Vulnerabilities and Assets. Unset: the email says the numbers were
+not checked.
+.TP
 .BR ASSESS_DRIVE_ID ", " ASSESS_FOLDER
 The document library and the folder in it.
 .TP
@@ -165,7 +188,9 @@ Done, including "nothing new".
 .TP
 .B 1
 The folder could not be listed, the deck could not be downloaded or read, the
-record is damaged, or a file could not be written.
+record is damaged, or a file could not be written. With
+.BR \-\-check ,
+also a CrowdStrike read that failed.
 .TP
 .B 2
 Usage error.
@@ -176,4 +201,5 @@ cti\-assess \-\-file deck.pptx \-\-out s.html \-\-text\-out s.txt \-\-subject\-o
 .fi
 .SH SEE ALSO
 .BR run\-assess (1),
+.BR cti\-falcon (1),
 .BR cti\-mailer (1)

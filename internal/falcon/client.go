@@ -171,14 +171,50 @@ type APIError struct {
 	Message string `json:"message"`
 }
 
+// Pagination is meta.pagination: the total, and the cursor for the next page,
+// which most routes call after and a few call next.
+type Pagination struct {
+	Total int
+	Known bool // the answer gave a total; without one 0 means nothing
+	After string
+	Next  string
+}
+
+// UnmarshalJSON takes a cursor only when it is text: routes that page by
+// offset may send a number there, which this client does not use.
+func (p *Pagination) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Total *int            `json:"total"`
+		After json.RawMessage `json:"after"`
+		Next  json.RawMessage `json:"next"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*p = Pagination{}
+	if raw.Total != nil {
+		p.Total, p.Known = *raw.Total, true
+	}
+	_ = json.Unmarshal(raw.After, &p.After)
+	_ = json.Unmarshal(raw.Next, &p.Next)
+	return nil
+}
+
+func (p *Pagination) nextAfter() string {
+	if p == nil {
+		return ""
+	}
+	if p.After != "" {
+		return p.After
+	}
+	return p.Next
+}
+
 // Envelope is the shape every Falcon API response shares.
 type Envelope struct {
 	Meta struct {
-		TraceID    string `json:"trace_id"`
-		Pagination *struct {
-			Total int    `json:"total"`
-			After string `json:"after"`
-		} `json:"pagination"`
+		TraceID    string      `json:"trace_id"`
+		Pagination *Pagination `json:"pagination"`
 	} `json:"meta"`
 	Resources json.RawMessage `json:"resources"`
 	Errors    []APIError      `json:"errors"`
@@ -390,7 +426,7 @@ type Response struct {
 
 // Total is meta.pagination.total, when the API sent one.
 func (r *Response) Total() (int, bool) {
-	if r.Envelope.Meta.Pagination == nil {
+	if r.Envelope.Meta.Pagination == nil || !r.Envelope.Meta.Pagination.Known {
 		return 0, false
 	}
 	return r.Envelope.Meta.Pagination.Total, true

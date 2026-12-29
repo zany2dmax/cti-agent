@@ -135,7 +135,16 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   checks that disagrees with the findings listed) and lists what it could not
   read instead of guessing, including any area with no finding
   slide read, a trend row, a severity tag or a table it does not understand,
-  and a slide the AI read only in part. With `ASSESS_MODEL` set, a
+  and a slide the AI read only in part. A finding that covers two checks
+  ("Inbound/Outbound Filters") is not a wrong total. **It sets every number
+  beside what CrowdStrike says now** (cloud rules, SaaS checks, open
+  vulnerabilities, managed hosts): the email says how many are unchanged,
+  higher or lower, names the biggest moves and says where each top-10 action
+  stands; the brief lists every number with the rule it was matched to.
+  Findings are matched to rules by wording, never by the count, and one that
+  fits no rule, or two alike, is "not matched". A stale check, a pass that
+  looked at nothing and a rule that is no longer listed are "not measured" or
+  "not matched", never fixed. CrowdStrike failing never stops the email. With `ASSESS_MODEL` set, a
   finding slide the parser could not read goes to the model, and only items
   whose text is in the slide are kept, marked "read by AI". Counts only:
   summaries replace quoted names and domain names. The deck and its parsed
@@ -148,7 +157,11 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `ASSESS_FOLDER`, `ASSESS_TO` and `ASSESS_ALLOW_TO` in `assess.env`, run
   `sudo cti-agent cti-assess --check`, read one `sudo cti-agent run-assess
   --dry-run` (summary and brief), send one `--to-dev`, then enable
-  `cti-agent-assess.timer`. The first real run mails only the newest deck and
+  `cti-agent-assess.timer`. For the CrowdStrike comparison, tick Read for
+  Cloud Security API Detections, SaaS Security and Vulnerabilities on the
+  API client `cti-falcon` uses (Assets is there already); `cti-assess --check`
+  tries each and fails when one cannot be read. With no `FALCON_*` credentials
+  stored, the email says the numbers were not checked. The first real run mails only the newest deck and
   records the older ones as the baseline. Optional: `ASSESS_ASSESSOR`,
   `ASSESS_TOP_N`, `ASSESS_MODEL`, and `ASSESS_SUMMARY_ONLY_TO` /
   `ASSESS_SUMMARY_ONLY_ALLOW_TO` for a second audience that gets the summary

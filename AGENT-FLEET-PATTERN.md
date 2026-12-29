@@ -686,7 +686,9 @@ parts and route the deliverable through the clever part, and you get a demo.
 - [NVD 2.0 API](https://nvd.nist.gov/developers/vulnerabilities) — CVSS and the
   `cisaExploitAdd` KEV flag.
 - [CrowdStrike Falcon APIs](https://developer.crowdstrike.com/) — Discover,
-  Hosts, IOC Management and Alerts, read-only, for advisory triage (axis 11).
+  Hosts, IOC Management and Alerts, read-only, for advisory triage (axis 11);
+  Cloud Security, SaaS Security and Vulnerabilities, read-only, for the assess
+  lane's comparison.
 - [Microsoft Graph application
   permissions](https://learn.microsoft.com/en-us/graph/permissions-reference) —
   `Mail.Read` and `Mail.Send` as application permissions, plus an Exchange

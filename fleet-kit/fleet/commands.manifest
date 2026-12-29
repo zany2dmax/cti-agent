@@ -126,7 +126,7 @@ sub: record | record a beat after it ran
 sub: status | what it would do and why
 
 command: cti-assess
-about: Read the monthly compromise-assessment deck (.pptx) from SharePoint (read-only) and render the one email about it, the executive summary with the full brief to attach, when a final deck is new or changed
+about: Read the monthly compromise-assessment deck (.pptx) from SharePoint (read-only), set each number beside CrowdStrike's own count now, and render the one email about it, the executive summary with the full brief to attach, when a final deck is new or changed
 runs: local
 risk: --out writes
 risk: --text-out writes
@@ -137,7 +137,7 @@ risk: --state-out writes
 risk: --commit-state writes
 risk: --deck-dir writes
 risk: --findings-dir writes
-flag: --check | read-only: list the assessment folder as the fleet's Graph app and say which deck a run would read; download and send nothing
+flag: --check | read-only: list the assessment folder as the fleet's Graph app and say which deck a run would read, and try each CrowdStrike read the comparison needs; download and send nothing
 flag: --file FILE | read this local .pptx instead of SharePoint, for testing; records nothing
 flag: --out FILE | write the email's HTML body (the executive summary) here
 flag: --text-out FILE | write the email's plain-text body here

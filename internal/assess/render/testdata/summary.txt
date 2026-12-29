@@ -15,20 +15,27 @@ WHAT CHANGED
     - Close public network exposure. 14 network security groups that allow RDP access from any source (and 1 more)
     - Enforce MFA and block risky sign-ins. No Conditional Access Policy enforcing MFA for all users
 
+CHECKED AGAINST CROWDSTRIKE
+  - 4 of the deck's 15 numbers were compared on 13 Jan 2027 (the deck's data is from 4 Jan 2027): 1 unchanged, 1 higher now, 1 lower, 1 setting now passing.
+  - Biggest falls since the deck: Permanent Privileged Role Assignment (2a.c) 31 to 12.
+  - Not compared, which does not mean fixed: 1 with no current reading (a stale check, or one that looked at nothing); 9 the fleet has no access to; 1 where the assessor's filter is not known.
+  - Open vulnerabilities rated Critical: 120 by CrowdStrike's own rating, 1,400 by CVSS. Of any rating, 60 are on CISA's known-exploited list.
+  - Could not be read: Endpoints (falcon /discover: HTTP 403: scope <missing>).
+
 POSSIBLE SIGNS OF COMPROMISE
   - Accounts using known-compromised passwords (6): 9 (down 3); rating none given; ticket —
   - Inbox rules forwarding or redirecting mail (3a.a): 42 (up 1); rating Low; ticket —
   - Remote monitoring and management (RMM) tools (8): 7; rating none given; ticket —
 
 THIS MONTH'S TOP 5 (PREVIEW, NOT FILED)
-   1. Close public network exposure. 14 network security groups that allow RDP access from any source (and 1 more) [1a.a, 1a.b]
-   2. Enforce MFA and block risky sign-ins. No Conditional Access Policy enforcing MFA for all users [2a.a]
-   3. Reset compromised passwords and check their sign-ins. Compromised Passwords: 9 [6]
-   4. Review remote-access (RMM) tools. Remote Monitoring and Management (RMM) Tools: 7 [8]
-   5. Review and remove suspicious inbox rules. 42 Suspicious Inbox Rules [3a.a]
+   1. Close public network exposure. 14 network security groups that allow RDP access from any source (and 1 more) [1a.a, 1a.b]; CrowdStrike now: not measured
+   2. Enforce MFA and block risky sign-ins. No Conditional Access Policy enforcing MFA for all users [2a.a]; CrowdStrike now: still open
+   3. Reset compromised passwords and check their sign-ins. Compromised Passwords: 9 [6]; CrowdStrike now: not measured
+   4. Review remote-access (RMM) tools. Remote Monitoring and Management (RMM) Tools: 7 [8]; CrowdStrike now: not measured
+   5. Review and remove suspicious inbox rules. 42 Suspicious Inbox Rules [3a.a]; CrowdStrike now: not measured
   Last month's ten: none (first month).
 
-Coverage: Our own data has not checked this deck yet: every count here is the assessor's. Checking it against CrowdStrike, Entra and Azure comes next.
+Coverage: Counts are the assessor's; CrowdStrike's are beside them where it has one. Entra and Azure have not been asked directly.
 Deck problems: 2 inconsistencies ("Five (7)": the word says 5, the digits 7; Monitor Misconfigurations: 4 -> 6 is shown as no change). Details in the attached brief.
 
 The full brief, with every finding, goes to the security team as an attachment. Counts only; names are replaced where the lane recognizes them.

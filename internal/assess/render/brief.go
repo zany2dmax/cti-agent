@@ -40,9 +40,9 @@ func Brief(in Input) string {
 	emailkit.Section(&b, fmt.Sprintf("Top %d preview, by code score", in.TopN), emailkit.Navy)
 	var rows [][]string
 	for i, c := range top(in) {
-		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.IDs(0)), esc(c.Summary), fmt.Sprint(c.Score), esc(strings.Join(c.Reasons, ", ")), "not filed"})
+		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.IDs(0)), esc(c.Summary), fmt.Sprint(c.Score), esc(strings.Join(c.Reasons, ", ")), esc(now(in, c)), "not filed"})
 	}
-	table(&b, []string{"#", "IDs", "Action", "Score", "Why", "Ticket"}, rows)
+	table(&b, []string{"#", "IDs", "Action", "Score", "Why", "CrowdStrike now", "Ticket"}, rows)
 
 	emailkit.Section(&b, "Possible signs of compromise", emailkit.Red.Fg)
 	rows = nil
@@ -84,6 +84,8 @@ func Brief(in Input) string {
 	}
 	table(&b, []string{"ID", "Severity", "Finding", "Count", "Change"}, rows)
 
+	liveTable(&b, in)
+
 	emailkit.Section(&b, "Trend tables", emailkit.Navy)
 	rows = nil
 	for _, a := range d.Areas {
@@ -112,7 +114,7 @@ func Brief(in Input) string {
 		table(&b, []string{"Where", "Kind", "Detail"}, rows)
 	}
 	emailkit.Section(&b, "Coverage", emailkit.Navy)
-	emailkit.Item(&b, coverageLine)
+	emailkit.Item(&b, coverage(in))
 	emailkit.BodyClose(&b)
 	emailkit.Foot(&b, esc(fmt.Sprintf("Generated %s. Summaries replace quoted names, domains, addresses and host-like names; a plain unquoted name can still pass.", in.Generated.UTC().Format("2006-01-02 15:04 UTC"))), in.Credit)
 	return b.String()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/zany2dmax/cti-agent/internal/assess/decktest"
 	"github.com/zany2dmax/cti-agent/internal/assess/source"
+	"github.com/zany2dmax/cti-agent/internal/falcon"
 	"github.com/zany2dmax/cti-agent/internal/graph"
 )
 
@@ -46,7 +48,51 @@ func setup(t *testing.T) (dir string, fd *fakeDrive) {
 	old := newDrive
 	newDrive = func() (source.Drive, error) { return fd, nil }
 	t.Cleanup(func() { newDrive = old })
+	setFalcon(t, nil, nil)
 	return dir, fd
+}
+
+// fakeFalcon is a CrowdStrike where every read fails or every read works.
+type fakeFalcon struct {
+	err     error
+	revoked int
+}
+
+func (f *fakeFalcon) CloudRules(context.Context) ([]falcon.CloudRule, error) {
+	return []falcon.CloudRule{{Name: "Pulley is not painted", Provider: "azure", Failing: 1, Assessed: 2}}, f.err
+}
+
+func (f *fakeFalcon) SaaSChecks(context.Context) ([]falcon.SaaSCheck, error) {
+	return []falcon.SaaSCheck{{App: "Mail", Name: "Suspicious Inbox Rules", Status: "Failed", Affected: 50, Looked: 90}}, f.err
+}
+
+func (f *fakeFalcon) Vulns(context.Context) (*falcon.VulnTotals, error) {
+	return &falcon.VulnTotals{Open: 10}, f.err
+}
+
+func (f *fakeFalcon) Endpoints(context.Context) (*falcon.EndpointCounts, error) {
+	return &falcon.EndpointCounts{Hosts: 5}, f.err
+}
+
+func (f *fakeFalcon) RunProbe(_ context.Context, p falcon.Probe) falcon.ProbeResult {
+	if f.err != nil {
+		return falcon.ProbeResult{Scope: p.Scope, Result: falcon.ProbeDenied, Detail: f.err.Error()}
+	}
+	return falcon.ProbeResult{Scope: p.Scope, Result: falcon.ProbeOK}
+}
+
+func (f *fakeFalcon) Revoke(context.Context) error { f.revoked++; return nil }
+
+func setFalcon(t *testing.T, f *fakeFalcon, err error) {
+	t.Helper()
+	old := newFalcon
+	newFalcon = func() (falconClient, error) {
+		if f == nil {
+			return nil, err
+		}
+		return f, err
+	}
+	t.Cleanup(func() { newFalcon = old })
 }
 
 func outArgs(dir string) []string {
@@ -170,5 +216,55 @@ func TestCheckAndUsage(t *testing.T) {
 	t.Setenv("ASSESS_TOP_N", "zero")
 	if rc := run(outArgs(dir)); rc != exitErr {
 		t.Errorf("bad ASSESS_TOP_N: rc = %d", rc)
+	}
+}
+
+// CrowdStrike decides what the email says about the numbers, never whether
+// it goes out.
+func TestCrowdStrikeNeverStopsTheEmail(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		f    *fakeFalcon
+		err  error
+		want string
+	}{
+		{"works", &fakeFalcon{}, nil, "Suspicious Inbox Rules (3a.a) 42 to 50"},
+		{"every read fails", &fakeFalcon{err: &falcon.HTTPError{Status: 403, Message: "tenant detail"}}, nil, "Could not be read: Cloud Security (access denied, HTTP 403)"},
+		{"bad settings", nil, errors.New("FALCON_BASE_URL is empty"), "not checked against CrowdStrike: the CrowdStrike API client's settings are not usable"},
+		{"not set up", nil, nil, "not checked against CrowdStrike: " + noFalcon},
+	} {
+		dir, _ := setup(t)
+		setFalcon(t, c.f, c.err)
+		if rc := run(outArgs(dir)); rc != exitOK {
+			t.Errorf("%s: rc = %d", c.name, rc)
+			continue
+		}
+		if s := read(t, filepath.Join(dir, "s.subject")); s == "" {
+			t.Errorf("%s: no subject, so nothing would be sent", c.name)
+		}
+		if txt := read(t, filepath.Join(dir, "s.txt")); !strings.Contains(txt, c.want) {
+			t.Errorf("%s: the email does not say %q:\n%s", c.name, c.want, txt)
+		}
+		if txt := read(t, filepath.Join(dir, "s.txt")) + read(t, filepath.Join(dir, "b.html")); strings.Contains(txt, "tenant detail") {
+			t.Errorf("%s: the API's own error text is in the mail", c.name)
+		}
+		if c.f != nil && c.f.revoked != 1 {
+			t.Errorf("%s: the token was ended %d times", c.name, c.f.revoked)
+		}
+	}
+}
+
+func TestCheckFailsOnAMissingCrowdStrikeScope(t *testing.T) {
+	setup(t)
+	setFalcon(t, &fakeFalcon{err: errors.New("scope missing")}, nil)
+	if got := checkFalcon(context.Background()); !strings.Contains(got, "SaaS Security: READ") {
+		t.Errorf("the failed scopes are not named: %q", got)
+	}
+	if rc := run([]string{"--check"}); rc != exitErr {
+		t.Errorf("rc = %d", rc)
+	}
+	setFalcon(t, &fakeFalcon{}, nil)
+	if rc := run([]string{"--check"}); rc != exitOK {
+		t.Errorf("rc = %d", rc)
 	}
 }
