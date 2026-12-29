@@ -5950,5 +5950,59 @@ class SbinTools(unittest.TestCase):
                     self.assertEqual(offered - flags, set(), "the completion offers a flag the tool does not take")
 
 
+class AssessRehearsalKeepsNoDeck(unittest.TestCase):
+    """A dry run or test send removes the confidential deck however it ends,
+    and keeps the rendered summary. A real run keeps its deck in the state."""
+
+    ASSESS = """#!/usr/bin/env bash
+set -eu
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --subject-out) subj="$2" ;; --deck-dir) deck="$2" ;; --findings-dir) find="$2" ;;
+    --commit-state) exit 0 ;;
+  esac
+  shift
+done
+mkdir -p "$deck"
+echo deck > "$deck/deck-a.pptx"
+echo '{}' > "$find/findings-a.json"
+[ -z "${NO_DECK:-}" ] || exit 0
+[ -z "${PARSE_FAILS:-}" ] || exit 1
+echo "A subject" > "$subj"
+"""
+
+    def run_lane(self, mode, **env):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        (d / "bin").mkdir()
+        for name, body in (("cti-assess", self.ASSESS),
+                           ("cti-mailer", '#!/usr/bin/env bash\nexit "${MAIL_RC:-0}"\n'),
+                           ("cti-lock", "#!/usr/bin/env bash\nexit 0\n")):
+            (d / "bin" / name).write_text(body)
+            (d / "bin" / name).chmod(0o755)
+        r = subprocess.run(["bash", str(KIT / "fleet" / "bin" / "run-assess"), mode],
+                           env={"PATH": os.environ["PATH"], "HOME": str(d), "FLEET_HOME": str(d),
+                                "FLEET_CODE": str(d), "FLEET_DEV_EMAIL": "dev@example.com", **env},
+                           capture_output=True, text=True, check=False)
+        return d, r
+
+    def test_a_rehearsal_leaves_no_deck_however_it_ends(self):
+        for mode in ("--dry-run", "--to-dev"):
+            for env, ok in (({}, True), ({"MAIL_RC": "1"}, False), ({"PARSE_FAILS": "1"}, False), ({"NO_DECK": "1"}, True)):
+                with self.subTest(mode=mode, env=env):
+                    d, r = self.run_lane(mode, **env)
+                    self.assertEqual(r.returncode == 0, ok, r.stderr)
+                    self.assertTrue((d / "dryrun" / "assess").is_dir(), r.stderr)
+                    self.assertEqual(list(d.rglob("*.pptx")) + list(d.rglob("findings-*.json")), [])
+                    if "NO_DECK" not in env:
+                        self.assertTrue(list((d / "dryrun" / "assess").glob("assess-*.html")), "the summary is kept")
+
+    def test_a_real_run_keeps_its_deck_and_findings(self):
+        d, r = self.run_lane("--for-real")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((d / "state" / "assess" / "decks" / "deck-a.pptx").exists())
+        self.assertTrue((d / "state" / "assess" / "findings-a.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

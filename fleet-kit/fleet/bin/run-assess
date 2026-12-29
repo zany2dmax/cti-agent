@@ -96,6 +96,9 @@ if [ -z "$REAL" ]; then
   OUTDIR="$(fleet_dryrun_dir assess)" || fail "no rehearsal directory - nothing was run"
   DECKDIR="$OUTDIR"
   FINDDIR="$OUTDIR"
+  # A rehearsal keeps the summary and brief to read, never the confidential
+  # deck. On exit, so one that fails (a refused send, say) removes it too.
+  trap 'rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json' EXIT
 fi
 
 STAMP="$(date -u +%Y-%m-%dT%H%M)"
@@ -121,7 +124,6 @@ TMPBRIEF="$BRIEFDIR/brief.html"
 if [ ! -s "$SUBJFILE" ]; then
   log "no new final deck - no email"
   rm -rf "$NEXT" "$HTML" "$TXT" "$SUBJFILE" "$NAMEFILE" "$BRIEFDIR"
-  [ -n "$REAL" ] || rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json
   log "done"
   exit 0
 fi
@@ -162,10 +164,6 @@ else
 fi
 rm -f "$NEXT"
 
-# A rehearsal keeps the summary and brief to read, never the confidential deck.
-if [ -z "$REAL" ]; then
-  rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json
-fi
 if [ -n "$DRY" ]; then
   log "dry run - nothing was sent or recorded. The rendered summary is at $HTML, the brief at $BRIEF"
 elif [ -n "$TODEV" ]; then
