@@ -65,7 +65,7 @@ func FirstCount(text string) *int {
 		if reNotCount.MatchString(first[:m[2]]) {
 			continue
 		}
-		best, at = atoi(first[m[2]:m[3]]), m[2]
+		best = atoi(first[m[2]:m[3]])
 		break
 	}
 	if best < 0 {

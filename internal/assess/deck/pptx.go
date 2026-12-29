@@ -439,6 +439,10 @@ func slideLines(b []byte) (out []Line, hidden bool, err error) {
 	return out, hidden, nil
 }
 
+// letters are PowerPoint's automatic a), b), c) in order. The start comes
+// from the deck, so an index into them is checked at both ends.
+const letters = "abcdefghijklmnopqrstuvwxyz"
+
 // bullet writes out what PowerPoint draws before a paragraph. Numbering
 // counts per level: deeper paragraphs in between do not break it, any other
 // paragraph at the same or a higher level does.
@@ -461,10 +465,10 @@ func (sh *shape) bullet(p *paragraph, text string) (string, bool) {
 		c = counter{kind: p.auto, n: p.start}
 	}
 	sh.auto[p.level] = c
-	if !strings.HasPrefix(p.auto, "alphaLc") || c.n > 26 {
+	if !strings.HasPrefix(p.auto, "alphaLc") || c.n < 1 || c.n > len(letters) {
 		return text, false
 	}
-	return string(rune('a'+c.n-1)) + ") " + text, true
+	return letters[c.n-1:c.n] + ") " + text, true
 }
 
 func (g *group) set(t xml.StartElement) {
