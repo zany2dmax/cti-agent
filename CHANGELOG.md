@@ -74,7 +74,7 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
-## Unreleased
+## 2.3.0 — 2026-12-30
 
 ### Added
 
@@ -176,6 +176,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `ASSESS_TOP_N`, `ASSESS_MODEL`, and `ASSESS_SUMMARY_ONLY_TO` /
   `ASSESS_SUMMARY_ONLY_ALLOW_TO` for a second audience that gets the summary
   without the brief.
+
+### Fixed
+
+- **The check-in eval (`task eval:checkin`) failed beats for its own faults.**
+  It dated its invented fleets yesterday when run outside 15:00 to 24:00 UTC,
+  gave each one a path so long that the model mistyped it, and counted a call
+  the guard refused twice. It now refuses to start when the dates would not
+  match (`--any-hour` overrides), uses one short folder per fleet, and counts
+  each refused call once. The 2.3.0 baseline is in HARNESS.md: 36 of 36.
+
+  **Upgrade:** nothing. The eval runs on a development machine only.
 
 ### Security
 

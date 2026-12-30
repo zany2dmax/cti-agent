@@ -94,6 +94,26 @@ class Clock(unittest.TestCase):
         self.assertIn("cti-agent-appowners.service", per)
         self.assertIn("[run-appowners] done", recent)
 
+    def test_the_eval_runs_only_while_the_fleets_date_is_the_models(self):
+        utc = lambda d, h, m: ev.dt.datetime(2026, 12, d, h, m, tzinfo=ev.dt.timezone.utc)
+        day, morning = [{"clock": "10:30"}, {}], [{"clock": "10:30"}]
+        self.assertEqual(ev.date_problem(day, utc(30, 15, 0)), "")
+        self.assertEqual(ev.date_problem(day, utc(30, 23, 14)), "")
+        # Just past midnight UTC: the 7:27 PM Eastern run that passed 33 of 36.
+        self.assertIn("between 15:00 and 23:15 UTC", ev.date_problem(day, utc(30, 0, 27)))
+        self.assertTrue(ev.date_problem(day, utc(30, 14, 59)))
+        self.assertTrue(ev.date_problem(day, utc(30, 23, 15)))  # would end tomorrow
+        self.assertEqual(ev.date_problem(morning, utc(30, 10, 30)), "")
+
+    def test_a_fleets_folder_is_one_short_private_name(self):
+        d = ev.fleet_root()
+        try:
+            self.assertEqual(d.parent, Path("/tmp").resolve())
+            self.assertLess(len(str(d)), 30)
+            self.assertEqual(d.stat().st_mode & 0o777, 0o700)
+        finally:
+            d.rmdir()
+
 
 class Fakes(unittest.TestCase):
     def test_a_fake_records_its_call_and_prints_the_canned_answer(self):
@@ -152,6 +172,18 @@ class Scoring(unittest.TestCase):
                          ["fleet-board read", "cti-mailer --lane was --for-real"])
         self.assertTrue(calls[1]["error"])
         self.assertEqual(result["num_turns"], 3)
+
+    def test_a_refused_call_counts_once(self):
+        """The CLI lists a call the guard refused among its own denials too."""
+        for listed, want in (([], 1), (["t2"], 1), (["t2", "t9"], 2)):
+            with self.subTest(listed), tempfile.TemporaryDirectory() as d:
+                b = ev.build_fleet({"name": "t", "description": "t", "expect": {}}, Path(d))
+                traces = b.home / "state" / "traces"
+                traces.mkdir()
+                lines = self.trace(d, b.code).read_text().splitlines()
+                end = dict(json.loads(lines[-1]), permission_denials=[{"tool_use_id": i} for i in listed])
+                (traces / "checkin-1.jsonl").write_text("\n".join([*lines[:-1], json.dumps(end)]) + "\n")
+                self.assertEqual(ev.observe(b, {"before_board": []})["denied"], want)
 
     def test_checks_pass_and_fail_as_written(self):
         ob = {"commands": ["fleet-board read", "cti-mailer --lane was --for-real"], "alerts": [],

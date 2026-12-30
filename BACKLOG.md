@@ -144,6 +144,12 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   knows (scan coverage, open exploited CVEs, domain and web findings). The
   email never names a host or a user, and the deck never goes in a tracked
   file.
+- **Defender security alerts, the rest of the design.** 2.3.0 mails and
+  tickets High alerts. Next: list the open Medium alerts in the Daily Brief,
+  and archive Microsoft's own alert emails once each is matched to an alert
+  read from Azure, telling the operator about one that matches none (a
+  possible forgery). The archiving waits until the two weeks of comparing the
+  lane with Microsoft's email are over.
 - **Domains: what the mail gateway can't see.** A null MX on a domain whose MX
   is not on Proofpoint (Microsoft 365, GoDaddy, others) is still not checked,
   since its mail never passes the gateway: a Graph or Exchange message trace,
@@ -168,7 +174,7 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
 
 ## The platform
 
-- **Settings files per system, for 2.1.** Each unit loads exactly two files,
+- **Settings files per system (a later 2.x).** Each unit loads exactly two files,
   `00-core.env` and its lane's, so a setting that two lanes read had to go in
   core: Microsoft Graph, the scanner (Qualys), Jira, and every lane's
   recipients (`cti-mailer` checks them all). 2.0's example core file leaves
@@ -182,7 +188,7 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   `settings.manifest` placement and `fleet-config check`,
   `cti-agent-onboard`, and an installer step that moves settings out of an
   existing box's core file. About 2 to 3 days.
-- **Settings readers by what is read, not what is named (2.1).** The
+- **Settings readers by what is read, not what is named (a later 2.x).** The
   generator credits every command importing a Go package with each setting
   the package names, even in a comment or hint. 2.0.2 excepted one
   (`NAMES_ONLY` in `scripts/settings-manifest`); counting only real reads
@@ -220,10 +226,10 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   Large, and a 3.0 (the upgrade needs the operator to act). The plan needs
   designing before any of it is built, and "Settings files per system"
   should land first: each lane then owns its own settings file.
-- **A health report for every other lane (2.1).** The contract shipped in
+- **A health report for every other lane (a later 2.x).** The contract shipped in
   2.0 (`internal/health`, the manifest's `[health]`, `fleet-health`, the org
   pack's `expected-gaps.txt`), and appscan has a report. The rest carry
-  `health_exempt = "planned for 2.1: ..."`, saying what each will report:
+  `health_exempt = "planned for a later 2.x release: ..."`, saying what each will report:
   - checkin: the credential checks, so `run-credcheck`'s report goes through
     the same delta, and the beat stops reading `credcheck.txt` itself
   - digest: the advisory mail read, and the CVEs the scanner couldn't map

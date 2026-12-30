@@ -1,6 +1,6 @@
 # What's new in Agent Fleet 2.3.0
 
-**29 December 2026 | Covers everything since 2.2.0**
+**30 December 2026 | Covers everything since 2.2.0**
 
 Agent Fleet 2.3.0 adds **one new lane and one new watch**. The new lane reads an outside assessor's monthly compromise-assessment deck, about 60 slides, and mails it as one page, with every number checked against CrowdStrike. The new watch reads Microsoft Defender for Cloud's security alerts every 15 minutes, so a High alert reaches the team with a ticket already open.
 

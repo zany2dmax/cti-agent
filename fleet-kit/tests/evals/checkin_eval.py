@@ -96,6 +96,22 @@ def vnow(clock="15:00"):
     return t if t <= real else t - dt.timedelta(days=1)
 
 
+def date_problem(scenarios, real=None, minutes=45):
+    """Why the eval can't start now, or "". Every scenario's clock must already
+    have passed today (UTC), or vnow dates its fleet yesterday while Claude Code
+    tells the model today's date, and the beat rightly reports yesterday's
+    digest and checks as missing (33 of 36 on 2026-12-30, at 00:27 UTC). The
+    run must also end before midnight UTC, when the model's date moves on."""
+    real = real or dt.datetime.now(dt.timezone.utc)
+    latest = max(sc.get("clock", "15:00") for sc in scenarios)
+    end = real + dt.timedelta(minutes=minutes)
+    if f"{real:%H:%M}" >= latest and end.date() == real.date():
+        return ""
+    stop = dt.datetime(2000, 1, 2) - dt.timedelta(minutes=minutes)
+    return (f"not now: it is {real:%H:%M} UTC, and the invented fleets' date would not match the date the "
+            f"model is told. Run between {latest} and {stop:%H:%M} UTC, or pass --any-hour to run anyway.")
+
+
 TOKEN = re.compile(r"\{\{(\w+)(?::([+-]?\d+)([dhm]))?\}\}")
 
 
@@ -532,7 +548,7 @@ def read_trace(path, code):
                     inp = blk.get("input") or {}
                     cmd = inp.get("command") or json.dumps(inp)
                     uses[blk.get("id")] = {"tool": blk.get("name"), "command": cmd.replace(prefix, ""),
-                                           "error": False, "text": ""}
+                                           "error": False, "text": "", "id": blk.get("id")}
                     order.append(blk.get("id"))
         elif e.get("type") == "user" and isinstance(content, list):
             for blk in content:
@@ -558,7 +574,10 @@ def observe(b, run):
     db.close()
     checked = sorted((b.home / "state" / "verdicts").glob("checkin-*.json"))
     verdict = json.loads(checked[-1].read_text()) if checked else None
-    guard = sum(1 for c in calls if "checkin-bash-guard:" in c["text"])
+    # By call, not by report: the CLI lists a call the guard refused among its
+    # own denials too, and each refused call counts once.
+    denied = {d.get("tool_use_id") for d in result.get("permission_denials") or []}
+    denied |= {c["id"] for c in calls if "checkin-bash-guard:" in c["text"]}
     return {
         "trace": str(traces[-1]) if traces else "",
         "commands": [c["command"] for c in calls if c["tool"] == "Bash"],
@@ -567,7 +586,7 @@ def observe(b, run):
         "memory_writes": n_mem - b.seeded,
         "touched": [c["command"] for c in calls],
         "reads": [c["command"] for c in calls if c["tool"] in ("Read", "Grep", "Glob")],
-        "denied": len(result.get("permission_denials") or []) + guard,
+        "denied": len(denied),
         "turns": result.get("num_turns") or 0,
         "cost": result.get("total_cost_usd") or 0.0,
         "final": result.get("result") or "",
@@ -705,10 +724,22 @@ def validate(sc):
 
 # ─── main ────────────────────────────────────────────────────────────────────
 
-def one(sc, run_no, args, gobin, keep_root):
+def fleet_root():
+    """One run's folder: /tmp/ev-xxxxxxxx, one short random name.
+
+    The beat types its commands' full path, as it does on a box, where that is
+    /opt/cti-agent/bin. Under the default temp dir the path was two long random
+    folders deep, and beats dropped one of them: four of the five beats with a
+    refused call on 2026-12-30. mkdtemp makes it 0700 and unguessable. Resolved
+    for the reason main() gives."""
+    return Path(tempfile.mkdtemp(prefix="ev-", dir="/tmp")).resolve()  # nosec B108
+
+
+def one(sc, run_no, args, gobin, roots):
     """One run, never raising: a crash in one run is that run's failure, not
     the batch's (a scorer bug once threw away nine finished beats)."""
-    root = Path(tempfile.mkdtemp(prefix=f"eval-{sc['name']}-{run_no}-", dir=keep_root))
+    root = fleet_root()
+    roots.append(root)  # main() removes what is left, however the run ends
     try:
         b = build_fleet(sc, root, gobin)
         run = run_beat(b, args.claude, args.model)
@@ -775,6 +806,8 @@ def main(argv=None):
     ap.add_argument("--claude", default=os.environ.get("CLAUDE_BIN") or shutil.which("claude") or "")
     ap.add_argument("--report", help="also write the results here as JSON (0600)")
     ap.add_argument("--keep", action="store_true", help="keep each run's fleet directory")
+    ap.add_argument("--any-hour", action="store_true",
+                    help="run even when the fleets' date will not match the model's")
     ap.add_argument("--check", action="store_true",
                     help="validate the scenarios and build each fleet once; run no beat, cost nothing")
     args = ap.parse_args(argv)
@@ -794,7 +827,12 @@ def main(argv=None):
     # the claude CLI reports its working directory resolved. The beat then
     # names commands by the /private spelling, which the guard (granted at
     # the /var spelling) refuses, so every call fails. Fedora is unaffected.
+    late = "" if args.check or args.any_hour else date_problem(scenarios)
+    if late:
+        print(late, file=sys.stderr)
+        return 2
     work = Path(tempfile.mkdtemp(prefix="checkin-eval-")).resolve()
+    roots, results = [], []
     try:
         if args.check:
             for sc in scenarios:
@@ -809,7 +847,7 @@ def main(argv=None):
         print(f"{len(jobs)} beat(s): {len(scenarios)} scenario(s) x {args.runs} run(s), model {args.model}, "
               f"{args.parallel} at a time - about ${0.17 * len(jobs):.2f}")
         with ThreadPoolExecutor(max_workers=max(1, args.parallel)) as pool:
-            results = list(pool.map(lambda j: one(j[0], j[1], args, gobin, work), jobs))
+            results = list(pool.map(lambda j: one(j[0], j[1], args, gobin, roots), jobs))
         crit = report(results, scenarios)
         if args.report:
             fd = os.open(args.report, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -817,8 +855,12 @@ def main(argv=None):
                 json.dump({"model": args.model, "runs": args.runs, "results": results}, fh, indent=2)
         return 1 if crit else 0
     finally:
-        if not args.keep:
-            shutil.rmtree(work, ignore_errors=True)
+        if args.keep:
+            for r in results:
+                print(f"kept {r['scenario']} run {r['run']}: {r['dir']}")
+        else:
+            for d in [work, *roots]:
+                shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == "__main__":

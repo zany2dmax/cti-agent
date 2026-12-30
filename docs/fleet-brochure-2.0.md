@@ -216,7 +216,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.0.2** | 7 Dec | `fleet-config check` asks only for the settings the box's own lanes read: a Proton-only box no longer gets Graph and scanner settings called missing |
 | **2.1.0** | 15 Dec | **Hosts counted only where you say:** `QUALYS_TAG_IDS` limits every lookup, and open tickets are recounted once; no host names in the daily or weekly email; `run-digest --no-ai` rehearsals; the VM scan SLA probe; Semantic Versioning from here on |
 | **2.2.0** | 22 Dec | **Cloud attack paths and fix steps:** the Defender for Cloud lane; indicators re-checked every 4 hours; CVE tickets name only detected QIDs and say how to fix them; Jira priority follows the finding; four PrimeSec fixes |
-| **2.3.0** | 29 Dec | **The assessment on one page, and cloud alerts:** the compromise-assessment lane, checked against CrowdStrike, with a top 10 chosen by AI and checked by code; Defender for Cloud security alerts every 15 minutes; a secret scan on every push |
+| **2.3.0** | 30 Dec | **The assessment on one page, and cloud alerts:** the compromise-assessment lane, checked against CrowdStrike, with a top 10 chosen by AI and checked by code; Defender for Cloud security alerts every 15 minutes; a secret scan on every push |
 
 ---
 
