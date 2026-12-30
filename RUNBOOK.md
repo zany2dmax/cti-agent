@@ -20,6 +20,8 @@ Read [README.md](README.md) first for *what* the fleet is, and
 | [Advisory triage](docs/lanes/triage.md) | 11j, 11k |
 | [The proton lane](docs/lanes/proton.md) | 11q |
 | [The personal mail lanes](docs/lanes/mailbrief.md) | 11r |
+| [The defender lane](docs/lanes/defender.md) | 11s |
+| [The assess lane](docs/lanes/assess.md) | 11t |
 
 ## Where it lives
 
@@ -144,6 +146,14 @@ See [The proton lane](docs/lanes/proton.md#11q-the-proton-lane).
 ## 11r. The mailbrief and mailclean lanes
 
 See [The personal mail lanes](docs/lanes/mailbrief.md#11r-the-mailbrief-and-mailclean-lanes).
+
+## 11s. The defender lane
+
+See [The defender lane](docs/lanes/defender.md#11s-the-defender-lane).
+
+## 11t. The assess lane
+
+See [The assess lane](docs/lanes/assess.md#11t-the-assess-lane).
 
 ## 12. Verifying a run
 

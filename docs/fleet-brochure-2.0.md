@@ -90,7 +90,8 @@ The fleet started as one security team's junior analyst, and those lanes are the
 | **VM scan report** | Monday | Every scheduled scan ran, what it covered, and which of the network team's subnets no scan reaches |
 | **Domains check** | Tuesday | Registration, websites, certificates and mail security; the exact DNS changes IT must make, as one ticket |
 | **Supplier requests** | Daily | Will this supplier touch our data or systems? Unsure is treated as critical until a person decides |
-| **Defender for Cloud** | Every 4 hours | Attack paths to your Azure VMs, read-only: the open port, the VM and its vulnerable software, mailed when a path is new, reopened, worse or closed, and one Jira ticket per path |
+| **Defender for Cloud** | Every 4 hours | Attack paths to your Azure VMs, read-only: the open port, the VM and its vulnerable software, mailed when a path is new, reopened, worse or closed, and one Jira ticket per path. High security alerts every 15 minutes, with one urgent ticket per resource per day |
+| **Compromise assessment** | Monthly | The outside assessor's 60-slide deck on one page: what changed, each number checked against CrowdStrike, and the ten things to do first, chosen by AI and checked by code |
 | **Mailbox cleanup** | Daily | Archives what's handled; leaves everything a person should see |
 
 **NEW in 2.0: a second job, personal mail.** The same fleet runs as a personal mail assistant, to show the shape fits more than security. `run-mailbrief` reads a personal Proton Mail mailbox through Bridge every morning, sorts each new message into Needs you, Needs a reply, Worth a look, Routine or Junk, and mails its owner one rollup. The model reads one message at a time with no tools, through Claude or a local Ollama model so mail never leaves the box; code checks every answer and can only make it more careful. `cti-mailclean` moves what a rollup called Junk into one folder, and never deletes. Both lanes are off until named.
@@ -156,9 +157,9 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 - **Standard \*IX locations:** code in `/opt`, settings in `/etc`, secrets in the systemd credential store, state in `/var/lib`, logs in `/var/log` and the journal. The installer prints the full list on every run.
 - **`fleet-config check`** reports missing settings, typos, duplicates and any secret still in a settings file, without printing a value.
 - **Ask the CLI, don't memorise it:** `sudo cti-agent` lists every command, `--help` works everywhere, and tab completion shows what each flag does and how risky it is.
-- **The manual.** One PDF, built from the repository's own documents so it can't drift, sized for a tablet: what the fleet is, diagrams of the architecture, guardrails, secrets and trust boundaries, security, installing, every lane, running it, and forking it. Plus 57 man pages and a one-page cheat sheet.
+- **The manual.** One PDF, built from the repository's own documents so it can't drift, sized for a tablet: what the fleet is, diagrams of the architecture, guardrails, secrets and trust boundaries, security, installing, every lane, running it, and forking it. Plus 59 man pages and a one-page cheat sheet.
 - **Test sends to the operator only** (`--to-dev`), so a new report is rehearsed before its real audience sees it.
-- **Releases on rails:** every push passes the `task ship` gate (tests, static analysis, security scans, SBOM). The test gate runs in parallel, about a minute where it took five. A pushed tag never moves.
+- **Releases on rails:** every push passes the `task ship` gate (tests, static analysis, security and secret scans, SBOM). The test gate runs in parallel, about a minute where it took five. A pushed tag never moves.
 
 ---
 
@@ -167,14 +168,14 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | Platform | What the lanes use it for |
 |----|----------|
 | **Qualys VMDR and WAS** | Vulnerability presence, scan schedules and history; web application findings and reports |
-| **CrowdStrike Falcon** | Installed software, indicator sightings, alerts |
-| **Microsoft 365** | The shared mailbox, sending reports, the network team's spreadsheet |
+| **CrowdStrike Falcon** | Installed software, indicator sightings, alerts; cloud, SaaS and vulnerability counts to check an outside assessment |
+| **Microsoft 365** | The shared mailbox, sending reports, the network team's spreadsheet, the assessor's monthly deck |
 | **Proton Mail Bridge** | A second mailbox for the brief; the personal mail lanes, read-only except one move-to-folder path |
-| **Microsoft Azure** | Defender for Cloud attack paths, read-only, through Resource Graph |
-| **Jira Cloud** | Vulnerability, DNS, network and attack-path tickets; the supplier Kanban |
+| **Microsoft Azure** | Defender for Cloud attack paths and security alerts, read-only, through Resource Graph |
+| **Jira Cloud** | Vulnerability, DNS, network, attack-path and security-alert tickets; the supplier Kanban |
 | **GoDaddy, Proofpoint** | Domain registrations; which domains really send mail |
 | **CISA KEV, NVD, FIRST EPSS, MSRC** | Exploitation status, severity, exploit likelihood, Patch Tuesday data |
-| **Anthropic Claude, Ollama** | The analyst on duty, the supplier judge, advisory triage; the mail rollup, on Claude or a local model |
+| **Anthropic Claude, Ollama** | The analyst on duty, the supplier judge, advisory triage, the assessment's top 10; the mail rollup, on Claude or a local model |
 | **systemd, any SIEM** | Scheduling, sandboxing, encrypted credentials; the audit trail over syslog |
 
 **Bring your own tools.** Each vendor sits behind an interface; each is optional where a lane can run without it.
@@ -185,9 +186,9 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 
 | | |
 |---|---|
-| **14** lane manifests, plus advisory triage | **31** purpose-built Go commands |
-| **40** releases in **12 weeks** (1.0 on 2 October 2026) | **~2,300** automated tests |
-| **0** third-party dependencies | **57** man pages |
+| **15** lane manifests, plus advisory triage | **32** purpose-built Go commands |
+| **41** releases in **13 weeks** (1.0 on 2 October 2026) | **~2,650** automated tests |
+| **0** third-party dependencies | **59** man pages |
 | **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
 
@@ -215,6 +216,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.0.2** | 7 Dec | `fleet-config check` asks only for the settings the box's own lanes read: a Proton-only box no longer gets Graph and scanner settings called missing |
 | **2.1.0** | 15 Dec | **Hosts counted only where you say:** `QUALYS_TAG_IDS` limits every lookup, and open tickets are recounted once; no host names in the daily or weekly email; `run-digest --no-ai` rehearsals; the VM scan SLA probe; Semantic Versioning from here on |
 | **2.2.0** | 22 Dec | **Cloud attack paths and fix steps:** the Defender for Cloud lane; indicators re-checked every 4 hours; CVE tickets name only detected QIDs and say how to fix them; Jira priority follows the finding; four PrimeSec fixes |
+| **2.3.0** | 29 Dec | **The assessment on one page, and cloud alerts:** the compromise-assessment lane, checked against CrowdStrike, with a top 10 chosen by AI and checked by code; Defender for Cloud security alerts every 15 minutes; a secret scan on every push |
 
 ---
 

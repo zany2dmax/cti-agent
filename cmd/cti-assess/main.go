@@ -11,7 +11,7 @@
 // It lists the assessment folder (ASSESS_DRIVE_ID, ASSESS_FOLDER) through the
 // fleet's Graph app and its Sites.Selected grant, and picks the newest final
 // .pptx that is new, or changed since the lane last mailed one (by drive item
-// and eTag). Drafts are left alone. It downloads that deck to --deck-dir,
+// and content tag). Drafts are left alone. It downloads that deck to --deck-dir,
 // parses it (internal/assess/deck), checks it against itself
 // (internal/assess/validate), asks the model about any slide the parser could
 // not read (ASSESS_MODEL; unset means none is asked), sets each number beside

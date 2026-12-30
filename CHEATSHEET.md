@@ -132,6 +132,8 @@ none of its settings, and the check-in treats it as off, not broken.
 | Patch Tuesday (by hand for now, section 7a) | `cti-agent-patchtuesday` (disabled) | Wednesday after the 2nd Tuesday, 07:30 | digest audience |
 | Feed scout | `cti-agent-scout` | every 4 hours at :15 | nobody |
 | Defender for Cloud | `cti-agent-defender` | every 4 hours at :40 (00:40, 04:40, ...) | `DEFENDER_TO`, only when a path is new, reopened, worse or closed |
+| Defender alerts | `cti-agent-defender-alerts` (off until enabled) | every 15 minutes (:05, :20, :35, :50) | `DEFENDER_TO`, only when a High alert is new, reopened or closed in Defender |
+| Compromise assessment | `cti-agent-assess` | every day 09:10 | `ASSESS_TO`, only when a final deck is new or changed (about once a month) |
 | Indicator re-check | `cti-agent-iocrecheck` (off until enabled) | every 4 hours at :45 (02:45, 06:45, ...) | the operator, only on a new sighting |
 | Orchestrator heartbeat | `cti-agent-checkin` | every 2 hours | escalations only |
 | Credential checks | `cti-agent-credcheck` (on with the heartbeat) | every day 05:30 | nobody (`reports/credcheck.txt`) |
@@ -188,6 +190,9 @@ sudo cti-agent run-mailbrief --dry-run                 # sort and render; rollup
 sudo cti-agent cti-mailclean --dry-run                 # list what would be moved; connects to nothing
 sudo cti-agent cti-alert --unit cti-agent-digest.service --dry-run
 sudo cti-agent run-defender --dry-run                  # read Azure, preview the path tickets; files and sends nothing
+sudo cti-agent run-defender --alerts --dry-run         # the same for Defender's security alerts
+sudo cti-agent cti-assess --check                      # which deck a run would read; is CrowdStrike readable
+sudo cti-agent run-assess --dry-run                    # summary and brief left in dryrun/assess/; records and sends nothing
 sudo cti-agent run-iocrecheck --dry-run                # look indicators up in Falcon again; records and sends nothing
 ```
 

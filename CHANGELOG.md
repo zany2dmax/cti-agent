@@ -194,6 +194,17 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   install gitleaks (`brew install gitleaks`); `task secrets` says how if it
   is missing.
 
+### Documentation
+
+- **A guide for the assess lane** ([docs/lanes/assess.md](docs/lanes/assess.md),
+  RUNBOOK 11t, in the manual), and
+  [What's new in 2.3.0](docs/release-2.3-announcement.md). Every document that
+  lists the lanes, the timers, the settings or the parts that use AI now has
+  the assess lane and the Defender security alerts, and SECURITY.md covers
+  both.
+
+  **Upgrade:** nothing.
+
 ## 2.2.0 — 2026-12-22
 
 ### Added

@@ -34,7 +34,9 @@ against the estate. What lands in the inbox:
 - The exact DNS changes IT needs to make, filed as a single ticket.
 - A monthly Patch Tuesday synopsis, built from Microsoft's own data.
 - An alert when Defender for Cloud finds a new or worse attack path to a VM,
-  with one Jira ticket per path.
+  with one Jira ticket per path, and when it raises a High security alert.
+- One page on the outside assessor's monthly compromise-assessment deck, with
+  its numbers checked against CrowdStrike and the ten things to do first.
 
 Three more lanes read Proton Mail through Proton Mail Bridge: a second
 mailbox for the digest, and a personal daily mail rollup with a move-only
@@ -244,6 +246,23 @@ exposure (an open port), then the VM and one line per vulnerable package.
 Each open path at `DEFENDER_MIN_RISK` (default High) or above gets one Jira
 ticket, filed urgent when a CVE on it is on CISA
 KEV. Off until `FLEET_LANES` names it.
+
+**Cloud security alerts.** Every 15 minutes the same lane (`run-defender
+--alerts`) reads Defender's security alerts and mails `DEFENDER_TO` when a High
+one is new, reopened, or closed in Defender. Each says whether its VM is also
+on an open attack path. One urgent Jira ticket per resource per day, closed by
+the fleet when every alert on it is closed in Defender, if `JIRA_ALLOW_CLOSE`
+allows it. Its timer is off until you turn it on.
+
+**The compromise assessment on one page.** An outside assessor's monthly slide
+deck is about 60 slides long. `run-assess` looks for it on SharePoint every
+day, read-only, and sends one email per final deck: a one-screen summary, with
+the full brief attached, counts only. It checks the deck against itself and
+sets each number beside CrowdStrike's own count now; one it can't match or
+measure is unknown, never fixed. Code scores the actions, and with
+`ASSESS_MODEL` set a no-tools model chooses the top 10, checked by code. It
+files no tickets yet. Off until `FLEET_LANES` names it
+([the assess lane](docs/lanes/assess.md)).
 
 **A tidy mailbox.** Mail the lane that owns it has read goes to Archive (CTI
 advisories after the digest, Qualys WAS scan notices after the AppSec weekly),

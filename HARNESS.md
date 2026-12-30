@@ -44,10 +44,13 @@ advisory triage's reader and judge (`cti-triage`, from the daily digest when
 `TRIAGE_ENABLED=1`; agents `triage-reader` and `triage-judge`). In 2.0 the
 personal mail rollup (`cti-mailbrief`, run by `run-mailbrief`) added a
 fourth, also with no tools: Claude haiku by default through
-`internal/modelcall`, or a local Ollama model. Every other
-lane is deterministic Go or Python. The two added in 2.2.0, the Defender for
-Cloud lane (`run-defender`) and the indicator re-check (`run-iocrecheck`),
-call no model. The single triage agent this page first
+`internal/modelcall`, or a local Ollama model. In 2.3.0 the assess lane
+(`cti-assess`, run by `run-assess`) added a fifth, no tools again and through
+the same `internal/modelcall`, only when `ASSESS_MODEL` is set: it chooses the
+month's top 10 (`internal/assess/judge`) and reads a slide the parser could not
+(`internal/assess/airead`). Every other lane is deterministic Go or Python,
+the Defender for Cloud lane (`run-defender`) and the indicator re-check
+(`run-iocrecheck`) included. The single triage agent this page first
 anticipated was superseded by those two and removed in 1.7.
 
 | Harness piece | Where it lives |
@@ -63,7 +66,7 @@ anticipated was superseded by those two and removed in 1.7.
 | Output channel that cannot be redirected | `cti-alert` (no `--to`; recipient fixed by configuration) |
 | Shared memory | `fleet-board`, `state/memory.db` through `fleet-db` |
 | Cost and quota control | `cti-budget` (gate before the beat, `record` after; rate limit vs. out of credit, see `internal/budget/classify.go`) |
-| Schema-checked model output | `internal/triage` (`cti-subjects/3`, `cti-judgement/1`), `internal/supplier`, `internal/checkin` (`cti-checkin/1`), `internal/mailbrief` (one JSON object with one of five categories; anything else is Not sorted) |
+| Schema-checked model output | `internal/triage` (`cti-subjects/3`, `cti-judgement/1`), `internal/supplier`, `internal/checkin` (`cti-checkin/1`), `internal/mailbrief` (one JSON object with one of five categories; anything else is Not sorted), `internal/assess/judge` (`cti-assess-judgement/1`; an unknown pick or an unsupported reason is dropped, and the points' order fills the gap) |
 
 This is the part most projects skip, and the fleet has it.
 

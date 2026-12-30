@@ -147,6 +147,10 @@ What each lane needs is in [docs/lanes.md](docs/lanes.md). In short:
 - `defender` needs an Entra app registration of its own with the Reader role
   on the subscriptions (or their management group), and Defender CSPM on each
   subscription: without it no attack path can show.
+- `assess` needs a SharePoint folder where an assessor leaves a monthly `.pptx`
+  deck, and read access to that site for the Graph app. It reads one deck
+  layout, so another assessor's may need changes to `internal/assess/deck`.
+  A CrowdStrike API client and a Claude login are optional.
 
 To drop a lane later, run onboard again without it, then
 `sudo cti-agent-update --for-real`, which turns its timer off.
@@ -182,6 +186,8 @@ defaults to what the fleet did before:
 | `JIRA_PRIORITY_CRITICAL` / `_HIGH` / `_MEDIUM` / `_LOW` | `00-core.env` | Your project's priority name for each of the fleet's four tiers. A tier left unset is filed without a priority, as before. `cti-jira --check` says whether each project offers each name. |
 | `JIRA_PRIORITY_RAISE` | `00-core.env` | `0` stops the fleet raising a priority it set when the finding gets worse. Default `1`. |
 | `DEFENDER_SUBSCRIPTIONS` | `defender.env` | The Azure subscriptions the Defender lane reads, comma-separated. Unset: every subscription its app can read. |
+| `DEFENDER_ALERT_MIN_SEVERITY` | `defender.env` | The lowest severity of Defender security alert to mail and ticket. Default `High`. |
+| `ASSESS_ASSESSOR` | `assess.env` | The name the compromise-assessment email gives the assessor. Default `Assessor`. |
 
 The file is where the setting goes, in `/etc/cti-agent/fleet.d/`
 ([RUNBOOK 11o](docs/guides/configuration.md#11o-settings-per-lane)). Each
@@ -280,7 +286,7 @@ Merge the release tag, not `main`, unless you want unreleased work. For
 example:
 
 ```bash
-git merge 2.2.0
+git merge 2.3.0
 ```
 
 Conflicts can only come from core files your fork changed: the selection lines

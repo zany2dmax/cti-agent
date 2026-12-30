@@ -63,6 +63,9 @@ other Microsoft 365 lanes:
 - For `defender`: an Entra app registration of its own with the Reader role
   on the subscriptions (or their management group), and Defender CSPM on each
   subscription ([docs/lanes/defender.md](docs/lanes/defender.md)).
+- For `assess`: read access for the Graph app on the assessor's SharePoint site
+  (`Sites.Selected`), and optionally a read-only CrowdStrike API client
+  ([docs/lanes/assess.md](docs/lanes/assess.md)).
 - A Claude credential, for the check-in ([step 7](#7-claude-code-for-the-check-in)),
   and for `mailbrief` unless it uses a local Ollama model.
 
@@ -196,9 +199,9 @@ What each setting means: [RUNBOOK 11m](docs/guides/configuration.md#11m-checking
 ## 7. Claude Code for the check-in
 
 Three lanes call Claude: the check-in, supplier and mailbrief. So does the
-digest when `TRIAGE_ENABLED=1` (advisory triage). Skip this step if
-`FLEET_LANES` names none of them. Without it, mailbrief lists every message
-as Not sorted, and supplier marks every request Unsure.
+digest when `TRIAGE_ENABLED=1` (advisory triage), and `assess` when
+`ASSESS_MODEL` is set. Skip this step if `FLEET_LANES` names none of them. Without it, mailbrief lists every message
+as Not sorted, and supplier marks every request Unsure, and assess ranks its top 10 by points.
 
 **Install Claude Code system-wide**, from the signed dnf repository, version
 2.1.295 or later: the check-in refuses an older one, which would ignore the

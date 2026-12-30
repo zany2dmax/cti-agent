@@ -135,17 +135,15 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   purpose), what counts as reviewed, the audience, and a read-only Prime token
   stored with the other secrets. Issue keys and titles can name internal
   projects, so the report goes only to its configured audience.
-- **A compromise-assessment cross-check (research).** A consulting firm sends
-  a draft assessment before a recurring review meeting. The useful lane is a
-  pre-meeting brief that checks the report's claims against what the fleet
-  already knows: scan coverage and open exploited CVEs, domain and
-  mail-authentication posture, web-application findings and patch status.
-  Research first how it arrives (an encrypted PDF with the password in a
-  second email, so a person or a local tool reads it, never the mailbox
-  lane), whether its tables can be read reliably, and which questions come up
-  every time. Never put the report in a tracked file; the brief names no hosts
-  or users.
-- **A Defender for Cloud attack-path lane.**
+- **The assess lane, the rest of it.** 2.3.0 mails the monthly
+  compromise-assessment deck and checks its numbers against CrowdStrike. Next:
+  file the top 10 as Jira tickets, a lane health report (decks not read in
+  full, findings no source could check), prune old decks and findings, and try
+  a failed summary-only send again. *Maybe:* read Identity Protection, which
+  has no live source yet, and check the deck against what the fleet already
+  knows (scan coverage, open exploited CVEs, domain and web findings). The
+  email never names a host or a user, and the deck never goes in a tracked
+  file.
 - **Domains: what the mail gateway can't see.** A null MX on a domain whose MX
   is not on Proofpoint (Microsoft 365, GoDaddy, others) is still not checked,
   since its mail never passes the gateway: a Graph or Exchange message trace,
@@ -191,7 +189,7 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   drops dozens of readers and moves 77 lines out of the example core file, so
   it needs an installer step that moves those settings on existing boxes.
 - **Split the repo: a base fleet, and lanes you pick (2026-12-07).** One repo
-  holds the base and all 13 lanes, so a box that wants one or two lanes
+  holds the base and all 14 lanes, so a box that wants one or two lanes
   downloads, builds and installs every lane's code, and each new lane makes
   that bigger. Instead: a base repo with the orchestrator, the wrappers,
   `cti-mailer`, the installer, doctor, onboard, `fleet-config`, the shared

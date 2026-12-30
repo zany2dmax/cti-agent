@@ -149,7 +149,8 @@ flowchart TB
         SHEET["Network team's subnet sheet<br/>+ Qualys scans and schedules"]
         SUPMAIL["Supplier requests<br/>shared mailbox"]
         PROTON["Proton Mail (Bridge)<br/>one person's mailbox, loopback"]
-        AZURE["Microsoft Azure<br/>Defender for Cloud attack paths<br/>(Resource Graph, read-only)"]
+        AZURE["Microsoft Azure<br/>Defender attack paths and alerts<br/>(Resource Graph, read-only)"]
+        DECK["Outside assessor's monthly deck<br/>SharePoint folder, read-only"]
     end
 
     subgraph LANES["Executor lanes — on timers, deterministic, cannot talk to a human"]
@@ -165,7 +166,8 @@ flowchart TB
         PINTAKE["Proton intake<br/>05:45"]
         MAILBRIEF["personal mail rollup<br/>07:00"]
         MAILCLEAN["personal mail cleanup<br/>06:30"]
-        DEFENDER["cloud attack paths<br/>every 4 hours"]
+        DEFENDER["cloud attack paths, every 4 hours<br/>security alerts, every 15 minutes"]
+        ASSESS["compromise assessment<br/>daily look, monthly email"]
     end
 
     subgraph GO["Shared Go packages — the lanes' toolbox"]
@@ -184,7 +186,7 @@ flowchart TB
 
     subgraph OUT["Outputs"]
         EMAIL["Security DL<br/>the morning brief"]
-        TICKET["Jira<br/>one ticket per confirmed exposure<br/>+ DNS lock-down + network sheet tickets<br/>+ supplier Kanban items<br/>+ one per Defender attack path"]
+        TICKET["Jira<br/>one ticket per confirmed exposure<br/>+ DNS lock-down + network sheet tickets<br/>+ supplier Kanban items<br/>+ Defender attack paths and alerts"]
         APPDEV["App Dev<br/>the AppSec report"]
         APPOWN["Application owners<br/>their scanner report, by email"]
         PERSONAL["Mailbox owner<br/>personal rollup"]
@@ -209,6 +211,8 @@ flowchart TB
     PROTON --> MAILBRIEF
     PROTON --> MAILCLEAN
     AZURE --> DEFENDER
+    DECK --> ASSESS
+    FALCON --> ASSESS
     MAILBRIEF --> PERSONAL
     LANES --> GO
     DIGEST --> EMAIL
@@ -224,6 +228,7 @@ flowchart TB
     PT --> EMAIL
     DEFENDER --> EMAIL
     DEFENDER --> TICKET
+    ASSESS --> EMAIL
     LANES --> STATE
     STATE <--> ORCH2
     ORCH2 -->|"escalate only"| EMAIL
@@ -235,8 +240,8 @@ flowchart TB
     classDef out    fill:#e0d6f2,stroke:#4e2f85,stroke-width:2px,color:#1d1133
     classDef orch   fill:#fadfc0,stroke:#9a4a08,stroke-width:3px,color:#3a1c02
     classDef store  fill:#e7e1cf,stroke:#6f6134,stroke-width:2px,color:#2a2410
-    class MBX,FEEDS,NVD,QUALYS,DAST,DNSREG,MSRC,FALCON,SHEET,SUPMAIL,PROTON,AZURE source
-    class DIGEST,SCOUT,PT,CLEAN,OWNERS,SUPP,APPSEC,DOMS,VMSCAN,PINTAKE,MAILBRIEF,MAILCLEAN,DEFENDER lane
+    class MBX,FEEDS,NVD,QUALYS,DAST,DNSREG,MSRC,FALCON,SHEET,SUPMAIL,PROTON,AZURE,DECK source
+    class DIGEST,SCOUT,PT,CLEAN,OWNERS,SUPP,APPSEC,DOMS,VMSCAN,PINTAKE,MAILBRIEF,MAILCLEAN,DEFENDER,ASSESS lane
     class P1,P2,P3,P4,P5,P6,P7,P8,P9,P10 pkg
     class EMAIL,TICKET,APPDEV,APPOWN,PERSONAL out
     class ORCH2 orch
@@ -319,6 +324,13 @@ is the join across them; the rest report on their own.
   each new request's form and text (never the tax or bank attachments), judged
   by a no-tools model and checked in code, which can only move an answer toward
   Unsure. Each Yes or Unsure becomes an item on the security team's board
+- **What did the outside assessor find, and is it still true?** — the assess
+  lane: the monthly compromise-assessment deck on one page, each number beside
+  what CrowdStrike says now, and the ten things to do first. Counts only, and
+  what no source can check is said to be unknown
+- **Is something happening in the cloud right now?** — `run-defender --alerts`,
+  every 15 minutes: Defender for Cloud's High security alerts, mailed and
+  ticketed when new, and whether the VM is also on an open attack path
 - **Can somebody impersonate us, or take a domain from us?** — the weekly
   domains check: registrar state (expiry, transfer lock, a domain leaving the
   account), dangling CNAMEs, certificates, and whether each domain's mail
@@ -367,7 +379,8 @@ they forbid is.
 
 Separately, the components that read hostile input — advisory text, which
 arrives at a published address anyone can write to, supplier requests from
-outside senders, and the personal mail the rollup sorts — run with **no tools at all**, no fleet secrets in their
+outside senders, the personal mail the rollup sorts, and an outside
+assessor's slides — run with **no tools at all**, no fleet secrets in their
 environment and an empty home directory. Each is handed one file and writes one
 JSON object, and code checks it before it reaches anyone: triage's reader is
 checked back against the advisory, and triage's judge never sees the advisory,
@@ -470,8 +483,8 @@ sensitivity](docs/guides/operations.md#13-report-sensitivity).
 | `cti-alert` | systemd `OnFailure=`, and `run-appscan` | Makes a failed unit loud. Always exits 0 — a non-zero exit would mark the *alerter* failed and make `systemctl --failed` misleading |
 | `cti-appscan` | `run-appscan`, weekly | The application-security report for the developers, from the DAST scanner's own completion emails, with the KnowledgeBase fix for each finding. Labels every count *authenticated* or *unauthenticated* scan, because a zero from a scan that never logged in is not the same number. Raises a fault only when a configured credential **failed**, or a scan did not finish. Files no tickets by default: owners get their results by email (`cti-appreport`, `cti-mailer --lane owner`). With `WAS_TICKETS=1` it also writes one ticket per application for `cti-jira --appscan-tickets`, assigned to the owner in `owners.db`, with watchers |
 | `cti-vmscan` | `run-vmscan`, weekly | The Qualys VM scan report. Which scans ran comes from the Qualys API (with each scan's Asset Groups), which should have from every active scan schedule, and host counts from each scan's "Scan Results" notice, matched by scan reference; a scan whose notice was lost is still reported. A schedule that launched nothing is the first thing it says. Then the coverage check: the network team's subnet spreadsheet (read over Graph) against the Asset Groups targeted, by address, with a CSV worksheet. `--fixes-out` writes the sheet's corrections for `cti-jira --vmscan-fixes`, and `--stamp-ticket` names that ticket in the email. Sends nothing itself |
-| `cti-defender` | `run-defender`, every 4 hours | Defender for Cloud attack paths from Azure Resource Graph, read-only, as its own app registration with the Reader role: the exposed VM, its open port and source, its OS, power state and owner tag, and one line per vulnerable package with its CVEs on KEV. Keeps its own first seen (Azure has none) and writes a report only when a path is new, reopened, worse or closed; `--commit-state` after the send records it. `--tickets-out` lists the paths for `cti-jira --defender-paths`, and `--stamp-tickets` names each path's ticket in the email. Sends nothing itself |
-| `cti-assess` | `run-assess`, daily | The monthly compromise-assessment deck: lists the assessor's SharePoint folder (read-only, the fleet's Graph app with Sites.Selected), picks the newest final .pptx that is new or changed by eTag, parses it from the slide XML (trend tables, lettered findings, severity and NEW/RESOLVED tags, counts), checks it against itself (printed changes, "Five (7)"), asks a model only about slides it could not read (`ASSESS_MODEL`, marked read by AI), sets each number beside CrowdStrike's own count now (read-only, `internal/falcon`; optional, and a failure never stops the email), scores the findings, has a no-tools model choose and order the top list from the best 40 with code checking its answer (`internal/assess/judge`; the points' order stands without it), and renders the executive summary and the full brief, counts only. `--commit-state` after the send records the deck as mailed. Sends nothing itself |
+| `cti-defender` | `run-defender`, every 4 hours; `run-defender --alerts`, every 15 minutes | Defender for Cloud attack paths from Azure Resource Graph, read-only, as its own app registration with the Reader role: the exposed VM, its open port and source, its OS, power state and owner tag, and one line per vulnerable package with its CVEs on KEV. Keeps its own first seen (Azure has none) and writes a report only when a path is new, reopened, worse or closed; `--commit-state` after the send records it. `--tickets-out` lists the paths for `cti-jira --defender-paths`, and `--stamp-tickets` names each path's ticket in the email. With `--alerts` it reads Defender's security alerts instead, reports a High one that is new, reopened or closed there, and lists them for `cti-jira --defender-alerts`. Sends nothing itself |
+| `cti-assess` | `run-assess`, daily | The monthly compromise-assessment deck: lists the assessor's SharePoint folder (read-only, the fleet's Graph app with Sites.Selected), picks the newest final .pptx that is new or changed by content tag, parses it from the slide XML (trend tables, lettered findings, severity and NEW/RESOLVED tags, counts), checks it against itself (printed changes, "Five (7)"), asks a model only about slides it could not read (`ASSESS_MODEL`, marked read by AI), sets each number beside CrowdStrike's own count now (read-only, `internal/falcon`; optional, and a failure never stops the email), scores the findings, has a no-tools model choose and order the top list from the best 40 with code checking its answer (`internal/assess/judge`; the points' order stands without it), and renders the executive summary and the full brief, counts only. `--commit-state` after the send records the deck as mailed. Sends nothing itself |
 | `cti-supplier` | `run-supplier`, daily | The supplier-request lane: finds new requests in the shared mailbox (address in To or Cc), reads each one's form (an `.xlsx`; never the tax or bank attachments) and message text, and after a no-tools model has judged each, checks the answer in code (it can only move toward Unsure), files a Kanban item for each Yes or Unsure, and writes one digest. Sends nothing itself; chained to `cti-mailer --lane supplier` |
 | `cti-appreport` | `run-appowners`, daily; `run-appscan` when `WAS_TICKETS=1` and `WAS_ATTACH_REPORT=1`; by hand to test | Fetches the DAST scanner's own per-application report (Qualys WAS: create, poll, download, delete) for the daily owner emails, or as a zip for `cti-jira --appscan-reports` to attach. Writes files only; the report carries the scan account's session cookies, so it is `0600` and deleted after attaching. The scanner is chosen by `APPSCAN_REPORT_PROVIDER` through `appscan.ReportFetcher` |
 | `cti-domains` | `run-domains`, weekly | The domains check: registrar (read-only GoDaddy token, never auth codes), DNS, web, verified TLS, and mail posture by role, diffed against last week's state. Sends nothing; chained to `cti-mailer --lane dom`. `--actions-out` writes the DNS changes for `cti-jira --domains-actions` |
@@ -592,7 +605,7 @@ cmd/cti-agent/                 the agent: mailbox -> CVEs -> scanner -> markdown
 cmd/cti-alert/                 failure alerter, invoked by systemd OnFailure=
 cmd/cti-appscan/               weekly application-security report from DAST email
 cmd/cti-vmscan/                weekly Qualys VM scan report: every scheduled scan, and coverage by address
-cmd/cti-defender/              Defender for Cloud attack paths from Azure, read-only; email when a path changes
+cmd/cti-defender/              Defender for Cloud attack paths and security alerts from Azure, read-only; email when one changes
 cmd/cti-assess/                the monthly compromise-assessment deck from SharePoint, read-only; one email per final deck
 cmd/cti-supplier/              supplier-request lane: find, judge, file Kanban items, digest
 cmd/cti-appreport/             the scanner's own per-application report, for the owner emails
@@ -662,9 +675,9 @@ internal/attribution/          the FLEET_ATTRIBUTION / FLEET_REPO_URL credit lin
 internal/report/               markdown report writer, hostname redaction
 internal/triage/               advisory triage: extractor, reader and judge checks, Falcon lookups, the brief section
 internal/iocrecheck/           looks recent advisories' indicators up in Falcon again (cti-falcon --recheck); no model
-internal/defender/             Defender for Cloud: attack paths from Resource Graph (join, state, email) and notification parsing
+internal/defender/             Defender for Cloud: attack paths and alerts from Resource Graph (join, state, email) and notification parsing
 internal/azure/                read-only Azure client: app-only token and Resource Graph queries
-internal/assess/source/        the assessment deck's folder on SharePoint: newest final deck by eTag, the record of decks mailed
+internal/assess/source/        the assessment deck's folder on SharePoint: newest final deck by content tag, the record of decks mailed
 internal/assess/deck/          the assessment .pptx parser: trend tables, lettered findings, tags, counts (slide XML, no extraction)
 internal/assess/decktest/      invented assessment decks for tests
 internal/assess/validate/      the deck checked against itself: printed changes, "Five (7)", totals

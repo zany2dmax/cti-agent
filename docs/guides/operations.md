@@ -250,7 +250,7 @@ no detections remain", "no change - no comment", "not re-checked: the scanner
 lookup failed") - with tickets closed in the last 30 days below, the
 domains lane's lock-down ticket ([11g](../lanes/domains.md#3b-what-the-report-contains-and-the-lock-down-ticket)),
 the VM scan lane's spreadsheet ticket, the supplier-request items and the
-Defender attack-path tickets (each kept current by its own lane). The weekly shows the same list from
+Defender attack-path and alert tickets (each kept current by its own lane). The weekly shows the same list from
 the newest daily, headed "as the latest daily re-checked them". When the scanner
 cannot be loaded nothing is re-checked, and the daily lists every ticket anyway,
 headed "not re-checked against the scanner this run".

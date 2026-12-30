@@ -459,15 +459,17 @@ The orchestrator's heartbeat does the work that actually needs judgment:
 chasing an `UNKNOWN` nobody resolved, noticing a Sev5 that's been open eleven
 days, correlating scout backlog, spotting that a timer got disabled.
 
-Three lanes now ask a model for a judgement inside their report: the supplier
+Four lanes now ask a model for a judgement inside their report: the supplier
 lane (is this supplier critical?), advisory triage (does this advisory
-concern us?) and the personal mail rollup (which of these needs me?). None
+concern us?), the personal mail rollup (which of these needs me?) and the
+assess lane (which ten findings come first?). None
 breaks the rule, because in each the model's absence has a defined, safe
 result and the report goes out without it. A supplier digest
 with the model down marks every request Unsure and sends them all to a person;
 a Daily Brief with triage down says FLEET ADVISORIES did not run and carries
 everything else; a rollup with the model down lists every message as Not
-sorted and still goes out. The model can add to a report. It can never be the reason one
+sorted and still goes out; an assessment with the model down ranks its top 10
+by points and says so. The model can add to a report. It can never be the reason one
 does not arrive.
 
 This split is the single most important thing in the architecture, and it is a

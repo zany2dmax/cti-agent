@@ -25,6 +25,8 @@ A threat model that claims controls it does not have is worse than none.
 - [The audit trail](#the-audit-trail)
 - [Transport security (outbound calls)](#transport-security-outbound-calls)
 - [Microsoft Graph permissions](#microsoft-graph-permissions)
+- [Azure: the Defender for Cloud lane](#azure-the-defender-for-cloud-lane)
+- [The assess lane: an outside deck and a model with no tools](#the-assess-lane-an-outside-deck-and-a-model-with-no-tools)
 - [The send gate](#the-send-gate)
 - [Autonomy gates](#autonomy-gates)
 - [The org pack: notes the beat reads](#the-org-pack-notes-the-beat-reads)
@@ -86,6 +88,7 @@ degrees differ:
 | Vendor wrap-up pages (Qualys blog, BleepingComputer) | public internet, or a copy the operator saved in a browser and dropped into `inbox/patchtuesday/YYYY-MM/` | **untrusted** | fetched over HTTPS or read from the drop folder, parsed, escaped. A saved copy is the same third-party HTML, not operator-trusted input |
 | NVD, EPSS, CISA KEV | public internet | **untrusted but reputable** | parsed as JSON, values escaped |
 | Qualys API responses | our scanner, over the network | **semi-trusted** | XML parsed; host names treated as sensitive output |
+| The assessor's slide deck (the assess lane) | an outside firm, through SharePoint | **untrusted** | parsed as XML from the zip with size caps, never opened or run; counts only are mailed, escaped; a model that reads it has no tools ([below](#the-assess-lane-an-outside-deck-and-a-model-with-no-tools)) |
 | Microsoft Graph responses | our tenant | **semi-trusted** | message bodies are third-party content and stay untrusted |
 | The settings files (`/etc/cti-agent/fleet.d/`) | the operator | **trusted** | root-owned; whoever can write them already controls the process. They hold no secret |
 | The org pack (`org/` or `/etc/cti-agent/org/`) | the operator, or the fork's owner | **trusted, and checked** | it steers the beat, so the install refuses one that isn't root-owned and writable by root only (below, The org pack) |
@@ -946,14 +949,14 @@ only reads what Bridge serves over IMAP.
 
 ## Microsoft Graph permissions
 
-Application permissions, each optional except the first. The first three are mail; the fourth is for one lane only:
+Application permissions, each optional except the first. The first three are mail; the fourth is for two lanes only:
 
 | Permission | Needed by | Notes |
 |---|---|---|
 | `Mail.Read` | reading the CTI mailbox | not needed if you grant `Mail.ReadWrite`, which supersedes it |
 | `Mail.Send` | sending digests and alerts | required by `cti-mailer --check`; omit only if you want markdown reports and nothing else |
 | `Mail.ReadWrite` | mailbox cleanup only | omit if you are not running that lane |
-| `Sites.Selected` | the VM scan report's coverage check only | read access to ONE file (the network spreadsheet) through a per-site grant; omit and the check reports that it did not run. `Files.Read.All` or `Sites.Read.All` also work and are tenant-wide, so prefer the narrow one |
+| `Sites.Selected` | the VM scan report's coverage check, and the assess lane | read access to the sites granted one by one: the lanes read ONE file (the network spreadsheet) and one folder (the assessor's decks). The grant itself covers the whole site, so grant a site that holds little else. Omit it and the coverage check reports that it did not run, and the assess lane fails. `Files.Read.All` or `Sites.Read.All` also work and are tenant-wide, so prefer the narrow one |
 
 **Application permissions are tenant-wide by default.** `Mail.Send` means the
 app can send as any mailbox in the tenant; `Mail.ReadWrite` means it can read
@@ -989,12 +992,61 @@ people skip, and an unused permission is standing risk with no benefit.
 as its own Entra app registration, not the Graph app, with the Reader role
 on the subscriptions (or their management group) and nothing more. Its
 client ID and secret are `DEFENDER_CLIENT_ID` and `DEFENDER_CLIENT_SECRET`,
-systemd credentials like every other secret, and only the Defender unit
+systemd credentials like every other secret, and only the Defender units
 and the daily credential check (`cti-defender --check`) import them. `internal/azure` makes two kinds of request: the token, and
 Resource Graph queries, which only read. Nothing in the codebase writes to
 Azure. Each path's VM, port and package names come from Azure and are
-escaped in the email like every other third-party string. The only write is
-the path's Jira ticket, behind `JIRA_ALLOW_CREATE`.
+escaped in the email like every other third-party string. The only writes are
+Jira tickets, behind `JIRA_ALLOW_CREATE`.
+
+**Security alerts are written in part by an attacker.** `run-defender --alerts`
+reads alerts whose entities (addresses, accounts, process names) can carry an
+attacker's text. All of it is escaped, addresses are defanged, and the portal
+link is a link only when its host is `portal.azure.com`. Microsoft masks an
+alert's sensitive details from this app, and the lane does not ask for more
+access to see them. The fleet closes an alert's ticket only when a person has
+resolved or dismissed every alert on it in Defender and the project is in
+`JIRA_ALLOW_CLOSE`; an alert that stops being returned closes nothing.
+
+---
+
+## The assess lane: an outside deck and a model with no tools
+
+`cti-assess` reads a compromise-assessment deck that an outside firm leaves on
+SharePoint. The deck is confidential (it says where the organisation is weak)
+and untrusted (its text is someone else's).
+
+**Read-only.** It lists one folder and downloads one deck through the fleet's
+Graph app, and reads counts from CrowdStrike with the same Read-only client as
+triage. It writes nothing to either, and files no tickets. A folder listing
+follows a next link only to Graph itself.
+
+**The deck stays on the box.** It and its parsed findings are kept in
+`state/assess/` (mode 0600), and nothing deletes them yet. The email and the
+attached brief carry counts only: quoted names and domain names in a finding
+are replaced. They go only to `ASSESS_TO` through its own allowlist, with no
+fallback.
+
+**A `.pptx` is a zip, and is treated as hostile.** The parser reads slide XML
+only, with a cap on the file, on each part and on the total unpacked, so a zip
+bomb is refused. Nothing in the deck is opened, run or followed.
+
+**The model sees little and decides less.** It is off unless `ASSESS_MODEL` is
+set. It has no tools and none of the lane's secrets. To choose the top list it
+sees counts, severities and short summaries, never a host or user name, with
+the deck's text marked as data. To read a slide the parser could not, it sees
+that finding's own text as it is on the slide, names included. Code then
+checks the answer:
+
+- a pick that is not one of the candidates is dropped;
+- a reason is removed when it cites no fact of its own, holds a number that is
+  not in its facts, or says something is compromised or safe;
+- compromised passwords and suspicious inbox rules are in the list whatever
+  the model says;
+- an item read from a slide is kept only when its text is on that slide.
+
+So the worst a hostile line in the deck can do is cost a month its AI ranking,
+or reorder ten actions in an email that also shows the order by points.
 
 ---
 
@@ -1029,7 +1081,8 @@ refuses to combine with `--lane`, `--to` or `--to-operator`. It cannot widen
 who receives a report; it can only narrow it to one person.
 
 The runners' `--to-dev` (`run-digest`, `run-patchtuesday`, `run-appscan`,
-`run-appowners`, `run-domains`, `run-vmscan`, `run-supplier`) routes their send through that same path and otherwise runs as
+`run-appowners`, `run-domains`, `run-vmscan`, `run-supplier`, `run-defender`,
+`run-assess`) routes their send through that same path and otherwise runs as
 a dry run - no Jira writes, no sent record, no baseline, no board line - so a
 test cannot make the real send skip as "already sent". `cti-alert --to-dev`
 mails `FLEET_DEV_EMAIL` instead of the operator and posts nothing to the board

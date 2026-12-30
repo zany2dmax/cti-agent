@@ -99,6 +99,7 @@ lane is declared in.
 - [The proton lane](docs/lanes/proton.md)
 - [The personal mail lanes](docs/lanes/mailbrief.md)
 - [The defender lane](docs/lanes/defender.md)
+- [The assess lane](docs/lanes/assess.md)
 - [The lane manifest](docs/lane-manifest.md)
 
 <!-- include: docs/lanes/appscan.md -->
@@ -109,6 +110,7 @@ lane is declared in.
 <!-- include: docs/lanes/proton.md -->
 <!-- include: docs/lanes/mailbrief.md -->
 <!-- include: docs/lanes/defender.md -->
+<!-- include: docs/lanes/assess.md -->
 <!-- include: docs/lane-manifest.md -->
 
 ## Part VI. Running it
