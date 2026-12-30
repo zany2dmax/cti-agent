@@ -42,7 +42,7 @@ func HTML(in Input) string {
 	var b strings.Builder
 	title := fmt.Sprintf("Compromise assessment, %s: executive summary", in.month())
 	sub := fmt.Sprintf("%s deck of %s. Data pulled %s, compared with %s.", in.assessor(), short(d.ReportDate), short(d.CurrentPull), short(d.PreviousPull))
-	emailkit.Open(&b, title, in.Org, title, sub)
+	emailkit.Open(&b, title, in.Org, strings.ToUpper(title), sub)
 
 	risk := d.RiskLevel
 	if risk == "" {
@@ -127,13 +127,28 @@ func HTML(in Input) string {
 
 	emailkit.Section(&b, "This month's top "+fmt.Sprint(in.TopN)+" (preview)", emailkit.Navy)
 	rows = nil
-	for i, c := range top(in) {
-		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.Summary), esc(c.IDs(maxIDs)), esc(now(in, c)), "not filed"})
+	ls := topList(in)
+	for i, p := range ls.places {
+		what := esc(p.c.Summary)
+		if p.reason != "" {
+			what += "<br><span style=\"color:" + emailkit.Muted + "\">Why: " + esc(p.reason) + "</span>"
+		}
+		r := []string{fmt.Sprint(i + 1), what, esc(p.c.IDs(maxIDs)), esc(now(in, p.c)), "not filed"}
+		if in.Choice != nil {
+			r = append(r[:4], fmt.Sprint(p.score), "not filed")
+		}
+		rows = append(rows, r)
 	}
 	if len(rows) > 0 {
-		table(&b, []string{"#", "Action", "IDs", "CrowdStrike now", "Ticket"}, rows)
+		head := []string{"#", "Action", "IDs", "CrowdStrike now", "Ticket"}
+		if in.Choice != nil {
+			head = append(head[:4], "Place by points", "Ticket")
+		}
+		table(&b, head, rows)
 	}
-	emailkit.Item(&b, "Related findings are one action. Ranked by the code score (severity, exposure, signs of compromise). Tickets are not filed yet.")
+	for _, l := range ls.lines(in, false) {
+		emailkit.Item(&b, esc(l))
+	}
 	if in.Prev == nil {
 		emailkit.Item(&b, "Last month's ten: none (first month).")
 	}
@@ -219,12 +234,22 @@ func Text(in Input) string {
 		fmt.Fprintf(&b, "  - %s (%s): %s%s; rating %s; ticket —\n", l.Label, l.Key, count(l.Count), delta(l.Delta), rating(l.Severity))
 	}
 	fmt.Fprintf(&b, "\nTHIS MONTH'S TOP %d (PREVIEW, NOT FILED)\n", in.TopN)
-	for i, c := range top(in) {
+	ls := topList(in)
+	for i, p := range ls.places {
 		at := ""
 		if in.Live != nil {
-			at = "; CrowdStrike now: " + now(in, c)
+			at = "; CrowdStrike now: " + now(in, p.c)
 		}
-		fmt.Fprintf(&b, "  %2d. %s [%s]%s\n", i+1, c.Summary, c.IDs(maxIDs), at)
+		if in.Choice != nil {
+			at += fmt.Sprintf("; place by points: %d", p.score)
+		}
+		fmt.Fprintf(&b, "  %2d. %s [%s]%s\n", i+1, p.c.Summary, p.c.IDs(maxIDs), at)
+		if p.reason != "" {
+			fmt.Fprintf(&b, "      Why: %s\n", p.reason)
+		}
+	}
+	for _, l := range ls.lines(in, false) {
+		b.WriteString("  " + l + "\n")
 	}
 	if in.Prev == nil {
 		b.WriteString("  Last month's ten: none (first month).\n")

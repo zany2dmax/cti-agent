@@ -144,8 +144,18 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   Findings are matched to rules by wording, never by the count, and one that
   fits no rule, or two alike, is "not matched". A stale check, a pass that
   looked at nothing and a rule that is no longer listed are "not measured" or
-  "not matched", never fixed. CrowdStrike failing never stops the email. With `ASSESS_MODEL` set, a
-  finding slide the parser could not read goes to the model, and only items
+  "not matched", never fixed. CrowdStrike failing never stops the email. **The top 10 is
+  chosen by AI, checked by code.** Points (severity, exposure, signs of
+  compromise, known-exploited vulnerabilities) pick the 40 best actions; with
+  `ASSESS_MODEL` set, a model with no tools chooses and orders the ten from
+  counts alone, with a reason that must cite its facts. Code drops unknown
+  picks and reasons whose numbers are not in those facts, and compromised
+  passwords and suspicious inbox rules are always in. The email shows each
+  action's place by points and what points alone would have had. With no
+  model, or when it fails or refuses, the points' order stands and the email
+  says so. An action CrowdStrike reads as fully clear is left out, and named.
+  The same setting lets the model read a
+  finding slide the parser could not, and only items
   whose text is in the slide are kept, marked "read by AI". Counts only:
   summaries replace quoted names and domain names. The deck and its parsed
   findings stay in `state/assess/` (0600). No tickets yet; the top 10 says

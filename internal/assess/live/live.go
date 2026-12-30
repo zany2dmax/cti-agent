@@ -17,11 +17,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
-	"unicode"
 
+	"github.com/zany2dmax/cti-agent/internal/assess/deck"
 	"github.com/zany2dmax/cti-agent/internal/falcon"
 	"github.com/zany2dmax/cti-agent/internal/safelog"
 )
@@ -177,6 +176,9 @@ func (r *Result) Tally() map[State]int {
 	return out
 }
 
+// NoneLeft is Now's answer when every number was read and all are clear.
+const NoneLeft = "none left"
+
 // Now says where a group of findings stands: "still open" when any still
 // fails, "none left" only when every number was read and all are clear.
 func (r *Result) Now(ids []string) string {
@@ -209,24 +211,13 @@ func (r *Result) Now(ids []string) string {
 	case blind > 0:
 		return "not measured"
 	case clear > 0:
-		return "none left"
+		return NoneLeft
 	}
 	return "—"
 }
 
 // plain is a rule's name on one line, without control or direction characters.
-func plain(s string) string {
-	s = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case !unicode.IsPrint(r):
-			return -1
-		}
-		return r
-	}, s)
-	return safelog.LineMax(strings.Join(strings.Fields(s), " "), 200)
-}
+func plain(s string) string { return safelog.LineMax(deck.OneLine(s), 200) }
 
 // reason is why a read failed, in fixed words: an error's own text can hold
 // addresses and whatever the API sent.

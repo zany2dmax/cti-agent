@@ -28,7 +28,7 @@ func Brief(in Input) string {
 	title := fmt.Sprintf("Compromise assessment, %s: full brief", in.month())
 	sub := fmt.Sprintf("%s. %s deck of %s; data pulled %s, compared with %s.", in.FileName, in.assessor(), short(d.ReportDate),
 		short(d.CurrentPull), short(d.PreviousPull))
-	emailkit.Open(&b, title, in.Org, title, sub)
+	emailkit.Open(&b, title, in.Org, strings.ToUpper(title), sub)
 	risk := d.RiskLevel
 	if risk == "" {
 		risk = "not read"
@@ -37,12 +37,18 @@ func Brief(in Input) string {
 		esc(risk), len(d.Areas), len(d.Sections), d.Slides, esc(namesNote)))
 
 	emailkit.BodyOpen(&b)
-	emailkit.Section(&b, fmt.Sprintf("Top %d preview, by code score", in.TopN), emailkit.Navy)
 	var rows [][]string
-	for i, c := range top(in) {
+	choiceTable(&b, in)
+	emailkit.Section(&b, fmt.Sprintf("Top %d preview, by points", in.TopN), emailkit.Navy)
+	for i, c := range byPoints(in) {
 		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.IDs(0)), esc(c.Summary), fmt.Sprint(c.Score), esc(strings.Join(c.Reasons, ", ")), esc(now(in, c)), "not filed"})
 	}
 	table(&b, []string{"#", "IDs", "Action", "Score", "Why", "CrowdStrike now", "Ticket"}, rows)
+	if in.Choice == nil {
+		for _, l := range topList(in).lines(in, true) {
+			emailkit.Item(&b, esc(l))
+		}
+	}
 
 	emailkit.Section(&b, "Possible signs of compromise", emailkit.Red.Fg)
 	rows = nil

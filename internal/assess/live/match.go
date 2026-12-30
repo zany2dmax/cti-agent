@@ -429,6 +429,9 @@ func claimsOf(s deck.Section, it deck.Item, split bool) (cs []claim) {
 	if len(cs) == 0 {
 		k := base
 		k.n = it.Count
+		// One rule is read for the whole finding, so any other number in it is not.
+		stated := len(deck.Counts(text))
+		k.skipped = stated > 1 || it.Count == nil && stated > 0
 		k.say(first)
 		cs = []claim{k}
 	}

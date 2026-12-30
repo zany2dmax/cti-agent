@@ -16,7 +16,9 @@
 // (internal/assess/validate), asks the model about any slide the parser could
 // not read (ASSESS_MODEL; unset means none is asked), sets each number beside
 // what CrowdStrike says now (internal/assess/live), scores the findings
-// (internal/assess/rank) and renders the email (internal/assess/render).
+// (internal/assess/rank), has the model choose the top list from the best of
+// them (internal/assess/judge; without ASSESS_MODEL, or when it fails, the
+// score's order stands) and renders the email (internal/assess/render).
 // CrowdStrike failing, or not being set up, never stops the email: it says
 // which numbers were not checked and why.
 //
@@ -45,6 +47,7 @@ import (
 
 	"github.com/zany2dmax/cti-agent/internal/assess/airead"
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
+	"github.com/zany2dmax/cti-agent/internal/assess/judge"
 	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/render"
@@ -202,6 +205,11 @@ func doCheck(ctx context.Context, o options) int {
 	if bad := checkFalcon(ctx); bad != "" {
 		return die("CrowdStrike cannot be read (%s) - a run would still mail, and say what was not checked", bad)
 	}
+	if o.model == "" {
+		logf("ranking: ASSESS_MODEL is not set - a run would rank by points alone")
+	} else {
+		logf("ranking: a run would ask the model %s", safelog.LineMax(o.model, 60))
+	}
 	logf("check OK")
 	return exitOK
 }
@@ -287,6 +295,8 @@ func doReport(ctx context.Context, o options) int {
 	compared, why := compare(ctx, d, now)
 	problems := validate.Check(d)
 	cs, leads := rank.Rank(d)
+	cs = withReadings(cs, compared)
+	choice, choiceWhy := choose(ctx, o, d, cs, compared)
 
 	if o.file == "" {
 		findings = "findings-" + pk.Deck.ID + ".json"
@@ -297,7 +307,7 @@ func doReport(ctx context.Context, o options) int {
 
 	org := emailkit.Org()
 	in := render.Input{Deck: d, Prev: prev, Problems: problems, Candidates: cs, Leads: leads, TopN: o.topN,
-		Live: compared, LiveWhy: why,
+		Live: compared, LiveWhy: why, Choice: choice, ChoiceWhy: choiceWhy,
 		FileName: name, Assessor: o.assessor, Org: org, Generated: now,
 		Credit:     emailkit.Credit(org, "cti-assess", "cti-agent assess lane"),
 		CreditText: emailkit.CreditText(org, "cti-assess", "cti-agent assess lane")}
@@ -426,14 +436,65 @@ func fillByAI(ctx context.Context, o options, d *deck.Deck) (airead.Result, bool
 	if !needed {
 		return airead.Result{}, false
 	}
-	bin, err := modelcall.FindTrusted(os.Getenv("CLAUDE_BIN"))
+	mc, err := newModel(o.model, airead.Instructions, 90*time.Second)
 	if err != nil {
 		logf("WARNING: ai: no trusted claude CLI (%s) - the unread slides stay unread", safelog.Line(err.Error()))
 		return airead.Result{}, false
 	}
-	mc := modelcall.ModelCall{Bin: bin, Model: o.model, ModelVar: "ASSESS_MODEL", Instructions: airead.Instructions,
-		Timeout: 90 * time.Second, MaxInput: 32 << 10}
 	return airead.Fill(ctx, mc, d), true
+}
+
+// newModel is one locked-down model call; tests put a fake here.
+var newModel = func(model, instructions string, timeout time.Duration) (judge.Runner, error) {
+	bin, err := modelcall.FindTrusted(os.Getenv("CLAUDE_BIN"))
+	if err != nil {
+		return nil, err
+	}
+	return modelcall.ModelCall{Bin: bin, Model: model, ModelVar: "ASSESS_MODEL", Instructions: instructions,
+		Timeout: timeout, MaxInput: 32 << 10}, nil
+}
+
+// withReadings adds to the points what only CrowdStrike knows.
+func withReadings(cs []rank.Candidate, r *live.Result) []rank.Candidate {
+	if r == nil || r.Vulns == nil {
+		return cs
+	}
+	return rank.WithExploited(cs, r.Vulns.KEV)
+}
+
+// chooseTime bounds the ranking call: past it the points' order stands.
+const chooseTime = 2 * time.Minute
+
+// choose has the model choose the top list, or says in words fit for the
+// email why the points' order stands. It never stops the email.
+func choose(ctx context.Context, o options, d deck.Deck, cs []rank.Candidate, r *live.Result) (*judge.Choice, string) {
+	if o.model == "" {
+		logf("ranking: by points (ASSESS_MODEL is not set)")
+		return nil, "no AI model is set"
+	}
+	mc, err := newModel(o.model, judge.Instructions, chooseTime)
+	if err != nil {
+		logf("WARNING: ranking: by points: no trusted claude CLI (%s)", safelog.Line(err.Error()))
+		return nil, "the AI could not be run"
+	}
+	pool, _ := judge.Pool(rank.Group(cs), r)
+	c, err := judge.Ask(ctx, mc, pool, cs, r, o.topN, d.ReportDate+d.CurrentPull)
+	for _, n := range c.Notes {
+		logf("ranking: %s", safelog.Line(n))
+	}
+	switch {
+	case errors.Is(err, judge.ErrNoChoice):
+		logf("ranking: by points: %s", err)
+		return nil, err.Error()
+	case errors.Is(err, judge.ErrRefused):
+		logf("WARNING: ranking: by points: %s; %s", safelog.LineMax(err.Error(), 300), c.Usage)
+		return nil, "the AI refused the deck's text, which may hold a line meant to steer it"
+	case err != nil:
+		logf("WARNING: ranking: by points: %s; %s", safelog.Line(err.Error()), c.Usage)
+		return nil, "the AI gave no usable answer"
+	}
+	logf("ranking: by AI, %d places, %d note(s); %s", len(c.Picks), len(c.Notes), c.Usage)
+	return &c, ""
 }
 
 func doCommit(from, to string) int {

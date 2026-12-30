@@ -222,3 +222,34 @@ func TestRedactsHarderNames(t *testing.T) {
 		}
 	}
 }
+
+func TestAnActionDoesNotSayExploitedWithoutAReading(t *testing.T) {
+	cs, _ := Rank(deck.Deck{Areas: []deck.Area{{ID: "3", Name: "Vulnerable Assets", Metrics: []deck.Metric{{Name: "Total CVEs", Current: 700}}}}})
+	if g := Group(cs)[0]; strings.Contains(g.Summary, "the known-exploited") || strings.Contains(g.Summary, "CISA") || !strings.Contains(g.Summary, "any known") {
+		t.Errorf("got %q", g.Summary)
+	}
+}
+
+func TestExploitedVulnerabilitiesAreNotRankedAsHygiene(t *testing.T) {
+	d := deck.Deck{Areas: []deck.Area{
+		{ID: "1", Name: "Low Drive Space", Metrics: []deck.Metric{{Name: "Hosts", Current: 9000}}},
+		{ID: "2", Name: "External Vulnerabilities", Metrics: []deck.Metric{{Name: "CVEs", Current: 3}}},
+		{ID: "3", Name: "Vulnerable Assets", Metrics: []deck.Metric{{Name: "Total CVEs", Current: 700}}},
+	}}
+	cs, _ := Rank(d)
+	if got := WithExploited(cs, 0); got[0].Key != "1" {
+		t.Errorf("none exploited: %+v", got[0])
+	}
+	got := WithExploited(cs, 12)
+	if got[0].Key != "3" || got[0].Score != unratedPoints+exploitedPoints || !strings.Contains(got[0].Summary, "12 open on CISA's") {
+		t.Errorf("got %+v", got[0])
+	}
+	for _, c := range got[1:] {
+		if strings.Contains(c.Summary, "CISA") {
+			t.Errorf("the count of all of them is on %+v", c)
+		}
+	}
+	if strings.Contains(cs[0].Summary+cs[1].Summary+cs[2].Summary, "CISA") {
+		t.Error("the input was changed")
+	}
+}

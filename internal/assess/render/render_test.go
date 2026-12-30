@@ -1,6 +1,8 @@
 package render
 
 import (
+	"fmt"
+	"github.com/zany2dmax/cti-agent/internal/assess/judge"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,5 +200,74 @@ func TestAFailedSourceIsNamedAndEscaped(t *testing.T) {
 		if !strings.Contains(out, "Could not be read: Endpoints") || strings.Contains(out, "<missing>") {
 			t.Errorf("%s: the failed source is missing or not escaped", name)
 		}
+	}
+}
+
+func TestTheAIsListShowsBothOrders(t *testing.T) {
+	in := sampleInput(t)
+	pool, _ := judge.Pool(rank.Group(in.Candidates), in.Live)
+	last := pool[len(pool)-1]
+	in.Choice = &judge.Choice{Unsure: "The <last> one was close."}
+	in.Choice.Picks = []judge.Pick{{ID: last.ID(), Reason: "It is <first> now.", Facts: []string{"a <fact>"}}}
+	for _, c := range pool[1:5] {
+		in.Choice.Picks = append(in.Choice.Picks, judge.Pick{ID: c.ID()})
+	}
+	txt, page, brief := Text(in), HTML(in), Brief(in)
+	for _, want := range []string{
+		"Why: It is <first> now.", fmt.Sprintf("place by points: %d", len(pool)), "By points alone the list would also have had: " + pool[0].Action + " (place 1).",
+		"Chosen and ordered by AI", "The AI's closest call: The <last> one was close.", "Left out because CrowdStrike now shows nothing failing",
+	} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("the text does not say %q:\n%s", want, txt)
+		}
+	}
+	for name, h := range map[string]string{"email": page, "brief": brief} {
+		if strings.Contains(h, "<first>") || strings.Contains(h, "<last>") || strings.Contains(h, "<fact>") || !strings.Contains(h, "It is &lt;first&gt; now.") {
+			t.Errorf("%s: the model's words are not escaped, or missing", name)
+		}
+	}
+	if !strings.Contains(brief, "CHOSEN BY AI") || !strings.Contains(brief, "PREVIEW, BY POINTS") || !strings.Contains(brief, "By code: ") {
+		t.Error("the brief does not hold both lists")
+	}
+}
+
+func TestThePointsListHoldsEveryRowAndWhatIsAlwaysIn(t *testing.T) {
+	in := Input{TopN: 3, Candidates: []rank.Candidate{
+		{Key: "9", Metric: "Files", Summary: "Files: 5,000", Score: 9}, {Key: "9", Metric: "Hosts", Summary: "Hosts: 40", Score: 8},
+		{Key: "2a.a", Summary: "Lids", Score: 7}, {Key: "3a.a", Summary: "Spouts", Score: 1, Required: true},
+	}}
+	var got []string
+	for _, p := range topList(in).places {
+		got = append(got, fmt.Sprintf("%s=%d", p.c.Summary, p.score))
+	}
+	if s := strings.Join(got, ", "); s != "Files: 5,000=1, Hosts: 40=2, Spouts=4" {
+		t.Errorf("got %s", s)
+	}
+}
+
+func TestEveryLeftOutActionIsNamedInTheBrief(t *testing.T) {
+	in := Input{TopN: 3, Live: &live.Result{}}
+	zero := 0
+	for i := 1; i <= 7; i++ {
+		k := fmt.Sprintf("%da.a", i)
+		in.Candidates = append(in.Candidates, rank.Candidate{Key: k, Summary: "Lid " + k})
+		in.Live.Numbers = append(in.Live.Numbers, live.Number{ID: k, Live: &zero, State: live.Passing})
+	}
+	for _, c := range []*judge.Choice{nil, {}} {
+		in.Choice = c
+		if b := Brief(in); !strings.Contains(b, "Lid 7a.a [7a.a]") || strings.Contains(b, "more, named in the brief") {
+			t.Error("the brief does not name every action left out")
+		}
+	}
+	if s := Text(in); strings.Contains(s, "Lid 6a.a") || !strings.Contains(s, "2 more, named in the brief") {
+		t.Errorf("the email:\n%s", s)
+	}
+}
+
+func TestTheHeadingIsInCapitals(t *testing.T) {
+	in := sampleInput(t)
+	if !strings.Contains(HTML(in), ">COMPROMISE ASSESSMENT, JANUARY 2027: EXECUTIVE SUMMARY</div>") ||
+		!strings.Contains(Brief(in), ">COMPROMISE ASSESSMENT, JANUARY 2027: FULL BRIEF</div>") {
+		t.Error("the heading of the email or the brief is not in capitals")
 	}
 }

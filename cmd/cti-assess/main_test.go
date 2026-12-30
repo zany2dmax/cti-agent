@@ -3,8 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/zany2dmax/cti-agent/internal/assess/judge"
+	"github.com/zany2dmax/cti-agent/internal/assess/live"
+	"github.com/zany2dmax/cti-agent/internal/assess/rank"
+	"github.com/zany2dmax/cti-agent/internal/modelcall"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +72,7 @@ func (f *fakeFalcon) SaaSChecks(context.Context) ([]falcon.SaaSCheck, error) {
 }
 
 func (f *fakeFalcon) Vulns(context.Context) (*falcon.VulnTotals, error) {
-	return &falcon.VulnTotals{Open: 10}, f.err
+	return &falcon.VulnTotals{Open: 10, KEV: 3}, f.err
 }
 
 func (f *fakeFalcon) Endpoints(context.Context) (*falcon.EndpointCounts, error) {
@@ -266,5 +271,96 @@ func TestCheckFailsOnAMissingCrowdStrikeScope(t *testing.T) {
 	setFalcon(t, &fakeFalcon{}, nil)
 	if rc := run([]string{"--check"}); rc != exitOK {
 		t.Errorf("rc = %d", rc)
+	}
+}
+
+type fakeModel struct {
+	answer func(string) string
+	err    error
+}
+
+func (f fakeModel) Run(_ context.Context, in string) (string, modelcall.Usage, error) {
+	if f.err != nil {
+		return "", modelcall.Usage{}, f.err
+	}
+	return f.answer(in), modelcall.Usage{}, nil
+}
+
+// The model decides the order of the list, never whether the email goes out.
+func TestTheRankingNeverStopsTheEmail(t *testing.T) {
+	first := regexp.MustCompile(`(?m)^(C\d+) .*\n(F\d+) `)
+	lists := func(in string) string {
+		var ps []string
+		for _, m := range first.FindAllStringSubmatch(in, 10) {
+			ps = append(ps, `{"candidate":"`+m[1]+`","reason":"Zebra crossing.","facts":["`+m[2]+`"]}`)
+		}
+		return `{"schema":"cti-assess-judgement/1","top":[` + strings.Join(ps, ",") + `],"unsure":"","refusal":null}`
+	}
+	for _, c := range []struct {
+		name, model string
+		m           fakeModel
+		noCLI       error
+		want        string
+	}{
+		{"works", "some-model", fakeModel{answer: lists}, nil, "Why: Zebra crossing"},
+		{"no model", "", fakeModel{}, nil, "not by AI: no AI model is set"},
+		{"no CLI", "some-model", fakeModel{}, errors.New("/secret/path missing"), "not by AI: the AI could not be run"},
+		{"call fails", "some-model", fakeModel{err: errors.New("secret detail")}, nil, "not by AI: the AI gave no usable answer"},
+		{"nonsense", "some-model", fakeModel{answer: func(string) string { return "ok" }}, nil, "not by AI: the AI gave no usable answer"},
+		{"refuses", "some-model", fakeModel{answer: func(string) string {
+			return `{"schema":"cti-assess-judgement/1","top":[],"refusal":{"reason":"secret detail"}}`
+		}}, nil, "not by AI: the AI refused"},
+	} {
+		dir, _ := setup(t)
+		t.Setenv("ASSESS_MODEL", c.model)
+		old := newModel
+		newModel = func(_, _ string, limit time.Duration) (judge.Runner, error) {
+			if limit > 2*time.Minute {
+				t.Errorf("the ranking call may take %s", limit)
+			}
+			return c.m, c.noCLI
+		}
+		rc := run(outArgs(dir))
+		newModel = old
+		if rc != exitOK || read(t, filepath.Join(dir, "s.subject")) == "" {
+			t.Errorf("%s: rc = %d, or no subject", c.name, rc)
+			continue
+		}
+		txt := read(t, filepath.Join(dir, "s.txt"))
+		if !strings.Contains(txt, c.want) {
+			t.Errorf("%s: the email does not say %q:\n%s", c.name, c.want, txt)
+		}
+		if strings.Contains(txt+read(t, filepath.Join(dir, "b.html")), "secret") {
+			t.Errorf("%s: an error's own text is in the mail", c.name)
+		}
+	}
+}
+
+func TestARunWithMorePlacesThanActionsDoesNotBlameTheAI(t *testing.T) {
+	dir, _ := setup(t)
+	t.Setenv("ASSESS_MODEL", "some-model")
+	t.Setenv("ASSESS_TOP_N", "50")
+	old := newModel
+	newModel = func(string, string, time.Duration) (judge.Runner, error) {
+		return fakeModel{err: errors.New("asked")}, nil
+	}
+	defer func() { newModel = old }()
+	if rc := run(outArgs(dir)); rc != exitOK {
+		t.Fatalf("rc = %d", rc)
+	}
+	if txt := read(t, filepath.Join(dir, "s.txt")); !strings.Contains(txt, "not by AI: there are no more actions than places") {
+		t.Errorf("the email:\n%s", txt)
+	}
+}
+
+func TestPointsForExploitedVulnerabilitiesNeedAReading(t *testing.T) {
+	cs := []rank.Candidate{{Key: "3", Theme: "vulnerabilities"}}
+	for name, c := range map[string]struct {
+		r    *live.Result
+		want bool
+	}{"read": {&live.Result{Vulns: &falcon.VulnTotals{KEV: 3}}, true}, "not read": {&live.Result{}, false}, "no client": {nil, false}} {
+		if got := withReadings(cs, c.r)[0].Score > 0; got != c.want {
+			t.Errorf("%s: points = %v", name, got)
+		}
 	}
 }

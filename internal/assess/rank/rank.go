@@ -32,6 +32,32 @@ const (
 	unratedPoints = 15
 )
 
+// exploitedPoints is for open vulnerabilities on the known-exploited list: as
+// good as an open door, whatever the deck's own row says.
+const exploitedPoints = 25
+
+// WithExploited adds what CrowdStrike says of the open vulnerabilities to the
+// deck's row for them, which has no severity and would rank last: n of them
+// are on CISA's known-exploited list. The result is sorted again.
+func WithExploited(cs []Candidate, n int) []Candidate {
+	out := append([]Candidate(nil), cs...)
+	if n <= 0 {
+		return out
+	}
+	for i := range out {
+		c := &out[i]
+		if c.Theme != themeVulns {
+			continue
+		}
+		c.Score += exploitedPoints
+		c.Reasons = append(append([]string(nil), c.Reasons...), "known to be exploited")
+		c.Summary += "; " + deck.Itoa(n) + " open on CISA's known-exploited list"
+		break // the count is of all of them, so it goes on one row
+	}
+	sort.SliceStable(out, func(i, j int) bool { return better(out[i], out[j]) })
+	return out
+}
+
 // Candidate is one finding that could be in the month's top N.
 type Candidate struct {
 	Key      string   `json:"key"`      // "3a.c", or the area ID for a counts-only area
@@ -49,6 +75,15 @@ type Candidate struct {
 	Theme    string   `json:"theme,omitempty"`    // the piece of work it belongs to; see Group
 	Action   string   `json:"action,omitempty"`   // set on a group
 	Members  []string `json:"members,omitempty"`  // set by Group: the findings' keys
+}
+
+// ID is unique among the candidates: an area with two trend rows can have a
+// candidate for each, and both have the area's Key.
+func (c Candidate) ID() string {
+	if c.Action == "" && c.Metric != "" {
+		return c.Key + " " + c.Metric
+	}
+	return c.Key
 }
 
 // Lead is one possible sign of compromise.

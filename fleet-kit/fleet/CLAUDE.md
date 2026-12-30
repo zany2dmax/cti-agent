@@ -513,7 +513,7 @@ attached. That is about once a month, so a quiet day is normal and most days
 send nothing. A draft (a name starting DRAFT) is left alone. The email carries
 counts only; the deck itself is confidential and stays in the lane's state:
 never quote it, or a name from it, on the board. The top list in the email is a
-preview by the code score, with related findings joined into one action, and no ticket is filed yet. `cti-assess --check`
+preview chosen by AI and checked by code (by points alone when `ASSESS_MODEL` is unset or the AI fails; the email says which), with related findings joined into one action, and no ticket is filed yet. `cti-assess --check`
 says whether the folder can be listed, which deck a run would read, and whether
 CrowdStrike can be read. Each number is set beside CrowdStrike's own count:
 "not measured" and "not matched" mean nobody knows, never that it is fixed, so

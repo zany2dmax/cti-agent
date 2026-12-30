@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
+	"github.com/zany2dmax/cti-agent/internal/assess/judge"
 	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/validate"
@@ -28,8 +29,10 @@ type Input struct {
 	Problems   []validate.Problem
 	Candidates []rank.Candidate // scored, best first
 	Leads      []rank.Lead
-	Live       *live.Result // the deck's numbers beside CrowdStrike's; nil when it was not asked
-	LiveWhy    string       // why it was not asked
+	Live       *live.Result  // the deck's numbers beside CrowdStrike's; nil when it was not asked
+	LiveWhy    string        // why it was not asked
+	Choice     *judge.Choice // the AI's top list, checked; nil when the score's order stands
+	ChoiceWhy  string        // why there is none
 	TopN       int
 	FileName   string // the deck's file name, shown in the brief
 	Assessor   string // ASSESS_ASSESSOR; "Assessor" when unset
@@ -213,9 +216,6 @@ func tagged(d deck.Deck) (news, resolved []string) {
 	}
 	return news, resolved
 }
-
-// top is the month's top N: related findings joined, then ranked.
-func top(in Input) []rank.Candidate { return rank.Top(rank.Group(in.Candidates), in.TopN) }
 
 // serious are the open Critical and High candidates, best first.
 func serious(cs []rank.Candidate) []rank.Candidate {

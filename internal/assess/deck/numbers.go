@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 var words = map[string]int{
@@ -218,4 +219,19 @@ func Either(text string) (a, b string, ok bool) {
 		return "", "", false
 	}
 	return m[1], m[2], true
+}
+
+// OneLine is text on one line, without control, direction or invisible
+// characters: what is printed is what was there to read.
+func OneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r), unicode.Is(unicode.Variation_Selector, r), unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r):
+			return -1
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }

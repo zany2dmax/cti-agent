@@ -485,3 +485,15 @@ func TestTheFourReadsRunTogether(t *testing.T) {
 		t.Errorf("one read waited for another: %v", s.Failed)
 	}
 }
+
+func TestASaaSFindingWithASecondNumberIsNeverNoneLeft(t *testing.T) {
+	d, s := sample()
+	s.SaaS[5] = falcon.SaaSCheck{App: "Mailer", Name: "Couriers Asleep On Duty", Status: "Passed", Looked: 9}
+	if got := Compare(d, s).Now([]string{"2a.f"}); got != NoneLeft {
+		t.Fatalf("one number, passing: %q", got)
+	}
+	d.Sections[1].Items[5].Text += " Four (4) toasters lack crumb trays."
+	if got := Compare(d, s).Now([]string{"2a.f"}); got != "partly measured" {
+		t.Errorf("a second number: %q", got)
+	}
+}
