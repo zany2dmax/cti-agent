@@ -40,7 +40,7 @@
 
 <path d="M115 261 L115 280" fill="none" stroke="#1E9E4A" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 6"/>
 
-<rect x="22" y="284" width="240" height="416" rx="6" fill="#FFF3A6" stroke="#C9A400" stroke-width="2"/>
+<rect x="22" y="284" width="240" height="438" rx="6" fill="#FFF3A6" stroke="#C9A400" stroke-width="2"/>
 <text class="th hw" x="38" y="310" style="fill:#1E9E4A;font-size:16px">task ship = the gate</text>
 <text class="ts hw" x="38" y="330" style="fill:#333">Everything, then push.</text>
 <text class="ts hw" x="38" y="347" style="fill:#333">Refuses unless all of it passes.</text>
@@ -59,21 +59,23 @@
 <path d="M36 504 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text class="t hw" x="58" y="508" style="fill:#1A1A1A">7  task govulncheck</text>
 <path d="M36 526 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="t hw" x="58" y="530" style="fill:#1A1A1A">8  task lint:py</text>
+<text class="t hw" x="58" y="530" style="fill:#1A1A1A">8  task secrets</text>
 <path d="M36 548 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="t hw" x="58" y="552" style="fill:#1A1A1A">9  task bandit</text>
+<text class="t hw" x="58" y="552" style="fill:#1A1A1A">9  task lint:py</text>
 <path d="M36 570 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="t hw" x="58" y="574" style="fill:#1A1A1A">10 task lint:shell</text>
+<text class="t hw" x="58" y="574" style="fill:#1A1A1A">10 task bandit</text>
 <path d="M36 592 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="t hw" x="58" y="596" style="fill:#1A1A1A">11 task sbom</text>
+<text class="t hw" x="58" y="596" style="fill:#1A1A1A">11 task lint:shell</text>
 <path d="M36 614 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="t hw" x="58" y="618" style="fill:#1A1A1A">12 task lane:check</text>
+<text class="t hw" x="58" y="618" style="fill:#1A1A1A">12 task sbom</text>
 <path d="M36 636 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="t hw" x="58" y="640" style="fill:#1A1A1A">13 task release:check</text>
-<path d="M34 658 L50 658 M44 652 L50 658 L44 664" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="th hw" x="58" y="662" style="fill:#1E9E4A">14 git push</text>
-<path d="M56 668 q40 4 80 0" fill="none" stroke="#1E9E4A" stroke-width="2" stroke-linecap="round"/>
-<text class="ts hw" x="38" y="685" style="fill:#D62828">first failure stops everything</text>
+<text class="t hw" x="58" y="640" style="fill:#1A1A1A">13 task lane:check</text>
+<path d="M36 658 l4 5 l8 -10" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="t hw" x="58" y="662" style="fill:#1A1A1A">14 task release:check</text>
+<path d="M34 680 L50 680 M44 674 L50 680 L44 686" fill="none" stroke="#1E9E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="th hw" x="58" y="684" style="fill:#1E9E4A">15 git push</text>
+<path d="M56 690 q40 4 80 0" fill="none" stroke="#1E9E4A" stroke-width="2" stroke-linecap="round"/>
+<text class="ts hw" x="38" y="707" style="fill:#D62828">first failure stops everything</text>
 
 <path d="M189 227 Q211 220 232 227" fill="none" stroke="#1E9E4A" stroke-width="3" stroke-linecap="round" marker-end="url(#ag)"/>
 <text class="ts hw" x="211" y="212" text-anchor="middle" style="fill:#1E9E4A">push</text>
@@ -193,7 +195,7 @@
 
 <path d="M346 1070 q20 -5 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0" fill="none" stroke="#C9A400" stroke-width="2" stroke-linecap="round"/>
 <text class="ts hw" x="346" y="1090" style="fill:#333">also gating pushes (task ship):</text>
-<text class="th hw" x="346" y="1108" style="fill:#1E9E4A">gosec, govulncheck, bandit, scan</text>
+<text class="th hw" x="346" y="1108" style="fill:#1E9E4A">gosec, govulncheck, secrets, bandit, scan</text>
 
 <rect x="22" y="884" width="290" height="232" rx="6" fill="#FFF3A6" stroke="#C9A400" stroke-width="2"/>
 <text class="th hw" x="38" y="910" style="fill:#1A1A1A;font-size:16px">an update = two commands</text>

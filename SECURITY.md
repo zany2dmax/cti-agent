@@ -2103,9 +2103,6 @@ worth trusting, since neither Graph nor the portal reports the effective scope.
   above: an unactionable report is not a safe report. Mailed reports are
   always `count`. The compensating controls are the file mode,
   the gitignore and the allowlist.
-- **No secret scanning in the build gate.** `task ship` does not run one.
-  Prevention rests on `.gitignore` and review; `scripts/scrub-history.sh` is
-  remediation, and remediation is late.
 - **The Python tools' static analysis has two gaps.** `task ship` and
   `task check` run `ruff`, `bandit` and `shellcheck` (dev-machine tools;
   nothing is added to the deployment host), but bandit's `# nosec` annotations
