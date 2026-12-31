@@ -136,8 +136,9 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   stored with the other secrets. Issue keys and titles can name internal
   projects, so the report goes only to its configured audience.
 - **The assess lane, the rest of it.** 2.3.0 mails the monthly
-  compromise-assessment deck and checks its numbers against CrowdStrike. Next:
-  file the top 10 as Jira tickets, a lane health report (decks not read in
+  compromise-assessment deck and checks its numbers against CrowdStrike, and
+  the next release files its top 10. Next: tell a ticket whose action left the
+  list, try a ticket Jira refused again before the next deck, a lane health report (decks not read in
   full, findings no source could check), prune old decks and findings, and try
   a failed summary-only send again. *Maybe:* read Identity Protection, which
   has no live source yet, and check the deck against what the fleet already

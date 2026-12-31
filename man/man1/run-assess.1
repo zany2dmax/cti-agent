@@ -31,6 +31,14 @@ is set, the same email without the attachments also goes there, through
 .BR ASSESS_SUMMARY_ONLY_ALLOW_TO ;
 a failure of that second send is logged and survived.
 .PP
+With
+.B ASSESS_TICKETS=1
+it first files or updates one Jira ticket per action on the top list
+.RB ( "cti\-jira \-\-assess\-tickets" ),
+in JIRA_PROJECT_KEY, with no approval step, and the email shows each key. A
+dry run or a test send prints each ticket and files none. A ticket failure is
+logged and the email still goes. Unset or 0, the list is a preview.
+.PP
 It is run by
 .B cti\-agent\-assess.service
 as
@@ -65,6 +73,14 @@ The downloaded decks (0600). Confidential: they never leave the box.
 .TP
 .I $FLEET_HOME/state/assess/findings\-<item>.json
 Each deck's parsed findings, for next month's comparison.
+.TP
+.I $FLEET_HOME/state/assess/choice\-<item>.json
+The top list tickets were filed from, so a run repeated after a failed send
+uses the same one. A deck whose content changes gets a new one.
+.SH ENVIRONMENT
+.TP
+.B ASSESS_TICKETS
+1 files the tickets (default 0).
 .SH EXIT STATUS
 .TP
 .B 0
@@ -83,4 +99,5 @@ sudo cti\-agent run\-assess \-\-to\-dev
 .fi
 .SH SEE ALSO
 .BR cti\-assess (1),
+.BR cti\-jira (1),
 .BR cti\-mailer (1)

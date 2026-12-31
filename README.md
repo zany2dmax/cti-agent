@@ -260,8 +260,8 @@ day, read-only, and sends one email per final deck: a one-screen summary, with
 the full brief attached (HTML and PDF), counts only. It checks the deck against itself and
 sets each number beside CrowdStrike's own count now; one it can't match or
 measure is unknown, never fixed. Code scores the actions, and with
-`ASSESS_MODEL` set a no-tools model chooses the top 10, checked by code. It
-files no tickets yet. Off until `FLEET_LANES` names it
+`ASSESS_MODEL` set a no-tools model chooses the top 10, checked by code. With
+`ASSESS_TICKETS` set it files one ticket per action. Off until `FLEET_LANES` names it
 ([the assess lane](docs/lanes/assess.md)).
 
 **A tidy mailbox.** Mail the lane that owns it has read goes to Archive (CTI

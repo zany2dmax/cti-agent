@@ -12,6 +12,12 @@
 # new sends nothing and records nothing. The timer is daily: a day with no
 # new deck costs one folder listing.
 #
+# TICKETS (ASSESS_TICKETS=1; off otherwise, and the list is then a preview).
+# Before the email, cti-jira --assess-tickets files or updates one ticket per
+# action on the top list in JIRA_PROJECT_KEY, and the email shows each key. A
+# dry run or test send previews them and files nothing. A ticket failure never
+# stops the email. A repeated run on the same deck files nothing twice.
+#
 # Recipients are ASSESS_TO, checked against ASSESS_ALLOW_TO, which has no
 # fallback: unset means the mailer refuses. When ASSESS_SUMMARY_ONLY_TO is
 # set, the same email WITHOUT the attachment also goes there, through
@@ -72,6 +78,7 @@ fi
 
 ASSESS="$FLEET_CODE/bin/cti-assess"
 MAILER="$FLEET_CODE/bin/cti-mailer"
+JIRA="$FLEET_CODE/bin/cti-jira"
 [ -x "$ASSESS" ] || fail "cti-assess not found at $ASSESS - rerun the installer"
 [ -x "$MAILER" ] || fail "cti-mailer not found at $MAILER - rerun the installer"
 
@@ -93,14 +100,20 @@ fi
 OUTDIR="$LANESTATE"
 DECKDIR="$LANESTATE/decks"
 FINDDIR="$LANESTATE"
+# The report's input holds the deck's own words, so it never outlives the run.
+WORK=""
+cleanup() {
+  [ -z "$WORK" ] || rm -rf "$WORK"
+  # A rehearsal keeps the summary and brief to read, never the confidential
+  # deck. On exit, so one that fails (a refused send, say) removes it too.
+  [ -n "$REAL" ] || rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json "$FINDDIR"/choice-*.json
+}
 if [ -z "$REAL" ]; then
   OUTDIR="$(fleet_dryrun_dir assess)" || fail "no rehearsal directory - nothing was run"
   DECKDIR="$OUTDIR"
   FINDDIR="$OUTDIR"
-  # A rehearsal keeps the summary and brief to read, never the confidential
-  # deck. On exit, so one that fails (a refused send, say) removes it too.
-  trap 'rm -f "$DECKDIR"/*.pptx "$FINDDIR"/findings-*.json' EXIT
 fi
+trap cleanup EXIT
 
 STAMP="$(date -u +%Y-%m-%dT%H%M)"
 HTML="$OUTDIR/assess-$STAMP.html"
@@ -119,9 +132,18 @@ TMPBRIEF="$BRIEFDIR/brief.html"
 TMPPDF="$BRIEFDIR/brief.pdf"
 : > "$TMPPDF"; chmod 0600 "$TMPPDF"
 
+# Tickets are off until ASSESS_TICKETS=1.
+TICKETING=()
+if [ "${ASSESS_TICKETS:-0}" = 1 ]; then
+  WORK="$OUTDIR/assess-tickets-$STAMP"
+  rm -rf "$WORK"
+  mkdir -m 0700 "$WORK"
+  TICKETING=(--tickets-out "$WORK/tickets.json" --report-out "$WORK/report.json")
+fi
+
 "$ASSESS" --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" --brief-out "$TMPBRIEF" \
   --brief-pdf-out "$TMPPDF" --brief-name-out "$NAMEFILE" --state "$STATEFILE" --state-out "$NEXT" \
-  --deck-dir "$DECKDIR" --findings-dir "$FINDDIR" \
+  --deck-dir "$DECKDIR" --findings-dir "$FINDDIR" ${TICKETING[@]+"${TICKETING[@]}"} \
   || fail "cti-assess exited non-zero (check outbound 443 to graph.microsoft.com, ASSESS_DRIVE_ID / ASSESS_FOLDER, and the Graph app's Sites.Selected grant)"
 
 if [ ! -s "$SUBJFILE" ]; then
@@ -132,6 +154,23 @@ if [ ! -s "$SUBJFILE" ]; then
 fi
 SUBJECT="$(head -n 1 "$SUBJFILE")"
 log "subject: $SUBJECT"
+
+# Tickets before the email, so it can show each key. Every failure here is
+# survived: the email then says "status unavailable" beside the action.
+if [ -n "$WORK" ]; then
+  if [ ! -x "$JIRA" ]; then
+    log "WARNING: cti-jira not found at $JIRA - no tickets this run"
+  else
+    # A dry run or test send previews: cti-jira --dry-run files nothing.
+    JMODE="--dry-run"
+    [ -z "$REAL" ] || JMODE="--for-real"
+    "$JIRA" --assess-tickets "$WORK/tickets.json" "$JMODE" --ref-out "$WORK/refs.json" \
+      || log "WARNING: cti-jira exited non-zero - some or all actions have no ticket this run"
+  fi
+  "$ASSESS" --stamp-tickets "$WORK/refs.json" --report-in "$WORK/report.json" \
+    --out "$HTML" --text-out "$TXT" --brief-out "$TMPBRIEF" --brief-pdf-out "$TMPPDF" \
+    || log "WARNING: the tickets could not be put in the email - it goes without their keys"
+fi
 
 # The attachments' names are what the mailer sends: assessment-brief-YYYY-MM.html
 # and the same with .pdf.

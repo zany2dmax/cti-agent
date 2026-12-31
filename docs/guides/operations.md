@@ -298,8 +298,8 @@ someone approves it or the scanner stops finding it.
 ### Which queue the help desk sees them in
 
 Every new ticket that asks someone to fix a security weakness carries the label
-`Security-Remediation`: CVE, AppSec, Defender and domains lock-down tickets. The
-help desk filters a queue on it, so those tickets skip triage. Supplier reviews,
+`Security-Remediation`: CVE, AppSec, Defender, compromise assessment and domains
+lock-down tickets. The help desk filters a queue on it, so those tickets skip triage. Supplier reviews,
 the network spreadsheet ticket and test tickets do not carry it. The fleet sets
 the label only when it files a ticket, so removing it by hand sticks.
 

@@ -138,6 +138,9 @@ risk: --state-out writes
 risk: --commit-state writes
 risk: --deck-dir writes
 risk: --findings-dir writes
+risk: --tickets-out writes
+risk: --report-out writes
+risk: --stamp-tickets writes
 flag: --check | read-only: list the assessment folder as the fleet's Graph app and say which deck a run would read, and try each CrowdStrike read the comparison needs; download and send nothing
 flag: --file FILE | read this local .pptx instead of SharePoint, for testing; records nothing
 flag: --out FILE | write the email's HTML body (the executive summary) here
@@ -151,7 +154,11 @@ flag: --state-out FILE | write the record this run leads to here, for --commit-s
 flag: --commit-state FILE | replace the record with this --state-out file (validated), after the send; then exit
 flag: --deck-dir DIR | keep the downloaded deck here, 0600 (default $FLEET_HOME/state/assess/decks)
 flag: --findings-dir DIR | write the parsed findings (findings-<item>.json) here (default the state file's folder)
-flag: --top INT | how many findings the top list previews (default ASSESS_TOP_N, else 10)
+flag: --tickets-out FILE | write the top list here for cti-jira --assess-tickets; the email then shows each action's ticket, not a preview
+flag: --report-out FILE | keep what the email was made from here, for --stamp-tickets; it holds the deck's own words
+flag: --report-in FILE | with --stamp-tickets: the --report-out file
+flag: --stamp-tickets FILE | write the email's files again from --report-in with the tickets in this cti-jira --ref-out file, then exit
+flag: --top INT | how many actions the top list holds (default ASSESS_TOP_N, else 10)
 
 command: cti-defender
 about: Read Defender for Cloud attack paths (or, with --alerts, security alerts) from Azure Resource Graph (read-only) and render a report when something is new, reopened, worse or closed
@@ -268,6 +275,7 @@ flag: --check | read-only: verify credentials, project, issue type and required 
 flag: --domains-actions STRING | file the DNS changes in this cti-domains --actions-out JSON as ONE lock-down ticket, or comment on the one already open when the list has changed
 flag: --defender-paths STRING | file or update ONE ticket per Defender for Cloud attack path from this cti-defender --tickets-out JSON (URGENT when a CVE on it is on CISA KEV), and comment on the ticket of a path that closed
 flag: --defender-alerts STRING | file, comment on or close ONE ticket per resource per day of Defender for Cloud High alerts from this cti-defender --alerts --tickets-out JSON (always URGENT); the ticket closes when every alert on it is closed in Defender, if the project is in JIRA_ALLOW_CLOSE
+flag: --assess-tickets STRING | file or update ONE ticket per action on the compromise assessment's top list from this cti-assess --tickets-out JSON; a second run on the same deck changes nothing, and it never closes one
 flag: --vmscan-fixes STRING | file the spreadsheet rows in this cti-vmscan --fixes-out JSON as ONE ticket for the help desk to assign to the network team, or comment on the one already open when the list has changed
 flag: --json | with --list: machine-readable output
 flag: --list | read-only: list the fleet's tickets (key, status, age, assignee, kind, summary): open ones, or every one with --all. Needs no mode and not the write gate
@@ -275,7 +283,7 @@ flag: --follow-up | with --from-enriched: also re-check every open fleet ticket 
 flag: --for-real | write to Jira: create, comment, close
 flag: --from-enriched STRING | file tickets for the present KEV, Sev5 and CVSS 9.0+ findings in this enriched JSON
 flag: --post-fix-steps | comment ONCE on each open fleet CVE ticket that has no fix steps yet (filed before they were added) with the scanner's fix steps and today's host CSV; recorded on the ticket so it is never posted twice. The dry run prints each comment
-flag: --ref-out STRING | with --domains-actions: write what happened to the lock-down ticket (key, status, action) here as JSON, for cti-domains --stamp-ticket; with --vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with --appscan-tickets, one entry per application for cti-appscan --stamp-tickets; with --defender-paths, one entry per path for cti-defender --stamp-tickets; with --defender-alerts, one entry per ticket group for cti-defender --alerts --stamp-tickets
+flag: --ref-out STRING | with --domains-actions: write what happened to the lock-down ticket (key, status, action) here as JSON, for cti-domains --stamp-ticket; with --vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with --appscan-tickets, one entry per application for cti-appscan --stamp-tickets; with --defender-paths, one entry per path for cti-defender --stamp-tickets; with --defender-alerts, one entry per ticket group for cti-defender --alerts --stamp-tickets; with --assess-tickets, one entry per action for cti-assess --stamp-tickets
 flag: --test-ticket | build a clearly-labelled test ticket
 flag: --dry-run | show what would be written to Jira, write nothing
 
@@ -572,12 +580,12 @@ sub: daily | the morning digest
 sub: weekly | the Monday weekly
 
 command: run-assess
-about: The monthly compromise-assessment deck: one email per final deck (executive summary body, full brief attached), checked daily
+about: The monthly compromise-assessment deck: one email per final deck (executive summary body, full brief attached) and, with ASSESS_TICKETS=1, one Jira ticket per action on the top list, checked daily
 runs: effect
 modes: --dry-run --for-real --to-dev
-flag: --dry-run | read and render into the rehearsal folder, print the subject; send and record nothing
-flag: --for-real | send when a final deck is new or changed, then record it as mailed
-flag: --to-dev | test send to FLEET_DEV_EMAIL only; records nothing
+flag: --dry-run | read and render into the rehearsal folder, print the subject and each ticket; file, send and record nothing
+flag: --for-real | file the tickets (ASSESS_TICKETS=1) and send when a final deck is new or changed, then record it as mailed
+flag: --to-dev | test send to FLEET_DEV_EMAIL only; prints each ticket, files and records nothing
 
 command: run-defender
 about: Defender for Cloud attack paths every 4 hours (one Jira ticket per path, email when a path is new, reopened, worse or closed); with --alerts, High security alerts every 15 minutes (one URGENT ticket per resource per day, email when an alert is new, reopened or closed in Defender)

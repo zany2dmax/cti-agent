@@ -34,6 +34,8 @@ type defJira struct {
 	created  []map[string]any
 	searches []string
 	closes   map[string]string // key: the transition request body
+	links    []string
+	refuse   string // a create whose summary holds this fails
 }
 
 func newDefJira(t *testing.T) (*defJira, *jira.Client) {
@@ -55,6 +57,10 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 			fj.searches = append(fj.searches, q.JQL)
 			var out []map[string]any
 			for _, is := range fj.issues {
+				if fj.assessMatch(is, q.JQL) {
+					out = append(out, is)
+					continue
+				}
 				if is["fields"].(map[string]any)["status"].(map[string]any)["statusCategory"].(map[string]any)["key"] == "done" {
 					continue
 				}
@@ -70,6 +76,10 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 				Fields map[string]any `json:"fields"`
 			}
 			_ = json.Unmarshal(body, &req)
+			if fj.refuse != "" && strings.Contains(req.Fields["summary"].(string), fj.refuse) {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			fj.created = append(fj.created, req.Fields)
 			fj.next++
 			k := "SEC-" + itoaDef(fj.next)
@@ -81,6 +91,9 @@ func newDefJira(t *testing.T) (*defJira, *jira.Client) {
 				"summary": req.Fields["summary"], "labels": labels, "priority": req.Fields["priority"],
 				"status": map[string]any{"name": "To Do", "statusCategory": map[string]any{"key": "new"}}}}
 			_ = json.NewEncoder(w).Encode(map[string]any{"key": k})
+		case p == "/rest/api/2/issueLink":
+			fj.links = append(fj.links, string(body))
+			w.WriteHeader(http.StatusCreated)
 		case strings.HasSuffix(p, "/transitions") && r.Method == http.MethodGet:
 			// Two ways to a done status, as many Jira projects have.
 			_, _ = io.WriteString(w, `{"transitions": [

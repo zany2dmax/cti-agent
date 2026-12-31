@@ -1018,14 +1018,23 @@ and untrusted (its text is someone else's).
 
 **Read-only.** It lists one folder and downloads one deck through the fleet's
 Graph app, and reads counts from CrowdStrike with the same Read-only client as
-triage. It writes nothing to either, and files no tickets. A folder listing
+triage. It writes nothing to either. A folder listing
 follows a next link only to Graph itself.
 
 **The deck stays on the box.** It and its parsed findings are kept in
 `state/assess/` (mode 0600), and nothing deletes them yet. The email and the
 attached brief (HTML and PDF) carry counts only: quoted names and domain names in a finding
 are replaced. They go only to `ASSESS_TO` through its own allowlist, with no
-fallback.
+fallback. The email links to the deck; SharePoint decides who can open it. The
+link is used only when it is `https` on `sharepoint.com` and holds no markup.
+
+**Tickets are for a wider audience, so they say less.** With `ASSESS_TICKETS=1`,
+`cti-jira` files one ticket per action, without an approval step, only in a
+project `JIRA_ALLOW_CREATE` holds. A ticket has the same counts and redacted
+summaries as the email, the assessor's advice (redacted the same way) and the
+link, and never the deck. All of it is escaped for Jira. The file that carries
+the list to `cti-jira`, and the one that holds the deck's own words for the
+email, are mode 0600 and are deleted when the run ends, however it ends.
 
 **A `.pptx` is a zip, and is treated as hostile.** The parser reads slide XML
 only, with a cap on the file, on each part and on the total unpacked, so a zip
@@ -1050,7 +1059,8 @@ checks the answer:
 - an item read from a slide is kept only when its text is on that slide.
 
 So the worst a hostile line in the deck can do is cost a month its AI ranking,
-or reorder ten actions in an email that also shows the order by points.
+or change which ten actions are listed and ticketed, in an email that also shows
+the order by points.
 
 ---
 

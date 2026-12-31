@@ -49,7 +49,7 @@ func Brief(in Input) string {
 	var b strings.Builder
 	f := frameOf(in)
 	emailkit.Open(&b, f.title, in.Org, strings.ToUpper(f.title), f.sub)
-	emailkit.Lead(&b, toneFor(in.Deck.RiskLevel), fmt.Sprintf("<b>%s</b> %s", esc(f.risk), esc(f.lead)))
+	emailkit.Lead(&b, toneFor(in.Deck.RiskLevel), fmt.Sprintf("<b>%s</b> %s", esc(f.risk), esc(f.lead))+deckLinkEsc(in))
 	emailkit.BodyOpen(&b)
 	briefBody(htmlSheet{&b}, in)
 	emailkit.BodyClose(&b)
@@ -75,9 +75,9 @@ func briefBody(b sheet, in Input) {
 	d := in.Deck
 	var rows [][]string
 	choiceTable(b, in)
-	b.section(fmt.Sprintf("Top %d preview, by points", in.TopN), emailkit.Navy)
+	b.section(fmt.Sprintf("Top %d%s, by points", in.TopN, previewTag(in, " preview")), emailkit.Navy)
 	for i, c := range byPoints(in) {
-		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.IDs(0)), esc(c.Summary), fmt.Sprint(c.Score), esc(strings.Join(c.Reasons, ", ")), esc(now(in, c)), "not filed"})
+		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.IDs(0)), esc(c.Summary), fmt.Sprint(c.Score), esc(strings.Join(c.Reasons, ", ")), esc(now(in, c)), pointsTicket(in, c)})
 	}
 	b.table([]string{"#", "IDs", "Action", "Score", "Why", "CrowdStrike now", "Ticket"}, rows)
 	if in.Choice == nil {

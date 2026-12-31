@@ -125,7 +125,7 @@ escalation rather than run:
 | `$FLEET_CODE/bin/run-domains` | no | The Tuesday domains check; a run advances the week-over-week baseline |
 | `$FLEET_CODE/bin/run-vmscan` | no | The weekly VM scan report |
 | `$FLEET_CODE/bin/run-defender` | no | The Defender for Cloud attack-path email and one Jira ticket per path; a real run files the tickets and records the paths as reported |
-| `$FLEET_CODE/bin/run-assess` | no | The compromise-assessment email; a real run records the deck as mailed |
+| `$FLEET_CODE/bin/run-assess` | no | The compromise-assessment email and, with `ASSESS_TICKETS=1`, one Jira ticket per action; a real run files the tickets and records the deck as mailed |
 | `$FLEET_CODE/bin/run-iocrecheck` | no | The indicator re-check: looks recent advisories' indicators up in Falcon again; a real run alerts the operator on a new sighting and records it in `$FLEET_HOME/state/ioc-recheck.json` |
 | `$FLEET_CODE/bin/run-supplier` | no | The supplier-request lane; it files Jira items |
 | `$FLEET_CODE/bin/run-mailbox-cleanup` | no | Moves mail in a shared mailbox other people read |
@@ -403,7 +403,7 @@ them state `off` in your verdict. The credential report leaves them out.
 | `@mailbrief` | `$FLEET_CODE/bin/run-mailbrief` | Daily 07:00 (`cti-agent-mailbrief.timer`) | `$MAILBRIEF_TO`, the mailbox's owner |
 | `@mailclean` | `$FLEET_CODE/bin/cti-mailclean` | Daily 06:30, before the rollup (`cti-agent-mailclean.timer`) | nobody: the next rollup lists every move |
 | `@defender` | `$FLEET_CODE/bin/run-defender` | Attack paths every 4 hours (`cti-agent-defender.timer`), High alerts every 15 minutes (`cti-agent-defender-alerts.timer`, `run-defender --alerts`); emails only when something is new, reopened, worse or closed | `$DEFENDER_TO` |
-| `@assess` | `$FLEET_CODE/bin/run-assess` | Daily (`cti-agent-assess.timer`); emails only when a final deck is new or changed, about once a month | `$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_ONLY_TO`, when set) |
+| `@assess` | `$FLEET_CODE/bin/run-assess` | Daily (`cti-agent-assess.timer`); emails, and files or updates its tickets, only when a final deck is new or changed, about once a month | `$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_ONLY_TO`, when set) |
 <!-- END lane table -->
 
 ### What to know about each
@@ -512,8 +512,8 @@ that one site) and, only when a final deck (.pptx) is new or changed, mails
 attached. That is about once a month, so a quiet day is normal and most days
 send nothing. A draft (a name starting DRAFT) is left alone. The email carries
 counts only; the deck itself is confidential and stays in the lane's state:
-never quote it, or a name from it, on the board. The top list in the email is a
-preview chosen by AI and checked by code (by points alone when `ASSESS_MODEL` is unset or the AI fails; the email says which), with related findings joined into one action, and no ticket is filed yet. `cti-assess --check`
+never quote it, or a name from it, on the board. The top list in the email is
+chosen by AI and checked by code (by points alone when `ASSESS_MODEL` is unset or the AI fails; the email says which), with related findings joined into one action, and with `ASSESS_TICKETS=1` each action has one Jira ticket (`cti-assess-<action>`), filed before the email and commented on when a later deck lists it again; people close it, never the fleet. A ticket failure never stops the email. With the setting off the list is a preview. `cti-assess --check`
 says whether the folder can be listed, which deck a run would read, and whether
 CrowdStrike can be read. Each number is set beside CrowdStrike's own count:
 "not measured" and "not matched" mean nobody knows, never that it is fixed, so

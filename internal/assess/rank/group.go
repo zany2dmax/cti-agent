@@ -17,8 +17,8 @@ type theme struct {
 	metric func(area, name string) bool           // a trend row
 }
 
-// themeVulns is the area that counts every open vulnerability.
-const themeVulns = "vulnerabilities"
+// ThemeVulns is the area that counts every open vulnerability.
+const ThemeVulns = "vulnerabilities"
 
 func hasAny(s string, subs ...string) bool {
 	for _, x := range subs {
@@ -49,7 +49,7 @@ var themes = []theme{
 		}},
 	{key: "rmm", action: "Review remote-access (RMM) tools",
 		metric: func(a, n string) bool { return has(a, "remote monitoring") || has(n, "rmm") }},
-	{key: themeVulns, action: "Patch open vulnerabilities, any known to be exploited first",
+	{key: ThemeVulns, action: "Patch open vulnerabilities, any known to be exploited first",
 		metric: func(a, n string) bool { return has(a, "vulnerab") && !has(a, "external") && has(n, "cve") }},
 	{key: "local-admins", action: "Fix shared and excess local admin rights",
 		metric: func(a, n string) bool { return has(a, "local admin") || has(n, "privilege escalation") }},

@@ -48,7 +48,7 @@ func HTML(in Input) string {
 	if risk == "" {
 		risk = "not read"
 	}
-	lead := fmt.Sprintf("<b>%s risk level: %s</b>, %d finding areas.", esc(in.assessor()), esc(risk), len(d.Areas))
+	lead := fmt.Sprintf("<b>%s risk level: %s</b>, %d finding areas.", esc(in.assessor()), esc(risk), len(d.Areas)) + deckLinkEsc(in)
 	emailkit.Lead(&b, toneFor(d.RiskLevel), lead)
 
 	open := Open(d)
@@ -119,13 +119,13 @@ func HTML(in Input) string {
 		rows = nil
 		for _, l := range in.Leads {
 			rows = append(rows, []string{esc(l.Label) + " <span style=\"color:" + emailkit.Muted + "\">(" + esc(l.Key) + ")</span>",
-				esc(count(l.Count) + delta(l.Delta)), esc(rating(l.Severity)), "—"})
+				esc(count(l.Count) + delta(l.Delta)), esc(rating(l.Severity)), leadTicketEsc(in, l)})
 		}
 		table(&b, []string{"Lead", "Count", esc(in.assessor() + " rating"), "Owner / ticket"}, rows)
 		emailkit.Item(&b, "Whatever the assessor's rating. None has been checked against sign-in or mail activity yet.")
 	}
 
-	emailkit.Section(&b, "This month's top "+fmt.Sprint(in.TopN)+" (preview)", emailkit.Navy)
+	emailkit.Section(&b, "This month's top "+fmt.Sprint(in.TopN)+previewTag(in, " (preview)"), emailkit.Navy)
 	rows = nil
 	ls := topList(in)
 	for i, p := range ls.places {
@@ -133,9 +133,9 @@ func HTML(in Input) string {
 		if p.reason != "" {
 			what += "<br><span style=\"color:" + emailkit.Muted + "\">Why: " + esc(p.reason) + "</span>"
 		}
-		r := []string{fmt.Sprint(i + 1), what, esc(p.c.IDs(maxIDs)), esc(now(in, p.c)), "not filed"}
+		r := []string{fmt.Sprint(i + 1), what, esc(p.c.IDs(maxIDs)), esc(now(in, p.c)), ticketEsc(in, p.c)}
 		if in.Choice != nil {
-			r = append(r[:4], fmt.Sprint(p.score), "not filed")
+			r = append(r[:4], fmt.Sprint(p.score), ticketEsc(in, p.c))
 		}
 		rows = append(rows, r)
 	}
@@ -193,6 +193,9 @@ func Text(in Input) string {
 	}
 	open := Open(d)
 	fmt.Fprintf(&b, "%s risk level: %s, %d finding areas.\n", in.assessor(), risk, len(d.Areas))
+	if l := deckLinkText(in); l != "" {
+		b.WriteString(l + "\n")
+	}
 	fmt.Fprintf(&b, "Open findings: %s, %d Medium, %d Low, %d Info", highs(open), open[deck.Medium], open[deck.Low], open[deck.Info])
 	if in.Prev != nil {
 		p := Open(*in.Prev)
@@ -231,9 +234,9 @@ func Text(in Input) string {
 		b.WriteString("  " + noLeads(d) + "\n")
 	}
 	for _, l := range in.Leads {
-		fmt.Fprintf(&b, "  - %s (%s): %s%s; rating %s; ticket —\n", l.Label, l.Key, count(l.Count), delta(l.Delta), rating(l.Severity))
+		fmt.Fprintf(&b, "  - %s (%s): %s%s; rating %s; ticket %s\n", l.Label, l.Key, count(l.Count), delta(l.Delta), rating(l.Severity), leadTicketText(in, l))
 	}
-	fmt.Fprintf(&b, "\nTHIS MONTH'S TOP %d (PREVIEW, NOT FILED)\n", in.TopN)
+	fmt.Fprintf(&b, "\nTHIS MONTH'S TOP %d%s\n", in.TopN, previewTag(in, " (PREVIEW, NOT FILED)"))
 	ls := topList(in)
 	for i, p := range ls.places {
 		at := ""
@@ -242,6 +245,9 @@ func Text(in Input) string {
 		}
 		if in.Choice != nil {
 			at += fmt.Sprintf("; place by points: %d", p.score)
+		}
+		if in.Tickets {
+			at += "; ticket: " + ticketText(in, p.c)
 		}
 		fmt.Fprintf(&b, "  %2d. %s [%s]%s\n", i+1, p.c.Summary, p.c.IDs(maxIDs), at)
 		if p.reason != "" {

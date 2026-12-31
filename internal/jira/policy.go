@@ -113,8 +113,8 @@ const UnverifiedSourceLabel = "cti-unverified-source"
 // RemediationLabel puts a ticket in the help desk's security remediation
 // queue, past their triage. IT chose the name and their queue filters on it,
 // so the case matters. It goes on every ticket that asks someone to fix a
-// security weakness: CVE, AppSec, Defender and domains lock-down. It does not
-// go on supplier reviews, the network spreadsheet corrections or test tickets.
+// security weakness: CVE, AppSec, Defender, compromise assessment and domains
+// lock-down. It does not go on supplier reviews, the network spreadsheet corrections or test tickets.
 const RemediationLabel = "Security-Remediation"
 
 // Count is the number to print. Always this, never len(f.Hosts).

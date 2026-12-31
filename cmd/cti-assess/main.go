@@ -53,6 +53,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/render"
 	"github.com/zany2dmax/cti-agent/internal/assess/source"
+	"github.com/zany2dmax/cti-agent/internal/assess/ticket"
 	"github.com/zany2dmax/cti-agent/internal/assess/validate"
 	"github.com/zany2dmax/cti-agent/internal/emailkit"
 	"github.com/zany2dmax/cti-agent/internal/falcon"
@@ -82,6 +83,7 @@ type options struct {
 	out, textOut, subjectOut, briefOut, briefPDFOut, briefNameOut string
 	statePath, stateOut                                           string
 	deckDir, findingsDir                                          string
+	ticketsOut, reportOut, reportIn                               string
 	file                                                          string
 	driveID, folder, assessor, model                              string
 	topN                                                          int
@@ -102,7 +104,11 @@ func run(args []string) int {
 	commitState := fs.String("commit-state", "", "replace the record with this --state-out file (validated), after the send; then exit")
 	deckDir := fs.String("deck-dir", "", "keep the downloaded deck here (0600; default $FLEET_HOME/state/assess/decks)")
 	findingsDir := fs.String("findings-dir", "", "write the parsed findings (findings-<item>.json) here (default the state file's folder)")
-	topN := fs.Int("top", 0, "how many findings the top list previews (default ASSESS_TOP_N, else 10)")
+	ticketsOut := fs.String("tickets-out", "", "write the top list here for cti-jira --assess-tickets; the email then shows each action's ticket, not a preview")
+	reportOut := fs.String("report-out", "", "keep what the email was made from here, for --stamp-tickets")
+	reportIn := fs.String("report-in", "", "with --stamp-tickets: the --report-out file")
+	stampTickets := fs.String("stamp-tickets", "", "write the email's files again from --report-in with the tickets in this cti-jira --ref-out file, then exit")
+	topN := fs.Int("top", 0, "how many actions the top list holds (default ASSESS_TOP_N, else 10)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -113,8 +119,12 @@ func run(args []string) int {
 	fleetenv.Load()
 	o := options{out: *out, textOut: *textOut, subjectOut: *subjectOut, briefOut: *briefOut, briefPDFOut: *briefPDFOut, briefNameOut: *briefNameOut,
 		statePath: *stateFile, stateOut: *stateOut, deckDir: *deckDir, findingsDir: *findingsDir, file: *file,
+		ticketsOut: *ticketsOut, reportOut: *reportOut, reportIn: *reportIn,
 		driveID: strings.TrimSpace(os.Getenv("ASSESS_DRIVE_ID")), folder: strings.TrimSpace(os.Getenv("ASSESS_FOLDER")),
 		assessor: strings.TrimSpace(os.Getenv("ASSESS_ASSESSOR")), model: strings.TrimSpace(os.Getenv("ASSESS_MODEL")), topN: *topN}
+	if *stampTickets != "" {
+		return doStamp(o, *stampTickets)
+	}
 	if o.topN == 0 {
 		o.topN = 10
 		if v := strings.TrimSpace(os.Getenv("ASSESS_TOP_N")); v != "" {
@@ -229,6 +239,7 @@ func doReport(ctx context.Context, o options) int {
 	var (
 		data     []byte
 		name     string
+		deckURL  string
 		pk       source.Pick
 		prev     *deck.Deck
 		record   source.Processed
@@ -270,6 +281,9 @@ func doReport(ctx context.Context, o options) int {
 			return die("could not download the deck: %s", safelog.Line(err.Error()))
 		}
 		name = pk.Deck.Name
+		if deckURL = ticket.SafeDeckURL(pk.Deck.WebURL); deckURL == "" {
+			logf("WARNING: SharePoint gave no usable address for the deck - the email has no link to it")
+		}
 		if last, ok := record.LastOther(pk.Deck.ID); ok && last.Findings != "" {
 			var pd deck.Deck
 			if err := statefile.Read(filepath.Join(filepath.Dir(o.statePath), last.Findings), &pd, statefile.Options{MaxBytes: 32 << 20}); err != nil {
@@ -298,7 +312,10 @@ func doReport(ctx context.Context, o options) int {
 	problems := validate.Check(d)
 	cs, leads := rank.Rank(d)
 	cs = withReadings(cs, compared)
-	choice, choiceWhy := choose(ctx, o, d, cs, compared)
+	choice, choiceWhy, err := chooseOnce(ctx, o, pk.Deck, d, cs, compared)
+	if err != nil {
+		return die("could not keep the top list, so no ticket is filed from it: %s", safelog.Line(err.Error()))
+	}
 
 	if o.file == "" {
 		findings = "findings-" + pk.Deck.ID + ".json"
@@ -310,9 +327,66 @@ func doReport(ctx context.Context, o options) int {
 	org := emailkit.Org()
 	in := render.Input{Deck: d, Prev: prev, Problems: problems, Candidates: cs, Leads: leads, TopN: o.topN,
 		Live: compared, LiveWhy: why, Choice: choice, ChoiceWhy: choiceWhy,
-		FileName: name, Assessor: o.assessor, Org: org, Generated: now,
+		FileName: name, DeckURL: deckURL, Tickets: o.ticketsOut != "", Assessor: o.assessor, Org: org, Generated: now,
 		Credit:     emailkit.Credit(org, "cti-assess", "cti-agent assess lane"),
 		CreditText: emailkit.CreditText(org, "cti-assess", "cti-agent assess lane")}
+	if o.ticketsOut != "" {
+		tf := render.Tickets(in)
+		if err := ticket.Write(o.ticketsOut, tf); err != nil {
+			return die("could not write the tickets file: %s", safelog.Line(err.Error()))
+		}
+		logf("tickets: %d action(s) for cti-jira", len(tf.Actions))
+	}
+	if o.reportOut != "" {
+		if err := statefile.Write(o.reportOut, in, statefile.Options{MaxBytes: maxReport}); err != nil {
+			return die("could not keep the report's input: %s", safelog.Line(err.Error()))
+		}
+	}
+	if o.stateOut != "" && o.file == "" {
+		next := source.Next(record, pk, findings, now)
+		if err := source.Save(o.stateOut, next, now); err != nil {
+			return die("could not write the next record: %s", safelog.Line(err.Error()))
+		}
+	}
+	if err := writeReport(o, in); err != nil {
+		return die("%s", safelog.Line(err.Error()))
+	}
+	logf("subject: %s", safelog.Line(render.Subject(in)))
+	logf("report : %d problem(s), %d candidate(s), %d lead(s)", len(problems), len(cs), len(leads))
+	return exitOK
+}
+
+// maxReport bounds the --report-out file: the parsed deck and the readings.
+const maxReport = 64 << 20
+
+// doStamp writes the email's files again with each action's ticket. The report
+// is the run's own, so nothing is read or ranked twice, and the model's list
+// is the one the tickets were filed from. A refs file that is missing or
+// unreadable is not fatal: every ticket then reads "status unavailable".
+func doStamp(o options, refsPath string) int {
+	if o.reportIn == "" || o.out == "" || o.textOut == "" || o.briefOut == "" {
+		logf("error  : --stamp-tickets needs --report-in, --out, --text-out and --brief-out")
+		return exitUsage
+	}
+	var in render.Input
+	if err := statefile.Read(o.reportIn, &in, statefile.Options{MaxBytes: maxReport}); err != nil {
+		return die("the report's input is unreadable: %s", safelog.Line(err.Error()))
+	}
+	refs, err := ticket.ReadRefs(refsPath)
+	if err != nil {
+		logf("WARNING: what happened to the tickets is unreadable: %s", safelog.Line(err.Error()))
+	} else {
+		in.Refs = refs.Actions
+	}
+	if err := writeReport(o, in); err != nil {
+		return die("%s", safelog.Line(err.Error()))
+	}
+	logf("tickets: %d put in the report", len(in.Refs))
+	return exitOK
+}
+
+// writeReport writes the email's files. A path left out is skipped.
+func writeReport(o options, in render.Input) error {
 	files := []struct{ path, body string }{
 		{o.out, render.HTML(in)}, {o.textOut, render.Text(in)}, {o.briefOut, render.Brief(in)},
 		{o.briefPDFOut, briefPDF(o, in)},
@@ -323,18 +397,10 @@ func doReport(ctx context.Context, o options) int {
 			continue
 		}
 		if err := writePrivate(f.path, []byte(f.body)); err != nil {
-			return die("%s", safelog.Line(err.Error()))
+			return err
 		}
 	}
-	if o.stateOut != "" && o.file == "" {
-		next := source.Next(record, pk, findings, now)
-		if err := source.Save(o.stateOut, next, now); err != nil {
-			return die("could not write the next record: %s", safelog.Line(err.Error()))
-		}
-	}
-	logf("subject: %s", safelog.Line(render.Subject(in)))
-	logf("report : %d problem(s), %d candidate(s), %d lead(s)", len(problems), len(cs), len(leads))
-	return exitOK
+	return nil
 }
 
 // briefPDF is the PDF of the brief, "" when none was asked for. It is a copy
@@ -513,6 +579,40 @@ func choose(ctx context.Context, o options, d deck.Deck, cs []rank.Candidate, r 
 	}
 	logf("ranking: by AI, %d places, %d note(s); %s", len(c.Picks), len(c.Notes), c.Usage)
 	return &c, ""
+}
+
+// keptChoice is the top list made for one deck.
+type keptChoice struct {
+	Tag    string        `json:"tag"` // the deck's content tag
+	TopN   int           `json:"top_n"`
+	Choice *judge.Choice `json:"choice"` // nil: by points
+	Why    string        `json:"why,omitempty"`
+}
+
+// chooseOnce keeps the list once tickets come from it. They are filed before
+// the email, so when the send fails the next run does it all again, and a
+// model asked twice can answer twice: that would file extra tickets.
+func chooseOnce(ctx context.Context, o options, it *graph.DriveItem, d deck.Deck, cs []rank.Candidate, r *live.Result) (*judge.Choice, string, error) {
+	if o.ticketsOut == "" || it == nil {
+		c, why := choose(ctx, o, d, cs, r)
+		return c, why, nil
+	}
+	path := filepath.Join(o.findingsDir, "choice-"+it.ID+".json")
+	tag := it.CTag
+	if tag == "" {
+		tag = it.ETag
+	}
+	var k keptChoice
+	switch err := statefile.Read(path, &k, statefile.Options{MaxBytes: 1 << 20}); {
+	case err == nil && k.Tag == tag && k.TopN == o.topN:
+		logf("ranking: the list an earlier run made for this deck, not asked again")
+		return k.Choice, k.Why, nil
+	case err != nil && !errors.Is(err, os.ErrNotExist):
+		logf("WARNING: ranking: the list kept for this deck is unreadable, so it is made again: %s", safelog.Line(err.Error()))
+	}
+	k = keptChoice{Tag: tag, TopN: o.topN}
+	k.Choice, k.Why = choose(ctx, o, d, cs, r)
+	return k.Choice, k.Why, statefile.Write(path, k, statefile.Options{MaxBytes: 1 << 20, DirMode: 0o700})
 }
 
 func doCommit(from, to string) int {

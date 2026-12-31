@@ -41,6 +41,12 @@ cti-jira \- file and follow one Jira ticket per confirmed KEV, Sev5, CVSS 9.0+ o
 .RB [ \-\-ref\-out
 .IR FILE ]
 .PP
+.B cti-jira \-\-assess\-tickets
+.I FILE
+.RB [ \-\-for\-real ]
+.RB [ \-\-ref\-out
+.IR FILE ]
+.PP
 .B cti-jira \-\-vmscan\-fixes
 .I FILE
 .RB [ \-\-for\-real ]
@@ -128,8 +134,8 @@ and the search for it is scoped to the project but not to status, so a
 closed ticket still counts as filed and is never duplicated.
 .TP
 .B Remediation tickets skip help desk triage
-Every new CVE, AppSec, Defender and domains lock-down ticket also carries the
-label
+Every new CVE, AppSec, Defender, compromise assessment and domains lock-down
+ticket also carries the label
 .BR Security\-Remediation ,
 which the help desk's security remediation queue filters on. Supplier reviews,
 the network spreadsheet ticket and test tickets do not carry it. The fleet
@@ -529,6 +535,23 @@ is refused, not guessed. At most 20 tickets are filed in one run. Without
 .B \-\-for\-real
 it prints each new ticket and each close, and writes nothing.
 .TP
+.BI \-\-assess\-tickets " FILE"
+File or update one ticket per action on the compromise assessment's top list,
+from a
+.BR cti\-assess (1)
+.B \-\-tickets\-out
+JSON.
+.BR run\-assess (1)
+calls it before the monthly email when ASSESS_TICKETS is 1. It files in
+JIRA_PROJECT_KEY as JIRA_ISSUE_TYPE, unassigned, with a label per action
+.RB ( cti\-assess\- "<action>" ).
+An open ticket gets one comment when a later deck lists the action again, and
+nothing when it is told about this deck already. One closed since this deck came
+out is left alone; when a later deck lists it again, a new ticket is filed and
+linked to it. It never closes one. The priority is the worst severity among
+the findings, at least high for a possible sign of compromise. A dry run prints
+each ticket.
+.TP
 .BI \-\-domains\-actions " FILE"
 File the DNS changes in this
 .B cti\-domains \-\-actions\-out
@@ -744,6 +767,12 @@ one entry per path, for
 .B "cti\-defender \-\-stamp\-tickets"
 (run by
 .BR run\-defender (1)).
+With
+.BR \-\-assess\-tickets ,
+one entry per action, for
+.B "cti\-assess \-\-stamp\-tickets"
+(run by
+.BR run\-assess (1)).
 With
 .BR \-\-defender\-alerts ,
 one entry per ticket group, for

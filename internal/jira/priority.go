@@ -181,6 +181,28 @@ func DefenderTier(risk string, urgent bool) (Tier, string) {
 	return TierNone, "Defender gave no risk level"
 }
 
+// AssessTier is a compromise-assessment action's tier: the worst severity the
+// assessor gave its findings. A possible sign of compromise is at least high,
+// whatever its severity; the identity and endpoint findings, which the
+// assessor does not rate, are medium.
+func AssessTier(severity string, lead bool) (Tier, string) {
+	t, why := TierMedium, "the assessor gave this finding no severity"
+	switch s := strings.ToLower(strings.TrimSpace(severity)); s {
+	case "critical":
+		t, why = TierCritical, "the assessor rates a finding here Critical"
+	case "high":
+		t, why = TierHigh, "the assessor rates a finding here High"
+	case "medium":
+		why = "the assessor rates a finding here Medium"
+	case "low", "info":
+		t, why = TierLow, "the assessor rates this Low"
+	}
+	if lead && t != TierCritical && t != TierHigh {
+		return TierHigh, "it is a possible sign of compromise"
+	}
+	return t, why
+}
+
 // WASTier is an application-security ticket's tier from the worst CONFIRMED
 // and the worst POTENTIAL finding on it (Qualys WAS severity 1-5, 0 for
 // none). Confirmed: 5 critical, 4 high, 3 medium, 2 and 1 low. A potential

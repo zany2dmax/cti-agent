@@ -21,6 +21,9 @@ func BriefPDF(in Input) []byte {
 	if d.Lost() {
 		d.Small("A \"?\" can stand for a character this PDF cannot show; the HTML brief has it.")
 	}
+	if l := deckLinkText(in); l != "" {
+		d.Small(l)
+	}
 	d.Small(f.foot)
 	d.Small(in.CreditText)
 	return d.Bytes()

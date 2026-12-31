@@ -88,9 +88,28 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   the standard library, and `cti-mailer` sends a `.pdf` as `application/pdf`.
   A PDF that cannot be made, or would make the email too large, is left out
   with a warning in the log; the email still goes.
+- **Tickets for the compromise assessment's top list.** With `ASSESS_TICKETS=1`,
+  `run-assess` files one ticket per action in `JIRA_PROJECT_KEY` before the
+  email goes out, and the email and the brief show each key. A ticket says what
+  to do and why, and lists the findings with the assessor's counts,
+  CrowdStrike's count now and the assessor's advice: never a host or user name.
+  Each carries `cti-assess`, `cti-assess-<action>` and `Security-Remediation`.
+  The next deck that lists the action again adds a comment, not a second
+  ticket. The fleet never closes one. Open vulnerabilities get none: the CVE
+  tickets cover them. A ticket failure never stops the email. The list
+  made for a deck is kept, so a run repeated after a failed send files nothing
+  extra. New flags:
+  `cti-jira --assess-tickets`, and `cti-assess --tickets-out`, `--report-out`,
+  `--report-in` and `--stamp-tickets`. The follow-up counts these tickets and
+  the Daily Brief lists them under FLEET TICKETS. The unit may now run for 30
+  minutes, not 20, and reads the Jira credentials.
+- **A link to the assessor's deck.** The assessment email, the brief and each
+  ticket link to the deck in SharePoint. It opens only for people who have
+  access to that site.
 - **Remediation tickets carry the label `Security-Remediation`.** The help desk
   filters a queue on it, so these tickets skip triage. It goes on every new CVE,
-  AppSec, Defender (attack path and alert) and domains lock-down ticket. It does
+  AppSec, Defender (attack path and alert), compromise assessment and domains
+  lock-down ticket. It does
   not go on supplier reviews, the network spreadsheet ticket or test tickets.
   The labels already on those tickets are unchanged.
 
@@ -99,7 +118,11 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 - **Apostrophes in the assessment email's notes on the top list.** The lines
   under the list were escaped twice, so "It's" could show as `It&#39;s`.
 
-**Upgrade:** rerun the installer. There is no setting to change. Tickets already
+**Upgrade:** rerun the installer. Assessment tickets are off until you turn them
+on: read the tickets in `sudo cti-agent run-assess --to-dev` with
+`ASSESS_TICKETS=1` in `/etc/cti-agent/fleet.d/assess.env`, which files nothing.
+The next real run then files them. A deck already mailed gets no tickets until
+the next one. Tickets already
 open do not get `Security-Remediation` from the fleet: add it to them once with
 a bulk change in Jira.
 

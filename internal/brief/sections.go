@@ -217,6 +217,8 @@ func ticketHosts(t obj) string {
 		return "spreadsheet fixes for the network team"
 	case "defender-path":
 		return "attack path on an Azure VM"
+	case "assess-action":
+		return "from the compromise assessment"
 	case "fleet-other":
 		return "listed, not re-checked"
 	}

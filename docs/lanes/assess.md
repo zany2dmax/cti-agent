@@ -15,8 +15,8 @@ slides, once a month. `run-assess` looks for it every day at 09:10
 `ASSESS_TO`. On every other day it finds nothing new, sends nothing, and says
 so in the journal.
 
-It only reads SharePoint and CrowdStrike. It writes its own state and sends
-mail. It files no tickets yet.
+It only reads SharePoint and CrowdStrike. It writes its own state, sends mail
+and, when you turn it on, files [a ticket for each action](#tickets-for-the-top-10).
 
 ### Which deck it reads
 
@@ -38,7 +38,8 @@ The body is an executive summary, about one screen:
 - possible signs of compromise, whatever severity the assessor gave them;
 - **the top 10**: what to do first ([below](#how-the-top-10-is-chosen));
 - one line on how the deck's numbers compare with CrowdStrike now;
-- one line on problems found in the deck itself.
+- one line on problems found in the deck itself;
+- a link to the deck in SharePoint, for people with access to that site.
 
 The attachment, `assessment-brief-YYYY-MM.html`, has everything: every
 finding, the trend tables, each number beside CrowdStrike's, and every
@@ -49,7 +50,7 @@ in the PDF can stand for a character its fonts don't have.
 
 **The email and both files carry counts only.** Quoted names and domain names in a finding are
 replaced. The deck itself is confidential: it stays in `state/assess/decks/`
-(mode 0600) and is never attached.
+(mode 0600) and is never attached, only linked.
 
 ### Checking the deck against itself
 
@@ -106,8 +107,45 @@ The email shows each action's place by points, and what points alone would
 have chosen. With no model set, or when it fails or refuses, the order by
 points stands and the email says why.
 
-`ASSESS_TOP_N` changes the length of the list. The list is a preview: it says
-"not filed".
+`ASSESS_TOP_N` changes the length of the list. Until tickets are on, the list
+is a preview and says "not filed".
+
+### Tickets for the top 10
+
+With `ASSESS_TICKETS=1`, a real run files one Jira ticket per action before the
+email goes out, with no approval step. The email and the brief show each key.
+
+- **Where:** `JIRA_PROJECT_KEY`, type `JIRA_ISSUE_TYPE`, unassigned.
+  `JIRA_ALLOW_CREATE` must hold the project.
+- **What it says:** what to do and why, the findings with the assessor's counts
+  and CrowdStrike's count now, the assessor's advice, and a link to the deck.
+  Counts only: the hosts and accounts are in the CrowdStrike console.
+- **Priority:** the worst severity among its findings. A possible sign of
+  compromise is at least high. A finding with no severity is medium.
+- **Labels:** `cti-agent`, `cti-assess`, `cti-assess-<action>` and
+  `Security-Remediation`, the help desk's remediation queue.
+- **Open vulnerabilities get no ticket here.** The CVE tickets cover them, and
+  the list says so, so ten actions can mean nine tickets.
+
+| The ticket is | What a run does |
+|---|---|
+| not there | files it |
+| open, and this deck is new to it | adds one comment with the new counts |
+| open, and this deck is already on it | nothing |
+| closed since this deck came out | nothing |
+| closed, and a later deck lists the action again | files a new one, linked to the old |
+
+**The fleet never closes these tickets.** People do. An action that leaves the
+list was outranked, not fixed, so its ticket is not commented on.
+
+The list made for a deck is kept (`state/assess/choice-<item>.json`), so a run
+repeated after a failed send uses the same one and files nothing extra. A test
+send or dry run makes its own, so with a model set its order can differ from
+the real run's.
+
+If Jira fails, the email still goes and says "status unavailable" beside the
+action. The deck then counts as mailed, so a ticket that failed is not tried
+again until the next deck.
 
 ### Turning it on
 
@@ -134,6 +172,7 @@ ASSESS_ALLOW_TO=security-team@example.com
 ASSESS_ASSESSOR="Example Assessors"
 ASSESS_TOP_N=10
 ASSESS_MODEL=sonnet
+ASSESS_TICKETS=1
 ```
 
 `ASSESS_FOLDER` is the path from the library's root, without the library's own
@@ -164,6 +203,9 @@ one test send to `FLEET_DEV_EMAIL`:
 sudo cti-agent run-assess --to-dev
 ```
 
+With `ASSESS_TICKETS=1` both print every ticket a real run would file, and file
+none. Read them first.
+
 **5. Turn it on.** Add `assess` to `FLEET_LANES` in `00-core.env`, then:
 
 ```bash
@@ -185,6 +227,7 @@ that second send fails, it is logged and the deck still counts as mailed.
 | the unit fails: the record is damaged | `state/assess/processed.json`. The lane stops rather than guess, because a guess would mail old decks again |
 | `the email went out but the deck was not recorded` | the next run will mail that deck again; look at the disk and at `state/assess/` |
 | a deck is there and nothing was sent | its name starts with `DRAFT`, it is not a `.pptx`, or it was already mailed |
+| the email says "status unavailable" beside an action | the `cti-jira` lines in the journal: the Jira credentials, or a refused ticket |
 | the email says the list is by points | the reason is in the email: no model is set, or the model failed or refused |
 
 ```bash
@@ -193,7 +236,7 @@ sudo journalctl -u cti-agent-assess.service --since today
 
 ### Not yet
 
-- Tickets for the top 10.
+- A ticket whose action left the list is not told so.
 - A lane health report: decks not read in full, and findings no source could
   check.
 - Old decks and findings are never deleted from `state/assess/`.

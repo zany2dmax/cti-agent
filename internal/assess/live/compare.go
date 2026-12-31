@@ -134,7 +134,7 @@ func (cp *comparer) items(d deck.Deck) []found {
 			for _, c := range parts {
 				c.names, c.voc, c.setting = names, vocs[scope], k == saas
 				cs = append(cs, c)
-				rows = append(rows, row{found{Number: Number{ID: c.id, Deck: c.n, skipped: c.skipped, checks: 1}, area: sec.AreaID(), kind: k, resolved: it.Resolved}})
+				rows = append(rows, row{found{Number: Number{ID: c.id, Deck: c.n, Skipped: c.skipped, checks: 1}, area: sec.AreaID(), kind: k, resolved: it.Resolved}})
 			}
 		}
 	}

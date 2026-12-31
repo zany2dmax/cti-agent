@@ -1482,6 +1482,7 @@ Section 14 of the example `assess.env`, which holds them all.
 | `ASSESS_SUMMARY_ONLY_TO` / `ASSESS_SUMMARY_ONLY_ALLOW_TO` | a second audience that gets the summary without the brief. Unset: nobody |
 | `ASSESS_ASSESSOR` | the name the email gives the assessor. Default `Assessor` |
 | `ASSESS_TOP_N` | the length of the top list, 1 to 50. Default `10` |
+| `ASSESS_TICKETS` | `1`: file one Jira ticket per action on the top list, in `JIRA_PROJECT_KEY`. Default `0`: the list is a preview |
 | `ASSESS_MODEL` | the Claude model that chooses the top list and reads a slide the parser could not: `haiku`, `sonnet`, `opus` or a full id. Unset: no model is asked, and the list is ranked by points |
 
 It has no credential of its own. With the CrowdStrike client stored

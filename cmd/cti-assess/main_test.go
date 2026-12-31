@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -366,5 +367,88 @@ func TestPointsForExploitedVulnerabilitiesNeedAReading(t *testing.T) {
 		if got := withReadings(cs, c.r)[0].Score > 0; got != c.want {
 			t.Errorf("%s: points = %v", name, got)
 		}
+	}
+}
+
+func TestTheEmailIsStampedWithTheTicketsItsOwnRunListed(t *testing.T) {
+	dir, fd := setup(t)
+	for i := range fd.items {
+		fd.items[i].WebURL = "https://example.sharepoint.com/sites/x/" + fd.items[i].ID + ".pptx?web=1"
+	}
+	at := func(n string) string { return filepath.Join(dir, n) }
+	if rc := run(append(outArgs(dir), "--tickets-out", at("t.json"), "--report-out", at("r.json"))); rc != exitOK {
+		t.Fatalf("rc = %d", rc)
+	}
+	if s := read(t, at("t.json")); !strings.Contains(s, "NEW1.pptx?web=1") {
+		t.Errorf("the tickets have no deck link:\n%s", s)
+	}
+	fi, err := os.Stat(at("r.json"))
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the report: %v %v", fi, err)
+	}
+	before := read(t, at("s.html"))
+	stamp := []string{"--stamp-tickets", at("refs.json"), "--report-in", at("r.json"), "--out", at("s.html"), "--text-out", at("s.txt"),
+		"--brief-out", at("b.html"), "--brief-pdf-out", at("b.pdf")}
+	// No refs file: the same email, every ticket unknown.
+	if rc := run(stamp); rc != exitOK || read(t, at("s.html")) != before {
+		t.Fatalf("rc = %d, or the email changed", rc)
+	}
+	if err := os.WriteFile(at("refs.json"), []byte(`{"actions":{"mfa":{"key":"SEC-7","url":"https://example.atlassian.net/browse/SEC-7","action":"created"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rc := run(stamp); rc != exitOK || !strings.Contains(read(t, at("s.html")), "SEC-7") || !strings.Contains(read(t, at("b.html")), "SEC-7") {
+		t.Errorf("rc = %d, or the key is missing", rc)
+	}
+	if rc := run([]string{"--stamp-tickets", at("refs.json")}); rc != exitUsage {
+		t.Errorf("no --report-in: rc = %d", rc)
+	}
+}
+
+// The email can fail after the tickets are filed. The next run must not ask
+// the model again and file another list.
+func TestARepeatedRunFilesTheSameList(t *testing.T) {
+	dir, fd := setup(t)
+	t.Setenv("ASSESS_MODEL", "some-model")
+	t.Setenv("ASSESS_TOP_N", "4")
+	cands := regexp.MustCompile(`(?m)^(C\d+) .*\n(F\d+) `)
+	asked := 0
+	old := newModel
+	t.Cleanup(func() { newModel = old })
+	newModel = func(_, _ string, _ time.Duration) (judge.Runner, error) {
+		return fakeModel{answer: func(in string) string {
+			ms := cands.FindAllStringSubmatch(in, -1)
+			if asked++; asked > 1 { // another mind: the list from the other end
+				slices.Reverse(ms)
+			}
+			var ps []string
+			for _, m := range ms[:4] {
+				ps = append(ps, `{"candidate":"`+m[1]+`","reason":"Zebra crossing.","facts":["`+m[2]+`"]}`)
+			}
+			return `{"schema":"cti-assess-judgement/1","top":[` + strings.Join(ps, ",") + `],"unsure":"","refusal":null}`
+		}}, nil
+	}
+	slugs := func() string {
+		t.Helper()
+		rep, tick := filepath.Join(dir, "r.json"), filepath.Join(dir, "t.json")
+		if rc := run(append(outArgs(dir), "--tickets-out", tick, "--report-out", rep)); rc != exitOK {
+			t.Fatalf("rc = %d", rc)
+		}
+		// The stamped email is the same email, the model's reasons included.
+		before := read(t, filepath.Join(dir, "s.html"))
+		if rc := run([]string{"--stamp-tickets", filepath.Join(dir, "none.json"), "--report-in", rep, "--out", filepath.Join(dir, "s.html"),
+			"--text-out", filepath.Join(dir, "s.txt"), "--brief-out", filepath.Join(dir, "b.html")}); rc != exitOK || read(t, filepath.Join(dir, "s.html")) != before {
+			t.Errorf("rc = %d, or stamping changed a list made by AI", rc)
+		}
+		return strings.Join(regexp.MustCompile(`"slug": *"[^"]+"`).FindAllString(read(t, tick), -1), " ")
+	}
+	first := slugs()
+	if again := slugs(); again != first || asked != 1 {
+		t.Errorf("asked %d times:\n%s\n%s", asked, first, again)
+	}
+	for i := range fd.items { // the assessor corrects the deck: a new list
+		fd.items[i].ETag += "b"
+	}
+	if changed := slugs(); asked != 2 || changed == first {
+		t.Errorf("a changed deck: asked %d times:\n%s\n%s", asked, first, changed)
 	}
 }

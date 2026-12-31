@@ -153,7 +153,7 @@ type Number struct {
 
 	failing int  // how many SaaS checks behind it fail
 	checks  int  // how many SaaS checks it covers
-	skipped bool // the finding has another number that is not compared
+	Skipped bool `json:"skipped,omitempty"` // the finding has another number that is not compared
 }
 
 // Result is the whole comparison.
@@ -196,7 +196,7 @@ func (r *Result) Now(ids []string) string {
 			open++
 		case n.State == Passing, n.State.Compared() && n.Live != nil:
 			clear++
-			if n.skipped {
+			if n.Skipped {
 				blind++
 			}
 		default:

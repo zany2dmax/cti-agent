@@ -215,7 +215,7 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		}
 	}
 
-	var checked, already, other, unanswered, lockdown, sheet, supplier, defenderN int
+	var checked, already, other, unanswered, lockdown, sheet, supplier, defenderN, assessN int
 	for _, issue := range issues {
 		// The domains lane's lock-down ticket carries the cti-agent label
 		// too. It is not about a CVE and is kept current by run-domains
@@ -258,6 +258,16 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 			r.Outcome = "a Defender for Cloud attack path - kept current by the Defender lane"
 			r.Kind = defenderRefKind
 			refs["defender:"+issue.Key] = r
+			continue
+		}
+		// A compromise-assessment action: run-assess files it and comments
+		// when a new deck still lists it; one row each, listed here only.
+		if hasLabel(issue.Fields.Labels, assessLabel) {
+			assessN++
+			r := refFor(c, issue, "Compromise assessment")
+			r.Outcome = "an action from the compromise assessment - kept current by the assess lane, once a month"
+			r.Kind = assessRefKind
+			refs["assess:"+issue.Key] = r
 			continue
 		}
 		cve := cveFromLabels(issue.Fields.Labels)
@@ -347,9 +357,9 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		checked++
 	}
 	logf("follow-up: %d fleet ticket(s) found, %d re-checked, %d already handled "+
-		"this run, %d domains lock-down, %d spreadsheet, %d supplier, %d Defender path, %d other fleet ticket(s) listed, "+
+		"this run, %d domains lock-down, %d spreadsheet, %d supplier, %d Defender path, %d assessment, %d other fleet ticket(s) listed, "+
 		"%d left alone because the scanner could not answer",
-		len(issues), checked, already, lockdown, sheet, supplier, defenderN, other, unanswered)
+		len(issues), checked, already, lockdown, sheet, supplier, defenderN, assessN, other, unanswered)
 	return refs
 }
 

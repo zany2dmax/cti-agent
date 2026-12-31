@@ -35,7 +35,7 @@ THIS MONTH'S TOP 5 (PREVIEW, NOT FILED)
    5. Review and remove suspicious inbox rules. 42 Suspicious Inbox Rules [3a.a]; CrowdStrike now: not measured
   Ranked by points (severity, exposure, signs of compromise), not by AI: it was not asked.
   Left out because CrowdStrike now shows nothing failing: Organization Sharing with [name] is enabled [3a.b].
-  Related findings are one action. Tickets are not filed yet.
+  Related findings are one action. Tickets are not filed.
   Last month's ten: none (first month).
 
 Coverage: Counts are the assessor's; CrowdStrike's are beside them where it has one. Entra and Azure have not been asked directly.

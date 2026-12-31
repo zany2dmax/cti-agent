@@ -112,7 +112,10 @@ func (l list10) lines(in Input, brief bool) []string {
 		}
 		out = append(out, "Left out because CrowdStrike now shows nothing failing: "+strings.Join(parts, "; ")+".")
 	}
-	return append(out, "Related findings are one action. Tickets are not filed yet.")
+	if !in.Tickets {
+		return append(out, "Related findings are one action. Tickets are not filed.")
+	}
+	return append(out, "Related findings are one action, with one ticket. An action that comes back next month updates its open ticket. Open vulnerabilities get none here: the CVE tickets cover them.")
 }
 
 // choiceTable is the brief's record of the AI's list: each pick with the
@@ -122,7 +125,7 @@ func choiceTable(b sheet, in Input) {
 	if in.Choice == nil {
 		return
 	}
-	b.section(fmt.Sprintf("Top %d preview, chosen by AI", in.TopN), emailkit.Navy)
+	b.section(fmt.Sprintf("Top %d%s, chosen by AI", in.TopN, previewTag(in, " preview")), emailkit.Navy)
 	var rows [][]string
 	for i, p := range ls.places {
 		why := p.reason

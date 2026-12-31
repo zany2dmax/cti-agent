@@ -5961,12 +5961,16 @@ while [ $# -gt 0 ]; do
     --subject-out) subj="$2" ;; --deck-dir) deck="$2" ;; --findings-dir) find="$2" ;;
     --brief-out) brief="$2" ;; --brief-pdf-out) pdf="$2" ;; --brief-name-out) name="$2" ;;
     --commit-state) exit 0 ;;
+    --tickets-out) tick="$2" ;; --report-out) rep="$2" ;;
+    --stamp-tickets) echo "stamp $(cat "$2" 2>/dev/null || echo none)" >> "$HOME/order.log"; exit "${STAMP_RC:-0}" ;;
   esac
   shift
 done
+if [ -n "${tick:-}" ]; then echo tickets > "$tick"; echo report > "$rep"; fi
 mkdir -p "$deck"
 echo deck > "$deck/deck-a.pptx"
 echo '{}' > "$find/findings-a.json"
+echo '{}' > "$find/choice-a.json"
 [ -z "${NO_DECK:-}" ] || exit 0
 [ -z "${PARSE_FAILS:-}" ] || exit 1
 echo html > "$brief"
@@ -5976,6 +5980,7 @@ echo "A subject" > "$subj"
 """
     MAILER = """#!/usr/bin/env bash
 echo "$*" >> "$HOME/mail.log"
+echo mail >> "$HOME/order.log"
 while [ $# -gt 0 ]; do
   if [ "$1" = --attach ]; then ls -l "$2" >> "$HOME/mail.log"; fi
   shift
@@ -5983,12 +5988,19 @@ done
 exit "${MAIL_RC:-0}"
 """
 
+    JIRA = """#!/usr/bin/env bash
+echo "jira $1 $3" >> "$HOME/order.log"
+[ -s "$2" ] || exit 9
+[ -z "${JIRA_RC:-}" ] || exit "$JIRA_RC"
+echo refs > "$5"
+"""
+
     def run_lane(self, mode, **env):
         d = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         (d / "bin").mkdir()
         for name, body in (("cti-assess", self.ASSESS),
-                           ("cti-mailer", self.MAILER),
+                           ("cti-mailer", self.MAILER), ("cti-jira", self.JIRA),
                            ("cti-lock", "#!/usr/bin/env bash\nexit 0\n")):
             (d / "bin" / name).write_text(body)
             (d / "bin" / name).chmod(0o755)
@@ -6005,7 +6017,7 @@ exit "${MAIL_RC:-0}"
                     d, r = self.run_lane(mode, **env)
                     self.assertEqual(r.returncode == 0, ok, r.stderr)
                     self.assertTrue((d / "dryrun" / "assess").is_dir(), r.stderr)
-                    self.assertEqual(list(d.rglob("*.pptx")) + list(d.rglob("findings-*.json")), [])
+                    self.assertEqual(list(d.rglob("*.pptx")) + list(d.rglob("findings-*.json")) + list(d.rglob("choice-*.json")), [])
                     if "NO_DECK" not in env:
                         self.assertTrue(list((d / "dryrun" / "assess").glob("assess-*.html")), "the summary is kept")
 
@@ -6029,6 +6041,35 @@ exit "${MAIL_RC:-0}"
                 only = [ln for ln in log.splitlines() if "--lane assess_summary_only" in ln]
                 self.assertEqual(len(only), 0 if mode == "--to-dev" else 1)
                 self.assertNotIn("--attach", "".join(only))
+
+    def test_tickets_come_before_the_email_and_only_a_real_run_files(self):
+        for mode, jmode in (("--dry-run", "--dry-run"), ("--to-dev", "--dry-run"), ("--for-real", "--for-real")):
+            with self.subTest(mode=mode):
+                d, r = self.run_lane(mode, ASSESS_TICKETS="1")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual((d / "order.log").read_text().splitlines(),
+                                 [f"jira --assess-tickets {jmode}", "stamp refs", "mail"])
+                self.assertEqual(list(d.rglob("report.json")) + list(d.rglob("tickets.json")), [])
+
+    def test_no_ticket_step_unless_it_is_turned_on(self):
+        for env in ({}, {"ASSESS_TICKETS": "0"}, {"ASSESS_TICKETS": "1", "NO_DECK": "1"}):
+            with self.subTest(env=env):
+                d, r = self.run_lane("--for-real", **env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                log = d / "order.log"
+                self.assertNotIn("jira", log.read_text() if log.exists() else "")
+                self.assertEqual(list(d.rglob("report.json")), [])
+
+    def test_a_ticket_failure_never_stops_the_email(self):
+        for env in ({"JIRA_RC": "1"}, {"STAMP_RC": "1"}):
+            with self.subTest(env=env):
+                d, r = self.run_lane("--for-real", ASSESS_TICKETS="1", **env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("WARNING", r.stderr)
+                self.assertIn("mail", (d / "order.log").read_text().splitlines())
+        d, r = self.run_lane("--for-real", ASSESS_TICKETS="1", MAIL_RC="1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(list(d.rglob("report.json")), [], "the deck's words are removed even when the send fails")
 
     def test_a_missing_or_huge_pdf_costs_the_pdf_and_not_the_email(self):
         for size in ("0", "2950000"):

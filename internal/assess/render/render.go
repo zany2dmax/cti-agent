@@ -20,6 +20,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/validate"
+	"github.com/zany2dmax/cti-agent/internal/ticketref"
 )
 
 // Input is everything one email is made from.
@@ -34,8 +35,11 @@ type Input struct {
 	Choice     *judge.Choice // the AI's top list, checked; nil when the score's order stands
 	ChoiceWhy  string        // why there is none
 	TopN       int
-	FileName   string // the deck's file name, shown in the brief
-	Assessor   string // ASSESS_ASSESSOR; "Assessor" when unset
+	FileName   string                   // the deck's file name, shown in the brief
+	DeckURL    string                   // the deck's web address on SharePoint; "" when unknown
+	Tickets    bool                     // the top list is filed in Jira; false: it is a preview
+	Refs       map[string]ticketref.Ref // what the Jira step did with each action; an absent one is "status unavailable"
+	Assessor   string                   // ASSESS_ASSESSOR; "Assessor" when unset
 	Org        string
 	Generated  time.Time
 	Credit     string // emailkit.Credit, HTML

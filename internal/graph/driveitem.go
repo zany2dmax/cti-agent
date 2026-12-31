@@ -75,6 +75,7 @@ type DriveItem struct {
 	Size         int64     `json:"size"`
 	LastModified time.Time `json:"lastModifiedDateTime"`
 	Folder       bool      `json:"folder"`
+	WebURL       string    `json:"webUrl"` // where a person opens it in a browser
 }
 
 // maxFolderPages bounds DriveFolderChildren: 20 pages of up to 200 entries.
@@ -104,7 +105,7 @@ func (c *Client) DriveFolderChildren(ctx context.Context, driveID, folderPath st
 	if len(segs) > 0 {
 		endpoint += ":/" + strings.Join(segs, "/") + ":"
 	}
-	endpoint += "/children?$top=200&$select=id,name,eTag,cTag,size,lastModifiedDateTime,folder"
+	endpoint += "/children?$top=200&$select=id,name,eTag,cTag,size,lastModifiedDateTime,folder,webUrl"
 	base, err := url.Parse(c.graphBase)
 	if err != nil {
 		return nil, err
@@ -135,6 +136,7 @@ func (c *Client) DriveFolderChildren(ctx context.Context, driveID, folderPath st
 				Size         int64     `json:"size"`
 				LastModified time.Time `json:"lastModifiedDateTime"`
 				Folder       *struct{} `json:"folder"`
+				WebURL       string    `json:"webUrl"`
 			} `json:"value"`
 			NextLink string `json:"@odata.nextLink"`
 		}
@@ -143,7 +145,7 @@ func (c *Client) DriveFolderChildren(ctx context.Context, driveID, folderPath st
 		}
 		for _, v := range r.Value {
 			out = append(out, DriveItem{ID: v.ID, Name: v.Name, ETag: v.ETag, CTag: v.CTag, Size: v.Size,
-				LastModified: v.LastModified, Folder: v.Folder != nil})
+				LastModified: v.LastModified, Folder: v.Folder != nil, WebURL: v.WebURL})
 		}
 		endpoint = r.NextLink
 	}

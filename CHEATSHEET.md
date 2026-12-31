@@ -192,7 +192,7 @@ sudo cti-agent cti-alert --unit cti-agent-digest.service --dry-run
 sudo cti-agent run-defender --dry-run                  # read Azure, preview the path tickets; files and sends nothing
 sudo cti-agent run-defender --alerts --dry-run         # the same for Defender's security alerts
 sudo cti-agent cti-assess --check                      # which deck a run would read; is CrowdStrike readable
-sudo cti-agent run-assess --dry-run                    # summary and brief left in dryrun/assess/; records and sends nothing
+sudo cti-agent run-assess --dry-run                    # summary and brief left in dryrun/assess/, tickets printed; files, records and sends nothing
 sudo cti-agent run-iocrecheck --dry-run                # look indicators up in Falcon again; records and sends nothing
 ```
 

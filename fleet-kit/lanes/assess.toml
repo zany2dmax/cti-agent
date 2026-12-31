@@ -2,9 +2,9 @@
 # generates its systemd unit(s) from this file. Edit here, never the unit.
 lane = "assess"
 handles = ["@assess"]
-summary = "The monthly compromise-assessment deck from SharePoint (read-only): one email per final deck, the executive summary as the body and the full brief attached, counts only."
+summary = "The monthly compromise-assessment deck from SharePoint (read-only): one email per final deck, the executive summary as the body and the full brief attached, counts only. With `ASSESS_TICKETS=1`, one Jira ticket per action on the top list."
 # No lane health report yet (internal/health, docs/lane-manifest.md).
-health_exempt = "planned with ticketing (slice 2): decks the parser could not read in full, and findings no source could check"
+health_exempt = "planned: decks the parser could not read in full, and findings no source could check"
 # Settings whose names start with these live in this lane's fleet.d file
 # (scripts/settings-manifest); the longest matching prefix wins.
 setting_prefixes = ["ASSESS_"]
@@ -17,14 +17,14 @@ credential_checks = ["cti-assess"]
 [orchestrator]
 order = 14
 runs = "`$FLEET_CODE/bin/run-assess`"
-when = "Daily (`cti-agent-assess.timer`); emails only when a final deck is new or changed, about once a month"
+when = "Daily (`cti-agent-assess.timer`); emails, and files or updates its tickets, only when a final deck is new or changed, about once a month"
 sends_to = "`$ASSESS_TO` (and the summary without the brief to `$ASSESS_SUMMARY_ONLY_TO`, when set)"
 
 [[unit]]
 name = "assess"
-description = "CTI compromise-assessment deck (read-only SharePoint; email when a final deck is new or changed)"
+description = "CTI compromise-assessment deck (read-only SharePoint; email and tickets when a final deck is new or changed)"
 exec = "/opt/cti-agent/bin/run-assess --for-real"
-timeout = 1200
+timeout = 1800
 nice = 10
 audit_log = true
 

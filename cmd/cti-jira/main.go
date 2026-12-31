@@ -85,6 +85,9 @@ func run() int {
 		"file, comment on or close ONE ticket per resource per day of Defender for Cloud High alerts from this "+
 			"cti-defender --alerts --tickets-out JSON (always URGENT); the ticket closes when every alert on it is "+
 			"closed in Defender, if the project is in JIRA_ALLOW_CLOSE")
+	assessTickets := flag.String("assess-tickets", "",
+		"file or update ONE ticket per action on the compromise assessment's top list from this "+
+			"cti-assess --tickets-out JSON; a second run on the same deck changes nothing")
 	appscanTickets := flag.String("appscan-tickets", "",
 		"file or update ONE ticket per application from this cti-appscan --tickets-out JSON, "+
 			"assigned to the owner in app-owners.txt")
@@ -94,7 +97,8 @@ func run() int {
 			"--vmscan-fixes, the same for the spreadsheet ticket, for cti-vmscan --stamp-ticket; with "+
 			"--appscan-tickets, one entry per application for cti-appscan --stamp-tickets; with "+
 			"--defender-paths, one entry per path for cti-defender --stamp-tickets; with --defender-alerts, one entry "+
-			"per ticket group for cti-defender --alerts --stamp-tickets")
+			"per ticket group for cti-defender --alerts --stamp-tickets; with --assess-tickets, one entry per action for "+
+			"cti-assess --stamp-tickets")
 	appscanReports := flag.String("appscan-reports", "",
 		"with --appscan-tickets: a cti-appreport --out-dir; each application's zipped "+
 			"scanner report listed in its reports.json is attached when its ticket is "+
@@ -126,11 +130,11 @@ func run() int {
 		return die("--all and --json go with --list")
 	}
 	if *postFixSteps && (*list || *check || *testTicket || *fromEnriched != "" || *followUpFlag ||
-		*domainsActions != "" || *vmscanFixes != "" || *defenderPaths != "" || *defenderAlerts != "" || *appscanTickets != "" || *appscanCloseTest != "") {
+		*domainsActions != "" || *vmscanFixes != "" || *defenderPaths != "" || *defenderAlerts != "" || *assessTickets != "" || *appscanTickets != "" || *appscanCloseTest != "") {
 		return die("--post-fix-steps runs on its own: it cannot be combined with another action")
 	}
 	if *list && (*check || *testTicket || *fromEnriched != "" || *followUpFlag || *domainsActions != "" || *vmscanFixes != "" ||
-		*defenderPaths != "" || *defenderAlerts != "" || *appscanTickets != "" || *appscanCloseTest != "" || *dryRun || *forReal) {
+		*defenderPaths != "" || *defenderAlerts != "" || *assessTickets != "" || *appscanTickets != "" || *appscanCloseTest != "" || *dryRun || *forReal) {
 		return die("--list reads and stops: it cannot be combined with another action or with --dry-run/--for-real")
 	}
 	if *appscanCommentProbe != "" && (*appscanTest == "" || *appscanTickets == "") {
@@ -140,10 +144,10 @@ func run() int {
 		return die("--appscan-test needs --appscan-tickets (the cti-appscan --tickets-out file)")
 	}
 	if !*check && !*list && !*testTicket && *fromEnriched == "" && !*followUpFlag && *domainsActions == "" &&
-		*vmscanFixes == "" && *defenderPaths == "" && *defenderAlerts == "" && *appscanTickets == "" && *appscanCloseTest == "" && !*postFixSteps {
+		*vmscanFixes == "" && *defenderPaths == "" && *defenderAlerts == "" && *assessTickets == "" && *appscanTickets == "" && *appscanCloseTest == "" && !*postFixSteps {
 		flag.Usage()
 		return die("nothing to do - pass --check, --list, --test-ticket, --from-enriched, --follow-up, " +
-			"--domains-actions, --vmscan-fixes, --defender-paths, --defender-alerts, --appscan-tickets, --appscan-close-test or --post-fix-steps")
+			"--domains-actions, --vmscan-fixes, --defender-paths, --defender-alerts, --assess-tickets, --appscan-tickets, --appscan-close-test or --post-fix-steps")
 	}
 	// --check and --list only read. Everything else writes tickets, so it is told how.
 	if !*check && !*list {
@@ -190,6 +194,10 @@ func run() int {
 	if *followUpFlag || *postFixSteps {
 		budget = 15 * time.Minute
 	}
+	// Up to six Jira calls per action, for a list of ten or so.
+	if *assessTickets != "" {
+		budget = 5 * time.Minute
+	}
 	// Up to six Jira calls per application, one application after another.
 	if *appscanTickets != "" {
 		budget = 10 * time.Minute
@@ -222,6 +230,9 @@ func run() int {
 	}
 	if *defenderAlerts != "" {
 		return doDefenderAlerts(ctx, c, cfg, *defenderAlerts, *forReal, time.Now(), *refOut)
+	}
+	if *assessTickets != "" {
+		return doAssessTickets(ctx, c, cfg, *assessTickets, *forReal, time.Now(), *refOut)
 	}
 	if *appscanCloseTest != "" {
 		return doAppscanCloseTest(ctx, c, cfg, *appscanCloseTest, *forReal)

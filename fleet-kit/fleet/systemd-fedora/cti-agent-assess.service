@@ -1,5 +1,5 @@
 [Unit]
-Description=CTI compromise-assessment deck (read-only SharePoint; email when a final deck is new or changed)
+Description=CTI compromise-assessment deck (read-only SharePoint; email and tickets when a final deck is new or changed)
 Documentation=file:///opt/cti-agent/README.md
 # If this fails, tell the operator. Without this a failed digest is
 # silent, and no email looks exactly like a quiet day.
@@ -63,12 +63,18 @@ ImportCredential=CLIENT_SECRET
 ImportCredential=FALCON_BASE_URL
 ImportCredential=FALCON_CLIENT_ID
 ImportCredential=FALCON_CLIENT_SECRET
+ImportCredential=JIRA_API_TOKEN
+ImportCredential=JIRA_BASE_URL
+ImportCredential=JIRA_CLOUD_ID
+ImportCredential=JIRA_EMAIL
 ImportCredential=NVD_API_KEY
 ImportCredential=QUALYS_BASE_URL
+ImportCredential=QUALYS_PASSWORD
+ImportCredential=QUALYS_USERNAME
 ImportCredential=TENANT_ID
 # END credentials
 ExecStart=/opt/cti-agent/bin/run-assess --for-real
-TimeoutStartSec=1200
+TimeoutStartSec=1800
 Nice=10
 
 # Least privilege. ProtectHome=yes is stronger than the read-only variant and

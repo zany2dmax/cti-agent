@@ -29,6 +29,17 @@ cti-assess \- read the monthly compromise-assessment deck from SharePoint and re
 .B cti\-assess \-\-commit\-state
 .I FILE
 .PP
+.B cti\-assess \-\-stamp\-tickets
+.I FILE
+.B \-\-report\-in
+.I FILE
+.B \-\-out
+.I FILE
+.B \-\-text\-out
+.I FILE
+.B \-\-brief\-out
+.I FILE
+.PP
 .B cti\-assess \-\-file
 .I deck.pptx
 .B \-\-out
@@ -101,7 +112,10 @@ as the body, HTML and plain text, and the full brief to attach, as an
 HTML file and as a PDF with the same content.
 Both carry counts only: summaries replace quoted names and domain names.
 .PP
-It sends nothing.
+The email and the brief link to the deck in SharePoint when it gives an https
+address on sharepoint.com.
+.PP
+It sends nothing and files nothing.
 .BR run\-assess (1)
 hands the files to
 .BR cti\-mailer (1),
@@ -172,8 +186,36 @@ Write the parsed findings,
 .IR findings\-<item>.json ,
 here (default the record's folder). Next month's email compares with them.
 .TP
+.BI \-\-tickets\-out " FILE"
+Write the top list here, one action each, for
+.BR "cti\-jira \-\-assess\-tickets" .
+Open vulnerabilities are left out: the CVE tickets cover them. The email then
+shows each action's ticket, not a preview. The list is kept beside the findings
+.RI ( choice\-<item>.json )
+and used again for the same deck, so a repeated run never files another list.
+.TP
+.BI \-\-report\-out " FILE"
+Keep what the email was made from here, mode 0600, for
+.BR \-\-stamp\-tickets .
+It holds the deck's own words: delete it after the run.
+.TP
+.BI \-\-report\-in " FILE"
+With
+.BR \-\-stamp\-tickets :
+the
+.B \-\-report\-out
+file.
+.TP
+.BI \-\-stamp\-tickets " FILE"
+Write the email's files again from
+.B \-\-report\-in
+with the tickets in this
+.B cti\-jira \-\-ref\-out
+file, then exit. Nothing is read or ranked twice. When the file is missing,
+every ticket reads "status unavailable".
+.TP
 .BI \-\-top " INT"
-How many findings the top list previews, 1 to 50 (default
+How many actions the top list holds, 1 to 50 (default
 .BR ASSESS_TOP_N ,
 else 10).
 .SH ENVIRONMENT

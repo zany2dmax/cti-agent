@@ -2,7 +2,7 @@
 // lettered item, and one per area that has only trend counts (the identity
 // and endpoint areas carry no severity tags). Each gets the code score from
 // the lane's design (severity, exposure, compromise lead), and the top N is
-// the preview the email shows until tickets are filed (slice 2).
+// what the email lists and, once turned on, tickets are filed for.
 //
 // It also finds the compromise leads: findings that may mean someone is
 // already in, whatever severity the assessor gave them.
@@ -46,7 +46,7 @@ func WithExploited(cs []Candidate, n int) []Candidate {
 	}
 	for i := range out {
 		c := &out[i]
-		if c.Theme != themeVulns {
+		if c.Theme != ThemeVulns {
 			continue
 		}
 		c.Score += exploitedPoints
