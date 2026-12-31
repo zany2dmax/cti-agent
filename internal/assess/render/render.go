@@ -301,6 +301,6 @@ func problemsLine(in Input) string {
 	return strings.Join(parts, ", ") + ". Details in the attached brief."
 }
 
-const briefNote = "The full brief, with every finding, goes to the security team as an attachment."
+const briefNote = "The full brief, with every finding, goes to the security team as an attachment, in HTML and as a PDF."
 
 func esc(s string) string { return html.EscapeString(s) }

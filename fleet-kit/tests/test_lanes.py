@@ -5959,6 +5959,7 @@ set -eu
 while [ $# -gt 0 ]; do
   case "$1" in
     --subject-out) subj="$2" ;; --deck-dir) deck="$2" ;; --findings-dir) find="$2" ;;
+    --brief-out) brief="$2" ;; --brief-pdf-out) pdf="$2" ;; --brief-name-out) name="$2" ;;
     --commit-state) exit 0 ;;
   esac
   shift
@@ -5968,7 +5969,18 @@ echo deck > "$deck/deck-a.pptx"
 echo '{}' > "$find/findings-a.json"
 [ -z "${NO_DECK:-}" ] || exit 0
 [ -z "${PARSE_FAILS:-}" ] || exit 1
+echo html > "$brief"
+printf "%${PDF_BYTES:-4}s" "" > "$pdf"
+echo assessment-brief-2027-01.html > "$name"
 echo "A subject" > "$subj"
+"""
+    MAILER = """#!/usr/bin/env bash
+echo "$*" >> "$HOME/mail.log"
+while [ $# -gt 0 ]; do
+  if [ "$1" = --attach ]; then ls -l "$2" >> "$HOME/mail.log"; fi
+  shift
+done
+exit "${MAIL_RC:-0}"
 """
 
     def run_lane(self, mode, **env):
@@ -5976,7 +5988,7 @@ echo "A subject" > "$subj"
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         (d / "bin").mkdir()
         for name, body in (("cti-assess", self.ASSESS),
-                           ("cti-mailer", '#!/usr/bin/env bash\nexit "${MAIL_RC:-0}"\n'),
+                           ("cti-mailer", self.MAILER),
                            ("cti-lock", "#!/usr/bin/env bash\nexit 0\n")):
             (d / "bin" / name).write_text(body)
             (d / "bin" / name).chmod(0o755)
@@ -6002,6 +6014,30 @@ echo "A subject" > "$subj"
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue((d / "state" / "assess" / "decks" / "deck-a.pptx").exists())
         self.assertTrue((d / "state" / "assess" / "findings-a.json").exists())
+
+    def test_the_brief_goes_out_in_html_and_pdf_but_not_to_the_summary_only_audience(self):
+        for mode in ("--dry-run", "--to-dev", "--for-real"):
+            with self.subTest(mode=mode):
+                d, r = self.run_lane(mode, ASSESS_SUMMARY_ONLY_TO="lead@example.com")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                log = (d / "mail.log").read_text()
+                files = [ln for ln in log.splitlines() if ln.startswith("-rw")]
+                self.assertEqual([ln.rsplit("/", 1)[1] for ln in files],
+                                 ["assessment-brief-2027-01.html", "assessment-brief-2027-01.pdf"])
+                for ln in files:
+                    self.assertTrue(ln.startswith("-rw-------"), ln)
+                only = [ln for ln in log.splitlines() if "--lane assess_summary_only" in ln]
+                self.assertEqual(len(only), 0 if mode == "--to-dev" else 1)
+                self.assertNotIn("--attach", "".join(only))
+
+    def test_a_missing_or_huge_pdf_costs_the_pdf_and_not_the_email(self):
+        for size in ("0", "2950000"):
+            with self.subTest(size=size):
+                d, r = self.run_lane("--for-real", PDF_BYTES=size)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                log = (d / "mail.log").read_text()
+                self.assertEqual(log.count("--attach"), 1, log)
+                self.assertIn("sending the HTML one alone", r.stderr)
 
 
 if __name__ == "__main__":

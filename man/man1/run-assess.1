@@ -1,4 +1,4 @@
-.TH RUN-ASSESS 1 "2026-12-29" "cti-agent 2.3" "CTI Fleet Manual"
+.TH RUN-ASSESS 1 "2026-12-31" "cti-agent 2.3" "CTI Fleet Manual"
 .SH NAME
 run-assess \- the monthly compromise-assessment deck, checked daily: one email per final deck, the executive summary with the full brief attached
 .SH SYNOPSIS
@@ -14,7 +14,7 @@ runs
 which lists the assessor's SharePoint folder and writes an email only when a
 final deck is new or changed. It mails it through
 .BR cti\-mailer (1)
-\-\-lane assess with the brief attached, and only after the send records the
+\-\-lane assess with the brief attached (HTML, and the same as a PDF), and only after the send records the
 deck as mailed
 .RB ( "cti\-assess \-\-commit\-state" ).
 A day with no new deck sends and records nothing. A run that cannot list the
@@ -26,7 +26,7 @@ checked against
 .BR ASSESS_ALLOW_TO ,
 with no fallback: unset means the mailer refuses. When
 .B ASSESS_SUMMARY_ONLY_TO
-is set, the same email without the attachment also goes there, through
+is set, the same email without the attachments also goes there, through
 \-\-lane assess_summary_only and its own
 .BR ASSESS_SUMMARY_ONLY_ALLOW_TO ;
 a failure of that second send is logged and survived.

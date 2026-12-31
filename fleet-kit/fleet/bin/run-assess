@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # run-assess - the monthly compromise-assessment deck: one email per final
-# deck, the executive summary as the body and the full brief attached.
+# deck, the executive summary as the body and the full brief attached, in HTML
+# and as a PDF (for readers who cannot open an HTML file).
 #
 # cti-assess lists the assessment folder on SharePoint (read-only, the
 # fleet's Graph app and its Sites.Selected grant), and writes an email only
@@ -115,9 +116,11 @@ rm -rf "$SUBJFILE" "$NAMEFILE" "$NEXT" "$BRIEFDIR"
 mkdir -m 0700 "$BRIEFDIR"
 TMPBRIEF="$BRIEFDIR/brief.html"
 : > "$TMPBRIEF"; chmod 0600 "$TMPBRIEF"
+TMPPDF="$BRIEFDIR/brief.pdf"
+: > "$TMPPDF"; chmod 0600 "$TMPPDF"
 
 "$ASSESS" --out "$HTML" --text-out "$TXT" --subject-out "$SUBJFILE" --brief-out "$TMPBRIEF" \
-  --brief-name-out "$NAMEFILE" --state "$STATEFILE" --state-out "$NEXT" \
+  --brief-pdf-out "$TMPPDF" --brief-name-out "$NAMEFILE" --state "$STATEFILE" --state-out "$NEXT" \
   --deck-dir "$DECKDIR" --findings-dir "$FINDDIR" \
   || fail "cti-assess exited non-zero (check outbound 443 to graph.microsoft.com, ASSESS_DRIVE_ID / ASSESS_FOLDER, and the Graph app's Sites.Selected grant)"
 
@@ -130,24 +133,38 @@ fi
 SUBJECT="$(head -n 1 "$SUBJFILE")"
 log "subject: $SUBJECT"
 
-# The attachment's name is what the mailer sends: assessment-brief-YYYY-MM.html.
+# The attachments' names are what the mailer sends: assessment-brief-YYYY-MM.html
+# and the same with .pdf.
 BRIEFNAME="$(head -n 1 "$NAMEFILE" 2>/dev/null || true)"
 case "$BRIEFNAME" in
   assessment-brief-[0-9][0-9][0-9][0-9]-[0-9][0-9].html|assessment-brief.html) ;;
   *) BRIEFNAME="assessment-brief.html" ;;
 esac
 BRIEF="$BRIEFDIR/$BRIEFNAME"
+PDF="${BRIEF%.html}.pdf"
 mv "$TMPBRIEF" "$BRIEF"
+mv "$TMPPDF" "$PDF"
+# The PDF is a copy: without one, or when the email would grow past what Graph
+# takes in one request (about 4 MB once encoded), the HTML brief goes alone.
+ATTACH=(--attach "$BRIEF")
+BYTES="$(cat "$HTML" "$BRIEF" "$PDF" | wc -c | tr -d ' ')"
+if [ ! -s "$PDF" ]; then
+  log "WARNING: no PDF of the brief - sending the HTML one alone"
+elif [ "$BYTES" -gt 2900000 ]; then
+  log "WARNING: the email would be too large with the PDF of the brief ($BYTES bytes) - sending the HTML one alone"
+else
+  ATTACH+=(--attach "$PDF")
+fi
 
 if [ -n "$TODEV" ]; then
   # FLEET_DEV_EMAIL only. ASSESS_TO / ASSESS_ALLOW_TO are not consulted, so a
   # test works before the lane's audience is configured.
   # shellcheck disable=SC2086
-  "$MAILER" --to-dev --html "$HTML" --text "$TXT" --subject "$SUBJECT" --attach "$BRIEF" $DRY \
+  "$MAILER" --to-dev --html "$HTML" --text "$TXT" --subject "$SUBJECT" ${ATTACH[@]+"${ATTACH[@]}"} $DRY \
     || fail "test send failed"
 else
   # shellcheck disable=SC2086
-  "$MAILER" --lane assess --html "$HTML" --text "$TXT" --subject "$SUBJECT" --attach "$BRIEF" "${DRY:---for-real}" \
+  "$MAILER" --lane assess --html "$HTML" --text "$TXT" --subject "$SUBJECT" ${ATTACH[@]+"${ATTACH[@]}"} "${DRY:---for-real}" \
     || fail "send failed - if ASSESS_TO or ASSESS_ALLOW_TO is unset the mailer refuses by design"
   # The summary-only audience (leadership, later): the same body, no brief.
   if [ -n "${ASSESS_SUMMARY_ONLY_TO:-}" ]; then
@@ -165,7 +182,7 @@ fi
 rm -f "$NEXT"
 
 if [ -n "$DRY" ]; then
-  log "dry run - nothing was sent or recorded. The rendered summary is at $HTML, the brief at $BRIEF"
+  log "dry run - nothing was sent or recorded. The rendered summary is at $HTML, the brief at $BRIEF and $PDF"
 elif [ -n "$TODEV" ]; then
   log "test send - mailed to FLEET_DEV_EMAIL only, nothing recorded. The rendered summary is at $HTML"
 else

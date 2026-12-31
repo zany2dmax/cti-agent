@@ -132,6 +132,7 @@ risk: --out writes
 risk: --text-out writes
 risk: --subject-out writes
 risk: --brief-out writes
+risk: --brief-pdf-out writes
 risk: --brief-name-out writes
 risk: --state-out writes
 risk: --commit-state writes
@@ -143,6 +144,7 @@ flag: --out FILE | write the email's HTML body (the executive summary) here
 flag: --text-out FILE | write the email's plain-text body here
 flag: --subject-out FILE | write the subject line here; the file is empty when no final deck is new (nothing to send)
 flag: --brief-out FILE | write the full brief, the attachment (HTML), here
+flag: --brief-pdf-out FILE | write the same brief as a PDF here, for readers who cannot open the HTML one
 flag: --brief-name-out FILE | write the attachment's file name (assessment-brief-YYYY-MM.html) here
 flag: --state FILE | the record of decks dealt with (default $FLEET_HOME/state/assess/processed.json)
 flag: --state-out FILE | write the record this run leads to here, for --commit-state after the send

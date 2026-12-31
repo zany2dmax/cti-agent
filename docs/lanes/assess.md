@@ -42,9 +42,12 @@ The body is an executive summary, about one screen:
 
 The attachment, `assessment-brief-YYYY-MM.html`, has everything: every
 finding, the trend tables, each number beside CrowdStrike's, and every
-problem.
+problem. `assessment-brief-YYYY-MM.pdf` is the same brief as a PDF, for anyone
+whose mail or phone won't open an HTML file. If the PDF can't be made, or would
+make the email too large to send, the HTML goes alone and the log says so. A `?`
+in the PDF can stand for a character its fonts don't have.
 
-**Both carry counts only.** Quoted names and domain names in a finding are
+**The email and both files carry counts only.** Quoted names and domain names in a finding are
 replaced. The deck itself is confidential: it stays in `state/assess/decks/`
 (mode 0600) and is never attached.
 

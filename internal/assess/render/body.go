@@ -147,7 +147,7 @@ func HTML(in Input) string {
 		table(&b, head, rows)
 	}
 	for _, l := range ls.lines(in, false) {
-		emailkit.Item(&b, esc(l))
+		emailkit.Item(&b, l)
 	}
 	if in.Prev == nil {
 		emailkit.Item(&b, "Last month's ten: none (first month).")

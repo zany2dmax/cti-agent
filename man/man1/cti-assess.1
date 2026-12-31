@@ -1,4 +1,4 @@
-.TH CTI-ASSESS 1 "2026-12-29" "cti-agent 2.3" "CTI Fleet Manual"
+.TH CTI-ASSESS 1 "2026-12-31" "cti-agent 2.3" "CTI Fleet Manual"
 .SH NAME
 cti-assess \- read the monthly compromise-assessment deck from SharePoint and render the one email about it
 .SH SYNOPSIS
@@ -97,7 +97,8 @@ and possible signs of compromise; an area with no severity counts as Medium),
 joins the findings one piece of work would fix into one action, ranks those
 as above (compromised passwords and suspicious inbox
 rules are always in the top list) and renders one email: the executive summary
-as the body, HTML and plain text, and the full brief as an HTML file to attach.
+as the body, HTML and plain text, and the full brief to attach, as an
+HTML file and as a PDF with the same content.
 Both carry counts only: summaries replace quoted names and domain names.
 .PP
 It sends nothing.
@@ -133,10 +134,14 @@ Write the plain-text body here.
 Write the subject line here. Left empty when no final deck is new.
 .TP
 .BI \-\-brief\-out " FILE"
-Write the full brief, the attachment, here.
+Write the full brief, the attachment, here as HTML.
+.TP
+.BI \-\-brief\-pdf\-out " FILE"
+Write the same brief here as a PDF, for readers who cannot open an HTML
+attachment. Optional.
 .TP
 .BI \-\-brief\-name\-out " FILE"
-Write the attachment's file name,
+Write the HTML attachment's file name,
 .IR assessment\-brief\-YYYY\-MM.html ,
 here.
 .TP

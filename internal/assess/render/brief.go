@@ -20,37 +20,73 @@ func BriefName(in Input) string {
 	return "assessment-brief.html"
 }
 
-// Brief is the full brief, the attachment: every finding with its count,
-// change, severity and score, the trend tables, and every problem.
-func Brief(in Input) string {
+// frame is what goes around the brief's body.
+type frame struct {
+	title, sub, risk, lead, foot string // plain
+}
+
+func frameOf(in Input) frame {
 	d := in.Deck
-	var b strings.Builder
-	title := fmt.Sprintf("Compromise assessment, %s: full brief", in.month())
-	sub := fmt.Sprintf("%s. %s deck of %s; data pulled %s, compared with %s.", in.FileName, in.assessor(), short(d.ReportDate),
-		short(d.CurrentPull), short(d.PreviousPull))
-	emailkit.Open(&b, title, in.Org, strings.ToUpper(title), sub)
 	risk := d.RiskLevel
 	if risk == "" {
 		risk = "not read"
 	}
-	emailkit.Lead(&b, toneFor(d.RiskLevel), fmt.Sprintf("<b>Risk level: %s.</b> %d finding areas, %d finding slides, %d slides in all. %s",
-		esc(risk), len(d.Areas), len(d.Sections), d.Slides, esc(namesNote)))
+	return frame{
+		title: fmt.Sprintf("Compromise assessment, %s: full brief", in.month()),
+		sub: fmt.Sprintf("%s. %s deck of %s; data pulled %s, compared with %s.", in.FileName, in.assessor(), short(d.ReportDate),
+			short(d.CurrentPull), short(d.PreviousPull)),
+		risk: fmt.Sprintf("Risk level: %s.", risk),
+		lead: fmt.Sprintf("%d finding areas, %d finding slides, %d slides in all. %s", len(d.Areas), len(d.Sections), d.Slides, namesNote),
+		foot: fmt.Sprintf("Generated %s. Summaries replace quoted names, domains, addresses and host-like names; a plain unquoted name can still pass.",
+			in.Generated.UTC().Format("2006-01-02 15:04 UTC")),
+	}
+}
 
+// Brief is the full brief, the attachment: every finding with its count,
+// change, severity and score, the trend tables, and every problem. BriefPDF is
+// the same brief as a PDF.
+func Brief(in Input) string {
+	var b strings.Builder
+	f := frameOf(in)
+	emailkit.Open(&b, f.title, in.Org, strings.ToUpper(f.title), f.sub)
+	emailkit.Lead(&b, toneFor(in.Deck.RiskLevel), fmt.Sprintf("<b>%s</b> %s", esc(f.risk), esc(f.lead)))
 	emailkit.BodyOpen(&b)
+	briefBody(htmlSheet{&b}, in)
+	emailkit.BodyClose(&b)
+	emailkit.Foot(&b, esc(f.foot), in.Credit)
+	return b.String()
+}
+
+// sheet is what the brief's body is written on: the HTML file or the PDF. Both
+// come from briefBody, so they cannot say different things.
+type sheet interface {
+	section(title, colour string)         // plain
+	item(text string)                     // plain
+	table(head []string, rows [][]string) // HTML, escaped by the caller
+}
+
+type htmlSheet struct{ b *strings.Builder }
+
+func (h htmlSheet) section(title, colour string)         { emailkit.Section(h.b, title, colour) }
+func (h htmlSheet) item(text string)                     { emailkit.Item(h.b, text) }
+func (h htmlSheet) table(head []string, rows [][]string) { table(h.b, head, rows) }
+
+func briefBody(b sheet, in Input) {
+	d := in.Deck
 	var rows [][]string
-	choiceTable(&b, in)
-	emailkit.Section(&b, fmt.Sprintf("Top %d preview, by points", in.TopN), emailkit.Navy)
+	choiceTable(b, in)
+	b.section(fmt.Sprintf("Top %d preview, by points", in.TopN), emailkit.Navy)
 	for i, c := range byPoints(in) {
 		rows = append(rows, []string{fmt.Sprint(i + 1), esc(c.IDs(0)), esc(c.Summary), fmt.Sprint(c.Score), esc(strings.Join(c.Reasons, ", ")), esc(now(in, c)), "not filed"})
 	}
-	table(&b, []string{"#", "IDs", "Action", "Score", "Why", "CrowdStrike now", "Ticket"}, rows)
+	b.table([]string{"#", "IDs", "Action", "Score", "Why", "CrowdStrike now", "Ticket"}, rows)
 	if in.Choice == nil {
 		for _, l := range topList(in).lines(in, true) {
-			emailkit.Item(&b, esc(l))
+			b.item(l)
 		}
 	}
 
-	emailkit.Section(&b, "Possible signs of compromise", emailkit.Red.Fg)
+	b.section("Possible signs of compromise", emailkit.Red.Fg)
 	rows = nil
 	for _, l := range in.Leads {
 		req := ""
@@ -60,12 +96,12 @@ func Brief(in Input) string {
 		rows = append(rows, []string{esc(l.Key), esc(l.Label + req), esc(count(l.Count) + delta(l.Delta)), esc(rating(l.Severity))})
 	}
 	if len(rows) == 0 {
-		emailkit.Item(&b, noLeads(d))
+		b.item(noLeads(d))
 	} else {
-		table(&b, []string{"ID", "Lead", "Count", "Rating"}, rows)
+		b.table([]string{"ID", "Lead", "Count", "Rating"}, rows)
 	}
 
-	emailkit.Section(&b, "Every finding", emailkit.Navy)
+	b.section("Every finding", emailkit.Navy)
 	rows = nil
 	for _, s := range d.Sections {
 		ai := ""
@@ -88,11 +124,11 @@ func Brief(in Input) string {
 				esc(summaryOf(it)) + ai, esc(count(it.Count)), esc(strings.TrimSpace(delta(it.Delta)))})
 		}
 	}
-	table(&b, []string{"ID", "Severity", "Finding", "Count", "Change"}, rows)
+	b.table([]string{"ID", "Severity", "Finding", "Count", "Change"}, rows)
 
-	liveTable(&b, in)
+	liveTable(b, in)
 
-	emailkit.Section(&b, "Trend tables", emailkit.Navy)
+	b.section("Trend tables", emailkit.Navy)
 	rows = nil
 	for _, a := range d.Areas {
 		for i, m := range a.Metrics {
@@ -103,11 +139,11 @@ func Brief(in Input) string {
 			rows = append(rows, []string{esc(id), esc(name), esc(m.Name), esc(previous(m)), esc(deck.Itoa(m.Current)), esc(signed(m.Delta()))})
 		}
 	}
-	table(&b, []string{"#", "Area", "Metric", "Previous", "Current", "Change"}, rows)
+	b.table([]string{"#", "Area", "Metric", "Previous", "Current", "Change"}, rows)
 
-	emailkit.Section(&b, "Deck problems", emailkit.Amber.Fg)
+	b.section("Deck problems", emailkit.Amber.Fg)
 	if len(in.Problems) == 0 {
-		emailkit.Item(&b, "None found.")
+		b.item("None found.")
 	} else {
 		rows = nil
 		for _, p := range in.Problems {
@@ -117,13 +153,10 @@ func Brief(in Input) string {
 			}
 			rows = append(rows, []string{esc(where), esc(p.Kind), esc(p.Detail)})
 		}
-		table(&b, []string{"Where", "Kind", "Detail"}, rows)
+		b.table([]string{"Where", "Kind", "Detail"}, rows)
 	}
-	emailkit.Section(&b, "Coverage", emailkit.Navy)
-	emailkit.Item(&b, coverage(in))
-	emailkit.BodyClose(&b)
-	emailkit.Foot(&b, esc(fmt.Sprintf("Generated %s. Summaries replace quoted names, domains, addresses and host-like names; a plain unquoted name can still pass.", in.Generated.UTC().Format("2006-01-02 15:04 UTC"))), in.Credit)
-	return b.String()
+	b.section("Coverage", emailkit.Navy)
+	b.item(coverage(in))
 }
 
 func previous(m deck.Metric) string {

@@ -103,6 +103,7 @@ func setFalcon(t *testing.T, f *fakeFalcon, err error) {
 func outArgs(dir string) []string {
 	return []string{"--out", filepath.Join(dir, "s.html"), "--text-out", filepath.Join(dir, "s.txt"),
 		"--subject-out", filepath.Join(dir, "s.subject"), "--brief-out", filepath.Join(dir, "b.html"),
+		"--brief-pdf-out", filepath.Join(dir, "b.pdf"),
 		"--brief-name-out", filepath.Join(dir, "b.name"), "--state-out", filepath.Join(dir, "next.json")}
 }
 
@@ -129,7 +130,7 @@ func TestARunReadsTheNewestDeckAndCommitsOnlyWhenTold(t *testing.T) {
 	if n := read(t, filepath.Join(dir, "b.name")); n != "assessment-brief-2027-01.html\n" {
 		t.Errorf("brief name = %q", n)
 	}
-	for _, f := range []string{"s.html", "s.txt", "s.subject", "b.html", "next.json",
+	for _, f := range []string{"s.html", "s.txt", "s.subject", "b.html", "b.pdf", "next.json",
 		"state/assess/decks/NEW1.pptx", "state/assess/findings-NEW1.json"} {
 		fi, err := os.Stat(filepath.Join(dir, f))
 		if err != nil {
@@ -190,12 +191,15 @@ func TestALocalFileRecordsNothing(t *testing.T) {
 	if err := os.WriteFile(deckPath, decktest.Sample(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	args := append([]string{"--file", deckPath}, outArgs(dir)[:10]...)
+	args := append([]string{"--file", deckPath}, outArgs(dir)[:12]...)
 	if rc := run(args); rc != exitOK {
 		t.Fatalf("rc = %d", rc)
 	}
 	if !strings.Contains(read(t, filepath.Join(dir, "b.html")), "EVERY FINDING") {
 		t.Error("no brief")
+	}
+	if !strings.HasPrefix(read(t, filepath.Join(dir, "b.pdf")), "%PDF-1.4\n") {
+		t.Error("no PDF of the brief")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state")); err == nil {
 		t.Error("--file wrote state")

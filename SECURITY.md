@@ -1023,13 +1023,17 @@ follows a next link only to Graph itself.
 
 **The deck stays on the box.** It and its parsed findings are kept in
 `state/assess/` (mode 0600), and nothing deletes them yet. The email and the
-attached brief carry counts only: quoted names and domain names in a finding
+attached brief (HTML and PDF) carry counts only: quoted names and domain names in a finding
 are replaced. They go only to `ASSESS_TO` through its own allowlist, with no
 fallback.
 
 **A `.pptx` is a zip, and is treated as hostile.** The parser reads slide XML
 only, with a cap on the file, on each part and on the total unpacked, so a zip
 bomb is refused. Nothing in the deck is opened, run or followed.
+
+**Its text is only ever text.** It is escaped in the HTML. In the PDF, which
+the lane writes itself (`internal/pdf`), it is hex strings in a compressed
+stream, and the file has no links, scripts, forms or attachments.
 
 **The model sees little and decides less.** It is off unless `ASSESS_MODEL` is
 set. It has no tools and none of the lane's secrets. To choose the top list it

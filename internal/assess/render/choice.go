@@ -117,12 +117,12 @@ func (l list10) lines(in Input, brief bool) []string {
 
 // choiceTable is the brief's record of the AI's list: each pick with the
 // facts it cites, so a reader can judge the reason.
-func choiceTable(b *strings.Builder, in Input) {
+func choiceTable(b sheet, in Input) {
 	ls := topList(in)
 	if in.Choice == nil {
 		return
 	}
-	emailkit.Section(b, fmt.Sprintf("Top %d preview, chosen by AI", in.TopN), emailkit.Navy)
+	b.section(fmt.Sprintf("Top %d preview, chosen by AI", in.TopN), emailkit.Navy)
 	var rows [][]string
 	for i, p := range ls.places {
 		why := p.reason
@@ -135,8 +135,8 @@ func choiceTable(b *strings.Builder, in Input) {
 		}
 		rows = append(rows, []string{fmt.Sprint(i + 1), esc(p.name()), esc(why), strings.Join(facts, "<br>"), fmt.Sprint(p.score)})
 	}
-	table(b, []string{"#", "Action", "Why", "Facts it cites", "Place by points"}, rows)
+	b.table([]string{"#", "Action", "Why", "Facts it cites", "Place by points"}, rows)
 	for _, l := range ls.lines(in, true) {
-		emailkit.Item(b, esc(l))
+		b.item(l)
 	}
 }

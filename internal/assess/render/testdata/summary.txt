@@ -41,5 +41,5 @@ THIS MONTH'S TOP 5 (PREVIEW, NOT FILED)
 Coverage: Counts are the assessor's; CrowdStrike's are beside them where it has one. Entra and Azure have not been asked directly.
 Deck problems: 2 inconsistencies ("Five (7)": the word says 5, the digits 7; Monitor Misconfigurations: 4 -> 6 is shown as no change). Details in the attached brief.
 
-The full brief, with every finding, goes to the security team as an attachment. Counts only; names are replaced where the lane recognizes them.
+The full brief, with every finding, goes to the security team as an attachment, in HTML and as a PDF. Counts only; names are replaced where the lane recognizes them.
 Sent by the example fleet

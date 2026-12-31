@@ -257,7 +257,7 @@ allows it. Its timer is off until you turn it on.
 **The compromise assessment on one page.** An outside assessor's monthly slide
 deck is about 60 slides long. `run-assess` looks for it on SharePoint every
 day, read-only, and sends one email per final deck: a one-screen summary, with
-the full brief attached, counts only. It checks the deck against itself and
+the full brief attached (HTML and PDF), counts only. It checks the deck against itself and
 sets each number beside CrowdStrike's own count now; one it can't match or
 measure is unknown, never fixed. Code scores the actions, and with
 `ASSESS_MODEL` set a no-tools model chooses the top 10, checked by code. It

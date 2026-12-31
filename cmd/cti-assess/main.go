@@ -1,10 +1,11 @@
 // cti-assess reads the monthly compromise-assessment deck and writes the one
 // email about it: the executive summary as the body and the full brief as an
-// attachment. Read-only against SharePoint; it sends nothing.
+// attachment, in HTML and as a PDF with the same content. Read-only against
+// SharePoint; it sends nothing.
 //
 //	cti-assess --check
 //	cti-assess --out s.html --text-out s.txt --subject-out s.subject --brief-out b.html \
-//	           --state-out next.json --deck-dir DIR --findings-dir DIR
+//	           --brief-pdf-out b.pdf --state-out next.json --deck-dir DIR --findings-dir DIR
 //	cti-assess --commit-state next.json          # after the send
 //	cti-assess --file deck.pptx --out s.html ...  # a local deck, for testing
 //
@@ -78,12 +79,12 @@ func die(format string, a ...any) int {
 }
 
 type options struct {
-	out, textOut, subjectOut, briefOut, briefNameOut string
-	statePath, stateOut                              string
-	deckDir, findingsDir                             string
-	file                                             string
-	driveID, folder, assessor, model                 string
-	topN                                             int
+	out, textOut, subjectOut, briefOut, briefPDFOut, briefNameOut string
+	statePath, stateOut                                           string
+	deckDir, findingsDir                                          string
+	file                                                          string
+	driveID, folder, assessor, model                              string
+	topN                                                          int
 }
 
 func run(args []string) int {
@@ -94,6 +95,7 @@ func run(args []string) int {
 	textOut := fs.String("text-out", "", "write the email's plain-text body here")
 	subjectOut := fs.String("subject-out", "", "write the subject here; left empty when there is nothing new to send")
 	briefOut := fs.String("brief-out", "", "write the full brief (the attachment, HTML) here")
+	briefPDFOut := fs.String("brief-pdf-out", "", "write the same brief as a PDF here, for readers who cannot open the HTML one (optional)")
 	briefNameOut := fs.String("brief-name-out", "", "write the attachment's file name here (assessment-brief-YYYY-MM.html)")
 	stateFile := fs.String("state", "", "the record of decks dealt with (default $FLEET_HOME/state/assess/processed.json)")
 	stateOut := fs.String("state-out", "", "write the record this run leads to here, for --commit-state after the send")
@@ -109,7 +111,7 @@ func run(args []string) int {
 		return exitUsage
 	}
 	fleetenv.Load()
-	o := options{out: *out, textOut: *textOut, subjectOut: *subjectOut, briefOut: *briefOut, briefNameOut: *briefNameOut,
+	o := options{out: *out, textOut: *textOut, subjectOut: *subjectOut, briefOut: *briefOut, briefPDFOut: *briefPDFOut, briefNameOut: *briefNameOut,
 		statePath: *stateFile, stateOut: *stateOut, deckDir: *deckDir, findingsDir: *findingsDir, file: *file,
 		driveID: strings.TrimSpace(os.Getenv("ASSESS_DRIVE_ID")), folder: strings.TrimSpace(os.Getenv("ASSESS_FOLDER")),
 		assessor: strings.TrimSpace(os.Getenv("ASSESS_ASSESSOR")), model: strings.TrimSpace(os.Getenv("ASSESS_MODEL")), topN: *topN}
@@ -217,7 +219,7 @@ func doCheck(ctx context.Context, o options) int {
 // doReport reads one deck and writes the email's files.
 func doReport(ctx context.Context, o options) int {
 	now := time.Now()
-	for _, p := range []string{o.out, o.textOut, o.subjectOut, o.briefOut, o.briefNameOut} {
+	for _, p := range []string{o.out, o.textOut, o.subjectOut, o.briefOut, o.briefPDFOut, o.briefNameOut} {
 		if p != "" {
 			if err := writePrivate(p, nil); err != nil {
 				return die("%s", safelog.Line(err.Error()))
@@ -313,6 +315,7 @@ func doReport(ctx context.Context, o options) int {
 		CreditText: emailkit.CreditText(org, "cti-assess", "cti-agent assess lane")}
 	files := []struct{ path, body string }{
 		{o.out, render.HTML(in)}, {o.textOut, render.Text(in)}, {o.briefOut, render.Brief(in)},
+		{o.briefPDFOut, briefPDF(o, in)},
 		{o.briefNameOut, render.BriefName(in) + "\n"}, {o.subjectOut, render.Subject(in) + "\n"},
 	}
 	for _, f := range files { // the subject last: its presence means "send"
@@ -332,6 +335,21 @@ func doReport(ctx context.Context, o options) int {
 	logf("subject: %s", safelog.Line(render.Subject(in)))
 	logf("report : %d problem(s), %d candidate(s), %d lead(s)", len(problems), len(cs), len(leads))
 	return exitOK
+}
+
+// briefPDF is the PDF of the brief, "" when none was asked for. It is a copy
+// for convenience, so a fault in it costs the PDF and never the email.
+func briefPDF(o options, in render.Input) (pdf string) {
+	if o.briefPDFOut == "" {
+		return ""
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			logf("WARNING: the PDF of the brief could not be made, only the HTML goes out: %s", safelog.LineMax(fmt.Sprint(r), 200))
+			pdf = ""
+		}
+	}()
+	return string(render.BriefPDF(in))
 }
 
 // falconClient is what the lane uses of the CrowdStrike client.

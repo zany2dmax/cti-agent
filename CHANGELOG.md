@@ -74,6 +74,28 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Added
+
+- **The compromise-assessment brief also comes as a PDF.** Some people could
+  not open the HTML attachment. `run-assess` now attaches
+  `assessment-brief-YYYY-MM.pdf` beside `assessment-brief-YYYY-MM.html`. Both
+  are written from the same content. The PDF is landscape Letter with page
+  numbers, and each table's header repeats on every page. The summary-only
+  audience (`ASSESS_SUMMARY_ONLY_TO`) still gets no attachment.
+  `cti-assess --brief-pdf-out FILE` writes it, `internal/pdf` builds it with
+  the standard library, and `cti-mailer` sends a `.pdf` as `application/pdf`.
+  A PDF that cannot be made, or would make the email too large, is left out
+  with a warning in the log; the email still goes.
+
+### Fixed
+
+- **Apostrophes in the assessment email's notes on the top list.** The lines
+  under the list were escaped twice, so "It's" could show as `It&#39;s`.
+
+**Upgrade:** rerun the installer. There is no setting to change.
+
 ## 2.3.1 — 2026-12-31
 
 Upgrade if you run the VM scan lane: on earlier versions its two Qualys calls

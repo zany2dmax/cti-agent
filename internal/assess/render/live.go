@@ -148,15 +148,15 @@ func coverage(in Input) string {
 }
 
 // liveTable is the brief's full comparison, a row for every number.
-func liveTable(b *strings.Builder, in Input) {
-	emailkit.Section(b, "Every number against CrowdStrike", emailkit.Navy)
+func liveTable(b sheet, in Input) {
+	b.section("Every number against CrowdStrike", emailkit.Navy)
 	r := in.Live
 	if r == nil {
-		emailkit.Item(b, coverage(in))
+		b.item(coverage(in))
 		return
 	}
 	for _, l := range liveLines(in) {
-		emailkit.Item(b, l)
+		b.item(l)
 	}
 	finding := map[string]string{}
 	for _, sec := range in.Deck.Sections {
@@ -179,6 +179,6 @@ func liveTable(b *strings.Builder, in Input) {
 		}
 		rows = append(rows, []string{esc(n.ID), name, esc(was), esc(count(n.Live)), esc(string(n.State)), esc(n.Note)})
 	}
-	table(b, []string{"ID", "CrowdStrike rule, or trend row", "Deck", "Now", "Result", "Note"}, rows)
-	emailkit.Item(b, "Rules are matched to findings by wording, so read the rule's name before acting on a row. In italics: the deck's own words, where no rule was found, and area totals.")
+	b.table([]string{"ID", "CrowdStrike rule, or trend row", "Deck", "Now", "Result", "Note"}, rows)
+	b.item("Rules are matched to findings by wording, so read the rule's name before acting on a row. In italics: the deck's own words, where no rule was found, and area totals.")
 }

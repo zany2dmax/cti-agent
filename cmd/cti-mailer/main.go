@@ -537,6 +537,8 @@ func loadAttachments(paths []string) ([]graph.Attachment, []string) {
 			ct = "text/html"
 		case ".zip":
 			ct = "application/zip"
+		case ".pdf":
+			ct = "application/pdf"
 		}
 		out = append(out, graph.Attachment{
 			Name: filepath.Base(p), ContentType: ct, Bytes: b,
