@@ -74,7 +74,10 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
-## Unreleased
+## 2.3.1 — 2026-12-31
+
+Upgrade if you run the VM scan lane: on earlier versions its two Qualys calls
+no longer work. There is no setting to change.
 
 ### Fixed
 

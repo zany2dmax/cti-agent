@@ -187,7 +187,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | | |
 |---|---|
 | **15** lane manifests, plus advisory triage | **32** purpose-built Go commands |
-| **41** releases in **13 weeks** (1.0 on 2 October 2026) | **~2,650** automated tests |
+| **42** releases in **13 weeks** (1.0 on 2 October 2026) | **~2,650** automated tests |
 | **0** third-party dependencies | **59** man pages |
 | **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
@@ -217,6 +217,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.1.0** | 15 Dec | **Hosts counted only where you say:** `QUALYS_TAG_IDS` limits every lookup, and open tickets are recounted once; no host names in the daily or weekly email; `run-digest --no-ai` rehearsals; the VM scan SLA probe; Semantic Versioning from here on |
 | **2.2.0** | 22 Dec | **Cloud attack paths and fix steps:** the Defender for Cloud lane; indicators re-checked every 4 hours; CVE tickets name only detected QIDs and say how to fix them; Jira priority follows the finding; four PrimeSec fixes |
 | **2.3.0** | 30 Dec | **The assessment on one page, and cloud alerts:** the compromise-assessment lane, checked against CrowdStrike, with a top 10 chosen by AI and checked by code; Defender for Cloud security alerts every 15 minutes; a secret scan on every push |
+| **2.3.1** | 31 Dec | The VM scan report moved to Qualys's current scan APIs after the old versions were retired; a Qualys refusal now says why |
 
 ---
 
