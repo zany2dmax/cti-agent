@@ -281,7 +281,9 @@ func doReport(ctx context.Context, o options) int {
 			return die("could not download the deck: %s", safelog.Line(err.Error()))
 		}
 		name = pk.Deck.Name
-		if deckURL = ticket.SafeDeckURL(pk.Deck.WebURL); deckURL == "" {
+		// SharePoint's own address opens the deck for editing: a reader wants to read.
+		deckURL = ticket.SafeDeckURL(strings.Replace(pk.Deck.WebURL, "action=edit", "action=view", 1))
+		if deckURL == "" {
 			logf("WARNING: SharePoint gave no usable address for the deck - the email has no link to it")
 		}
 		if last, ok := record.LastOther(pk.Deck.ID); ok && last.Findings != "" {

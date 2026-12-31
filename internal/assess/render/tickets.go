@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
+	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/ticket"
 	"github.com/zany2dmax/cti-agent/internal/ticketref"
@@ -65,7 +66,7 @@ func Tickets(in Input) ticket.File {
 				continue
 			}
 			a.Findings = append(a.Findings, ticket.Finding{ID: m.Key, Severity: rating(m.Severity), Text: m.Summary,
-				Count: count(m.Count), Change: strings.TrimSpace(delta(m.Delta)), Now: now(in, m)})
+				Count: count(m.Count), Change: strings.TrimSpace(delta(m.Delta)), Now: countNow(in, m)})
 			if t := advice(in.Deck, m.Key); t != "" && !advised[t] && len(a.Advice) < ticket.MaxAdvice {
 				advised[t] = true
 				a.Advice = append(a.Advice, t)
@@ -90,6 +91,39 @@ func membersOf(in Input, c rank.Candidate) []rank.Candidate {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return deck.IDLess(out[i].Key, out[j].Key) })
 	return out
+}
+
+// countNow is one finding's count in CrowdStrike now. A finding can hold
+// several numbers; where one has no count, it says so in words.
+func countNow(in Input, m rank.Candidate) string {
+	word := now(in, m)
+	if in.Live == nil {
+		return word
+	}
+	var counts []string
+	rest := false
+	for _, n := range in.Live.Numbers {
+		if n.ID != m.Key || n.Total || m.Metric != "" && !strings.HasSuffix(n.Name, m.Metric) {
+			continue
+		}
+		switch {
+		case n.Live != nil && n.State == live.Approximate:
+			counts = append(counts, "about "+count(n.Live))
+		case n.Live != nil && n.State.Compared():
+			counts = append(counts, count(n.Live))
+		default:
+			rest = true
+		}
+		rest = rest || n.Skipped
+	}
+	if len(counts) == 0 {
+		return word
+	}
+	s := strings.Join(counts, " and ")
+	if rest {
+		s += " (partly measured)"
+	}
+	return s
 }
 
 // maxAdvice is how much of one recommendation a ticket shows, in characters.

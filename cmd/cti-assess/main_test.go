@@ -373,13 +373,13 @@ func TestPointsForExploitedVulnerabilitiesNeedAReading(t *testing.T) {
 func TestTheEmailIsStampedWithTheTicketsItsOwnRunListed(t *testing.T) {
 	dir, fd := setup(t)
 	for i := range fd.items {
-		fd.items[i].WebURL = "https://example.sharepoint.com/sites/x/" + fd.items[i].ID + ".pptx?web=1"
+		fd.items[i].WebURL = "https://example.sharepoint.com/sites/x/" + fd.items[i].ID + ".pptx?web=1&action=edit"
 	}
 	at := func(n string) string { return filepath.Join(dir, n) }
 	if rc := run(append(outArgs(dir), "--tickets-out", at("t.json"), "--report-out", at("r.json"))); rc != exitOK {
 		t.Fatalf("rc = %d", rc)
 	}
-	if s := read(t, at("t.json")); !strings.Contains(s, "NEW1.pptx?web=1") {
+	if s := read(t, at("t.json")); !strings.Contains(s, "NEW1.pptx?web=1") || !strings.Contains(s, "action=view") || strings.Contains(s, "action=edit") {
 		t.Errorf("the tickets have no deck link:\n%s", s)
 	}
 	fi, err := os.Stat(at("r.json"))

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zany2dmax/cti-agent/internal/assess/live"
 	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 	"github.com/zany2dmax/cti-agent/internal/assess/ticket"
 	"github.com/zany2dmax/cti-agent/internal/ticketref"
@@ -96,5 +97,27 @@ func TestALoneFindingKeepsItsNameWhenItsLetterAndCountChange(t *testing.T) {
 	c := rank.Candidate{Key: "4a.b", Area: "Mail", Summary: "9 mailboxes with a delegate"}
 	if slug(a) != slug(b) || slug(a) == slug(c) {
 		t.Errorf("%s %s %s", slug(a), slug(b), slug(c))
+	}
+}
+
+func TestATicketShowsCrowdStrikesCount(t *testing.T) {
+	n := func(i int) *int { return &i }
+	in := ticketInput(t)
+	in.Live = &live.Result{Numbers: []live.Number{
+		{ID: "3b.a", Deck: n(116), Live: n(211), State: live.Higher},
+		{ID: "1a.d", Live: n(10), State: live.Same}, {ID: "1a.d", Live: n(2), State: live.Same},
+		{ID: "7a.a", Live: n(6), State: live.Same, Skipped: true},
+		{ID: "3a.a", State: live.Failing},
+		{ID: "26", Name: "Compromised Passwords", State: live.NoSource},
+		{ID: "21", Name: "Signing off", Live: n(4), State: live.Approximate}, {ID: "21", Name: "Binding off", Live: n(5), State: live.Approximate},
+		{ID: "6b.a", Live: n(0), State: live.Lower},
+	}}
+	for _, c := range []struct{ key, metric, want string }{
+		{"3b.a", "", "211"}, {"1a.d", "", "10 and 2"}, {"7a.a", "", "6 (partly measured)"}, {"3a.a", "", "still open"},
+		{"26", "Compromised Passwords", "not measured"}, {"21", "Binding off", "about 5"}, {"6b.a", "", "0"},
+	} {
+		if got := countNow(in, rank.Candidate{Key: c.key, Metric: c.metric}); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.key, c.metric, got, c.want)
+		}
 	}
 }
