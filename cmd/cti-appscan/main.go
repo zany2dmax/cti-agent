@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/appscan"
+	"github.com/zany2dmax/cti-agent/internal/cli"
 	"github.com/zany2dmax/cti-agent/internal/config"
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 	"github.com/zany2dmax/cti-agent/internal/graph"
@@ -119,7 +120,38 @@ func run() int {
 			"web app that needs a look, each matched to --expected-gaps), for the check-in")
 	expectedGaps := flag.String("expected-gaps", health.DefaultDeclarations(),
 		"with --audit: the organization's declared gaps (the org pack's expected-gaps.txt, installed)")
+	sslGrade := flag.Bool("ssllabs-grade", false,
+		"grade every web app's host and every live website with Qualys SSL Labs, oldest grade first, "+
+			"within APPSCAN_SSLLABS_MINUTES, and keep the grades in $FLEET_HOME/state/appscan-ssllabs.json "+
+			"for the reports; needs --dry-run (list the hosts, test nothing) or --for-real")
+	sslRegister := flag.Bool("ssllabs-register", false,
+		"register APPSCAN_SSLLABS_EMAIL with SSL Labs, once, by hand; needs --ssllabs-first, "+
+			"--ssllabs-last and --dry-run or --for-real")
+	sslCheck := flag.Bool("ssllabs-check", false,
+		"say whether SSL Labs answers for APPSCAN_SSLLABS_EMAIL, and its limits; read-only")
+	sslFirst := flag.String("ssllabs-first", "", "with --ssllabs-register: the first name to register")
+	sslLast := flag.String("ssllabs-last", "", "with --ssllabs-register: the last name to register")
+	sslOrg := flag.String("ssllabs-org", "", "with --ssllabs-register: the organization (default FLEET_ORG)")
+	dryRun := flag.Bool("dry-run", false, "with --ssllabs-grade or --ssllabs-register: show what would be done, do nothing")
+	forReal := flag.Bool("for-real", false, "with --ssllabs-grade or --ssllabs-register: do it")
 	flag.Parse()
+
+	if *sslGrade || *sslRegister {
+		if *sslGrade && *sslRegister {
+			return die("--ssllabs-grade and --ssllabs-register are separate steps - one at a time")
+		}
+		if _, msg := cli.Resolve("cti-appscan", *dryRun, *forReal, false, false, cli.Words{
+			DryRun:  "show what would be sent to SSL Labs, and send nothing",
+			ForReal: "send it to SSL Labs"}); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return 2
+		}
+	} else if *dryRun || *forReal {
+		return die("--dry-run and --for-real go with --ssllabs-grade or --ssllabs-register; the report itself sends nothing")
+	}
+	if (*sslFirst != "" || *sslLast != "" || *sslOrg != "") && !*sslRegister {
+		return die("--ssllabs-first, --ssllabs-last and --ssllabs-org go with --ssllabs-register")
+	}
 
 	if *commitDelivered != "" {
 		return doCommitDelivered(*commitDelivered, *deliveredLog)
@@ -154,6 +186,13 @@ func run() int {
 	// which is the path anyone takes to run a one-off.
 	fleetenv.Load()
 
+	if *sslCheck {
+		return doSSLCheck()
+	}
+	if *sslRegister {
+		return doSSLRegister(*dryRun, *sslFirst, *sslLast, *sslOrg)
+	}
+
 	cfg, err := config.LoadGraphOnly()
 	if err != nil {
 		return die("%s", safelog.Line(err.Error()))
@@ -163,6 +202,9 @@ func run() int {
 	}
 	if *listApps {
 		return doListApps(cfg, *listJSON)
+	}
+	if *sslGrade {
+		return doSSLGrade(cfg, *dryRun)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -259,7 +301,12 @@ func run() int {
 			}
 		}
 	}
-	block := appscan.RenderReport(scans, apps, time.Now(), *ticketSlot)
+	// The SSL Labs grades the --ssllabs-grade step kept; nil when it is off.
+	tls, warn := appscan.TLSForReport()
+	if warn != "" {
+		logf("warn   : %s", safelog.Line(warn))
+	}
+	block := appscan.RenderReportTLS(scans, apps, tls, time.Now(), *ticketSlot)
 
 	if *subjectOnly {
 		fmt.Println(block.Subject)
@@ -1097,7 +1144,7 @@ func doAudit(ctx context.Context, sc appscan.Scanner, scans []appscan.ScanResult
 	if err != nil {
 		return die("--expected-gaps: %s", safelog.Line(err.Error()))
 	}
-	rep := appscan.HealthReport(rows, decls, window, time.Now())
+	rep := appscan.HealthReport(rows, decls, window, time.Now(), tlsGaps(apps)...)
 	if healthOut != "" {
 		if err := health.Write(healthOut, rep); err != nil {
 			return die("--health-out: %s", safelog.Line(err.Error()))

@@ -13,11 +13,14 @@ credential_checks = ["cti-appreport"]
 
 # The lane health report (internal/health): every web app in the scanner,
 # and each one not scanned, held, ownerless or unfinished, written daily by
-# the appaudit unit to reports/health/appscan.json.
+# the appaudit unit to reports/health/appscan.json. With SSL Labs grading on,
+# also ssllabs_unavailable (the weekly grading could not use SSL Labs) and
+# ssllabs_stale (a host with no grade in 21 days).
 [health]
 written_by = "appaudit"
 fresh_hours = 26
-kinds = ["not_scanned", "pending", "held", "no_owner", "unconfirmed", "incomplete", "login_failed", "unreachable"]
+kinds = ["not_scanned", "pending", "held", "no_owner", "unconfirmed", "incomplete", "login_failed", "unreachable",
+         "ssllabs_unavailable", "ssllabs_stale"]
 
 # The orchestrator's lane table row (fleet-kit/fleet/CLAUDE.md, generated).
 [orchestrator]

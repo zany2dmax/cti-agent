@@ -195,6 +195,17 @@ rm -f "$SUBJFILE"
 # application's report now reaches its owners by email (run-appowners), so
 # tickets are opt-in. Off, cti-appscan is not asked for ticket input either,
 # which saves the per-application open-findings calls.
+# THE SSL LABS GRADES, BEFORE THE REPORT, so it shows this week's. On only
+# when APPSCAN_SSLLABS_EMAIL is set. Never fatal: a failure keeps the grades
+# on file, and the report and the daily audit say how old they are. A dry run
+# or test send lists the hosts and tests nothing (cti-appscan --dry-run).
+if [ -n "${APPSCAN_SSLLABS_EMAIL:-}" ]; then
+  SSLMODE="--for-real"
+  if [ -n "$DRY" ] || [ -n "$TODEV" ]; then SSLMODE="--dry-run"; fi
+  "$APPSCAN" --ssllabs-grade "$SSLMODE" \
+    || log "WARNING: SSL Labs grading failed - the report shows the grades on file"
+fi
+
 TICKETARGS=()
 if [ "${WAS_TICKETS:-0}" = 1 ]; then
   TICKETARGS=(--tickets-out "$TICKETS" --ticket-slot)

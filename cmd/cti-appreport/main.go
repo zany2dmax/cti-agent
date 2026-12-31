@@ -665,9 +665,16 @@ func doDeliveries(ctx context.Context, src appscan.OwnerReportSource, path, dir 
 		}
 	}
 	generated := time.Now()
+	// The SSL Labs grades the weekly run keeps: each email shows its
+	// website's. Nil when grading is off.
+	tls, warn := appscan.TLSForReport()
+	if warn != "" {
+		logf("warn   : %s", safelog.Line(warn))
+	}
 
 	var send, held, heldText, caveatText strings.Builder
 	for _, d := range df.Deliveries {
+		d.TLS = tls
 		name := safelog.Line(d.App)
 		if d.Hold != "" {
 			if !d.Retry {

@@ -685,6 +685,57 @@ worth doing for every stand-in:
    then shows as scanned directly, and the stand-in still carries the
    intrusive tests.
 
+### TLS grades from Qualys SSL Labs
+
+Off until `APPSCAN_SSLLABS_EMAIL` is set (in `fleet.d/00-core.env`: the setting
+is read by `cti-appscan`, which both the appscan and appowners lanes run). Each
+Friday, before the report, `run-appscan` runs `cti-appscan --ssllabs-grade
+--for-real`; a dry run or test send uses `--dry-run`, which lists the hosts and
+tests nothing.
+
+- **Which hosts.** Every web app's host and every live website from the
+  domains lane's list, each once. `www.` is kept: the bare name and the `www`
+  name can be different servers. A name that resolves only to private
+  addresses is never sent, and shows as "not tested".
+- **How.** The SSL Labs API v4, as its documentation asks: `info` first,
+  `startNew=on` once per host, then polling every 5 seconds until the test is
+  under way and every 10 after. At most three tests at once (fewer if SSL Labs
+  allows fewer), spaced by its cool-off. 429 slows down; 503 and 529 stop new
+  tests for the run.
+- **Budget.** `APPSCAN_SSLLABS_MINUTES` (30). Hosts never graded go first, then
+  the oldest grade, so a host the budget skipped goes first the next week and
+  keeps its older grade, with its date, meanwhile. About 30 hosts take 11 to 21
+  minutes.
+- **The grade.** The worst server behind the name. Any A (A+, A, A-) is fine;
+  everything else, T (not trusted) and M (name mismatch) included, is "below A".
+  A host SSL Labs could not grade shows its reason.
+- **Where it shows.** A `TLS:` line under each application in the weekly
+  report, a **TLS, OTHER WEBSITES** section for the hosts no row names, the
+  count below A in the opening line, and the line in each owner's email
+  (`run-appowners`, which reads the grades and never calls SSL Labs). The
+  grade links to SSL Labs's own results page with `hideResults=on`.
+- **Never public.** `publish` is never sent. A result SSL Labs lists publicly
+  anyway is shown as a fault and logged.
+- **Health.** The daily audit adds `ssllabs_unavailable` (the newest grading
+  run could not use SSL Labs, or none ran in 21 days) and `ssllabs_stale` (a
+  host with no grade in 21 days, or one the budget never reached).
+- **No Jira.** Web app owners often have no Jira access; the email is how they
+  hear.
+
+Turning it on:
+
+1. Set `APPSCAN_SSLLABS_EMAIL` to a work address (SSL Labs refuses free mail).
+   Keep it on the box; this repository is public.
+2. `sudo cti-agent cti-appscan --ssllabs-register --ssllabs-first NAME
+   --ssllabs-last NAME --dry-run`, then the same with `--for-real`. The
+   organization defaults to `FLEET_ORG` (`--ssllabs-org` to change it).
+3. `sudo cti-agent cti-appscan --ssllabs-check`, then `--ssllabs-grade
+   --dry-run` to see the hosts and their order.
+
+The grades are kept in `$FLEET_HOME/state/appscan-ssllabs.json` (0600). Unset
+the address to stop grading; grades already kept still show, with their dates,
+until the file is removed.
+
 ### A different audience, enforced in code
 
 This mail goes to the people who own application code — not the people who

@@ -694,6 +694,7 @@ internal/shellgate/            shell lint: the patterns that make a runner exit 
 internal/appscan/              DAST boundary: scan results, auth state, the report, and the
                                optional scanner capabilities (scanner.go) the lane asks for
 internal/appscan/qualys/       Qualys WAS: notification parser, Findings API, report download
+internal/ssllabs/              Qualys SSL Labs API v4: register, limits, grade hosts (the AppSec TLS grades)
 internal/qualysrl/             header-driven Qualys API rate limiter (WAS client)
 internal/qualysxml/            Qualys list responses: refusals, truncation, retirement notices
 internal/domains/              inventory, probes, findings by role, week-over-week diff

@@ -47,6 +47,18 @@ readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
 file: core
 file-why: wanted appscan, also read by the appowners, assess, defender, digest, domains, vmscan lane(s)
 
+key: APPSCAN_SSLLABS_EMAIL
+section: 15. SSL LABS - the AppSec lane's TLS grades
+readers: cti-appscan run-appscan
+file: core
+file-why: wanted appscan, also read by the appowners lane(s)
+
+key: APPSCAN_SSLLABS_MINUTES
+section: 15. SSL LABS - the AppSec lane's TLS grades
+readers: cti-appscan
+file: core
+file-why: wanted appscan, also read by the appowners lane(s)
+
 key: APPSCAN_WEBSITES_FILE
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
 readers: cti-appreport cti-appscan cti-jira cti-mailer cti-vmscan
@@ -449,7 +461,7 @@ file: core
 
 key: FLEET_DEV_EMAIL
 section: 4. RECIPIENTS AND THE SEND GATE - required by the lanes that send
-readers: cti-alert cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-supplier fleet-mode.sh run-appowners run-appscan run-assess run-defender run-digest run-domains run-iocrecheck run-mailbrief run-patchtuesday run-supplier run-vmscan
+readers: cti-alert cti-appscan cti-jira cti-mailbox cti-mailbrief cti-mailclean cti-mailer cti-supplier fleet-mode.sh run-appowners run-appscan run-assess run-defender run-digest run-domains run-iocrecheck run-mailbrief run-patchtuesday run-supplier run-vmscan
 file: core
 
 key: FLEET_DIGEST_TIME
@@ -555,7 +567,7 @@ file: core
 
 key: FLEET_USER_AGENT
 section: 6. ENRICHMENT
-readers: cti-agent cti-assess cti-domains cti-enrich cti-falcon cti-jira cti-patchtuesday cti-scout cti-triage
+readers: cti-agent cti-appscan cti-assess cti-domains cti-enrich cti-falcon cti-jira cti-patchtuesday cti-scout cti-triage
 file: core
 
 key: FLEET_VMSCAN_DAY

@@ -65,9 +65,11 @@ const maxDetail = 12
 // Every URL renders as plain text, including the footer. These reports are
 // assembled from mail that arrived at a published address, and the findings
 // themselves name attacker-reachable paths on our own sites. Neither belongs
-// in an anchor.
+// in an anchor. The one exception is the TLS grade's link to SSL Labs's
+// results page, which this lane builds from a fixed address and a host name
+// it has checked (ResultsPage), never from anything a message carried.
 func Render(week []ScanResult, weekEnding time.Time) Block {
-	return renderReport(week, nil, weekEnding, false)
+	return renderReport(week, nil, nil, weekEnding, false)
 }
 
 // RenderReport is the weekly report with every application the scanner
@@ -75,18 +77,26 @@ func Render(week []ScanResult, weekEnding time.Time) Block {
 // SCANNED THIS WEEK. A nil apps means the list could not be read, and the
 // section is left out rather than shown empty. slot is RenderWithTicketSlot's.
 func RenderReport(week []ScanResult, apps []App, weekEnding time.Time, slot bool) Block {
-	return renderReport(week, apps, weekEnding, slot)
+	return renderReport(week, apps, nil, weekEnding, slot)
+}
+
+// RenderReportTLS is RenderReport with each website's SSL Labs grade: a line
+// under each application, a section for the hosts no row names (live
+// websites with no web app), and the count below A in the opening line. A
+// nil tls is RenderReport.
+func RenderReportTLS(week []ScanResult, apps []App, tls *TLSState, weekEnding time.Time, slot bool) Block {
+	return renderReport(week, apps, tls, weekEnding, slot)
 }
 
 // RenderWithTicketSlot is Render plus an invisible slot for
 // StampTickets: the per-application Jira tickets, filed after rendering and
 // before the send.
 func RenderWithTicketSlot(week []ScanResult, weekEnding time.Time) Block {
-	return renderReport(week, nil, weekEnding, true)
+	return renderReport(week, nil, nil, weekEnding, true)
 }
 
-func renderReport(week []ScanResult, apps []App, weekEnding time.Time, slot bool) Block {
-	r := &report{weekEnding: weekEnding, org: orgName(), slot: slot}
+func renderReport(week []ScanResult, apps []App, tls *TLSState, weekEnding time.Time, slot bool) Block {
+	r := &report{weekEnding: weekEnding, org: orgName(), slot: slot, tls: tls}
 	if apps != nil {
 		r.appsKnown, r.totalApps = true, len(apps)
 		r.notScanned = NotScannedApps(apps, week)
@@ -150,6 +160,70 @@ type report struct {
 	notScanned []App
 	appsKnown  bool
 	totalApps  int
+	// tls is the SSL Labs grades, or nil when grading is off.
+	tls *TLSState
+}
+
+// tlsFor is the grade line for a URL's host, or "" (no grade on file).
+func (r *report) tlsFor(rawURL string, asHTML bool) string {
+	if r.tls == nil {
+		return ""
+	}
+	h := TLSHost(rawURL)
+	if h == "" {
+		return ""
+	}
+	if asHTML {
+		l, _, _ := r.tls.TLSLineHTML(h)
+		return l
+	}
+	l, _, _ := r.tls.TLSLine(h)
+	return l
+}
+
+// tlsOthers is the graded hosts that no application row in this report
+// names: the live websites with no web app, and apps whose row has no URL.
+func (r *report) tlsOthers() []string {
+	if r.tls == nil {
+		return nil
+	}
+	named := map[string]bool{}
+	for _, s := range r.counted {
+		named[TLSHost(s.AppURL)] = true
+	}
+	for _, s := range r.unnotified {
+		named[TLSHost(s.AppURL)] = true
+	}
+	for _, a := range r.notScanned {
+		named[TLSHost(a.URL)] = true
+	}
+	var out []string
+	for h := range r.tls.Hosts {
+		if !named[h] {
+			out = append(out, h)
+		}
+	}
+	// Below A first, then by name.
+	sort.Slice(out, func(i, j int) bool {
+		bi, bj := r.tls.Hosts[out[i]].BelowA(), r.tls.Hosts[out[j]].BelowA()
+		if bi != bj {
+			return bi
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+// tlsLead is the opening line's TLS sentence, or "".
+func (r *report) tlsLead() string {
+	if r.tls == nil {
+		return ""
+	}
+	n := len(r.tls.BelowA())
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %d website(s) below A on TLS.", n)
 }
 
 // notScannedWhy explains NOT SCANNED THIS WEEK, once.
@@ -350,7 +424,9 @@ func (r *report) subject() string {
 // Named leadLine rather than lead because the package-level lead() renders a
 // count line, and two things called lead in one file is how the wrong one gets
 // called.
-func (r *report) leadLine() string {
+func (r *report) leadLine() string { return r.scanLead() + r.tlsLead() }
+
+func (r *report) scanLead() string {
 	if len(r.scans) == 0 {
 		return emptyWeek
 	}
@@ -739,6 +815,9 @@ func (r *report) text() string {
 		for _, n := range rowNotes(s) {
 			fmt.Fprintf(&b, "      note: %s\n", n)
 		}
+		if l := r.tlsFor(s.AppURL, false); l != "" {
+			fmt.Fprintf(&b, "      %s\n", l)
+		}
 		if text, _ := linkFor(s); text != "" {
 			fmt.Fprintf(&b, "      %s\n", text)
 		}
@@ -755,6 +834,9 @@ func (r *report) text() string {
 		section(&b, fmt.Sprintf("SCANNED, NO NOTIFICATION (%d)", len(r.unnotified)))
 		for _, s := range r.unnotified {
 			fmt.Fprintf(&b, "  %-28s %-24s %s\n", s.App, openLabel(s), unnotifiedNote(s))
+			if l := r.tlsFor(s.AppURL, false); l != "" {
+				fmt.Fprintf(&b, "      %s\n", l)
+			}
 		}
 		fmt.Fprintf(&b, "\n  %s\n", unnotifiedWhy)
 	}
@@ -763,8 +845,20 @@ func (r *report) text() string {
 		section(&b, fmt.Sprintf("NOT SCANNED THIS WEEK (%d of %d)", len(r.notScanned), r.totalApps))
 		for _, a := range r.notScanned {
 			fmt.Fprintf(&b, "  %-28s %s\n", oneLineName(a.Name), oneLineName(a.URL))
+			if l := r.tlsFor(a.URL, false); l != "" {
+				fmt.Fprintf(&b, "      %s\n", l)
+			}
 		}
 		fmt.Fprintf(&b, "\n  %s\n", notScannedWhy)
+	}
+
+	if others := r.tlsOthers(); len(others) > 0 {
+		section(&b, fmt.Sprintf("TLS, OTHER WEBSITES (%d)", len(others)))
+		for _, h := range others {
+			l, _, _ := r.tls.TLSLine(h)
+			fmt.Fprintf(&b, "  %-28s %s\n", h, l)
+		}
+		fmt.Fprintf(&b, "\n  %s\n", tlsWhy)
 	}
 
 	section(&b, "CHANGED THIS WEEK")
@@ -824,7 +918,7 @@ func (r *report) html() string {
 	leadTone := emailkit.Green
 	if len(r.faults) > 0 {
 		leadTone = emailkit.Red
-	} else if r.tiles().Urgent > 0 {
+	} else if r.tiles().Urgent > 0 || r.tlsLead() != "" {
 		leadTone = emailkit.Amber
 	}
 	emailkit.Lead(&b, leadTone, e(r.leadLine()))
@@ -888,6 +982,11 @@ func (r *report) html() string {
           <tr><td colspan="3" style="padding:0 0 6px 12px;border-bottom:1px solid #edf2f7;
                          color:#718096;font-size:11px">%s</td></tr>`, e(n))
 		}
+		if l := r.tlsFor(s.AppURL, true); l != "" {
+			fmt.Fprintf(&b, `
+          <tr><td colspan="3" style="padding:0 0 6px 12px;border-bottom:1px solid #edf2f7;
+                         font-size:11px">%s</td></tr>`, l)
+		}
 	}
 	b.WriteString(`
         </table></td></tr>`)
@@ -908,6 +1007,9 @@ func (r *report) html() string {
 		sectionHTML(&b, fmt.Sprintf("SCANNED, NO NOTIFICATION (%d)", len(r.unnotified)), "#4a5568")
 		for _, s := range r.unnotified {
 			itemHTML(&b, s.App+" \u2014 "+s.Auth.Label()+" \u2014 "+unnotifiedNote(s))
+			if l := r.tlsFor(s.AppURL, true); l != "" {
+				tlsItemHTML(&b, l)
+			}
 		}
 		itemHTML(&b, unnotifiedWhy)
 	}
@@ -921,8 +1023,20 @@ func (r *report) html() string {
 				line += " \u2014 " + u
 			}
 			itemHTML(&b, line)
+			if l := r.tlsFor(a.URL, true); l != "" {
+				tlsItemHTML(&b, l)
+			}
 		}
 		itemHTML(&b, notScannedWhy)
+	}
+
+	if others := r.tlsOthers(); len(others) > 0 {
+		sectionHTML(&b, fmt.Sprintf("TLS, OTHER WEBSITES (%d)", len(others)), "#4a5568")
+		for _, h := range others {
+			l, _, _ := r.tls.TLSLineHTML(h)
+			tlsItemHTML(&b, e(h)+" \u2014 "+l)
+		}
+		itemHTML(&b, tlsWhy)
 	}
 
 	// Changed this week.
@@ -993,6 +1107,18 @@ func faultLinkHTML(s ScanResult) string {
 func sectionHTML(b *strings.Builder, title, colour string) { emailkit.Section(b, title, colour) }
 
 func itemHTML(b *strings.Builder, s string) { emailkit.Item(b, s) }
+
+// tlsWhy explains the TLS lines, once.
+const tlsWhy = "TLS grades are from Qualys SSL Labs, tested weekly; the worst server behind " +
+	"a name counts. Any A is fine. No row above names these hosts: most are live " +
+	"websites with no web app in the scanner."
+
+// tlsItemHTML is an item whose text is already HTML (TLSLineHTML's link).
+func tlsItemHTML(b *strings.Builder, safeHTML string) {
+	fmt.Fprintf(b, `
+      <tr><td style="padding:0 0 6px 12px;font:400 12px -apple-system,Segoe UI,Helvetica,Arial,
+                     sans-serif">%s</td></tr>`, safeHTML)
+}
 
 // ─── shared number formatting ───────────────────────────────────────────────
 

@@ -259,7 +259,11 @@ the covering email
 and the attachment into a directory per application under
 .BR \-\-out\-dir .
 The email names the URL scanned and describes the attachment as the full
-report. Also writes
+report. When the AppSec lane keeps SSL Labs grades
+.RI ( $FLEET_HOME/state/appscan\-ssllabs.json ,
+written by
+.BR "cti\-appscan \-\-ssllabs\-grade" ),
+it also shows the website's TLS grade, linked to SSL Labs's results page. Also writes
 .I send.tsv
 (one row per email ready),
 .I held.tsv

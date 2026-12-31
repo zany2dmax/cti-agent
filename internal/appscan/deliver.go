@@ -63,6 +63,10 @@ type Delivery struct {
 	// as done.
 	Hold  string `json:"hold,omitempty"`
 	Retry bool   `json:"retry,omitempty"`
+	// TLS is the SSL Labs grades on file, set by cti-appreport when it
+	// prepares the email; the email shows the line for URL's host. Never
+	// read from the deliveries file.
+	TLS *TLSState `json:"-"`
 	// Counts from the notice, for the covering email. Unknown (and not
 	// shown) when the scanner sent no notice.
 	NoNotice bool `json:"noNotice,omitempty"`
@@ -580,6 +584,16 @@ func RenderOwnerMail(d Delivery, attached, why string) OwnerMail {
 	if c := strings.TrimSpace(d.Caveat); c != "" {
 		emailkit.Callout(&b, emailkit.Yellow, "<b>The scan may be incomplete.</b> "+e(c)+
 			" The findings below are real; there may be others the scan did not reach.")
+	}
+	if d.TLS != nil {
+		if line, below, ok := d.TLS.TLSLineHTML(TLSHost(d.URL)); ok {
+			tone, note := emailkit.Green, " Any A is fine."
+			if g := d.TLS.Hosts[TLSHost(d.URL)]; below || g.Grade == "" || g.Public {
+				tone, note = emailkit.Yellow, " Any A is fine; the link shows SSL Labs's reasons."
+			}
+			emailkit.Callout(&b, tone, "<b>The website's TLS, tested weekly by Qualys SSL Labs:</b> "+
+				line+"."+e(note))
+		}
 	}
 	if d.AuthLabel == "unauthenticated scan" {
 		emailkit.Callout(&b, emailkit.Yellow,

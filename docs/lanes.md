@@ -112,7 +112,7 @@ The weekly application-security report from the web app scanner's results, with 
 - **A new setting goes in that file** when its name starts with `WAS_`, `APPSCAN_`.
 - **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-appreport --check`
-- **Health report:** `reports/health/appscan.json`, written by `cti-agent-appaudit`, stale after 26h; gap kinds `not_scanned`, `pending`, `held`, `no_owner`, `unconfirmed`, `incomplete`, `login_failed`, `unreachable`.
+- **Health report:** `reports/health/appscan.json`, written by `cti-agent-appaudit`, stale after 26h; gap kinds `not_scanned`, `pending`, `held`, `no_owner`, `unconfirmed`, `incomplete`, `login_failed`, `unreachable`, `ssllabs_unavailable`, `ssllabs_stale`.
 
 ## appowners
 

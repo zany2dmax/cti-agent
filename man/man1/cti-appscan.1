@@ -24,6 +24,21 @@ cti-appscan \- weekly application-security report from the web-application scan 
 .RB [ \-\-no\-detail ]
 .B \-\-subject\-only
 .PP
+.B cti-appscan
+.B \-\-ssllabs\-grade
+.RB ( \-\-dry\-run | \-\-for\-real )
+.PP
+.B cti-appscan
+.B \-\-ssllabs\-register \-\-ssllabs\-first
+.I NAME
+.B \-\-ssllabs\-last
+.I NAME
+.RB [ \-\-ssllabs\-org
+.IR ORG ]
+.RB ( \-\-dry\-run | \-\-for\-real )
+.PP
+.B cti-appscan \-\-ssllabs\-check
+.PP
 .B sudo cti\-agent cti\-appscan
 .RI [ options ]
 .SH DESCRIPTION
@@ -270,7 +285,10 @@ also write the appscan lane's health report to
 every web application counted, and a gap for each that needs a look, with a
 .B kind
 (not_scanned, pending, held, no_owner, unconfirmed, incomplete, login_failed,
-unreachable) and whether a declaration makes it expected. What
+unreachable) and whether a declaration makes it expected. With
+.B APPSCAN_SSLLABS_EMAIL
+set, also ssllabs_unavailable (the newest TLS grading could not use SSL Labs,
+or none ran in 21 days) and ssllabs_stale (a host with no grade in 21 days). What
 .BR run\-appaudit (1)
 writes for the check-in.
 .TP
@@ -387,6 +405,63 @@ Record the file's
 lines in
 .BR \-\-delivered\-log ,
 replacing it atomically, then exit. The runner calls it only after a real send.
+.SS TLS grades from Qualys SSL Labs
+With
+.B APPSCAN_SSLLABS_EMAIL
+set,
+.B run\-appscan
+grades every web app's host and every live website (the domains lane's list)
+before the weekly report. The worst server behind a name is the grade; any A
+(A+, A, A\-) is fine, and everything else, T and M included, is
+.IR "below A" .
+The weekly report puts a line under each application
+.RB ( "TLS: C (SSL Labs, 2026\-12\-31) \- below A" ),
+lists the hosts no row names under
+.BR "TLS, OTHER WEBSITES" ,
+and counts the hosts below A in its opening line. Each owner's email
+.RB ( cti\-appreport (1))
+shows its website's line. The grade links to SSL Labs's own results page.
+A name that resolves only to private addresses is never sent, and is shown as
+not tested. Results are never published:
+.B publish
+is never sent, and a result SSL Labs lists publicly anyway is shown as a fault.
+.TP
+.B \-\-ssllabs\-grade
+Grade the hosts, oldest grade first, at most three at a time (fewer when SSL
+Labs allows fewer), within
+.BR APPSCAN_SSLLABS_MINUTES .
+Hosts not reached keep their older grade and go first next week. On 429 it
+slows down; on 503 or 529 it starts no new test this run. The grades are kept in
+.IR $FLEET_HOME/state/appscan\-ssllabs.json .
+With
+.BR \-\-dry\-run ,
+it lists the hosts in order and those it would not send, asks SSL Labs only
+for its limits, and writes nothing. Exits 1 only when it cannot start (no
+address, no web app list); SSL Labs failing is recorded for the report and the
+daily audit, and exits 0.
+.TP
+.B \-\-ssllabs\-register
+Register
+.B APPSCAN_SSLLABS_EMAIL
+with SSL Labs, once, by hand. SSL Labs wants a first name, a last name
+.RB ( \-\-ssllabs\-first ", " \-\-ssllabs\-last )
+and an organization
+.RB ( \-\-ssllabs\-org ,
+default
+.BR FLEET_ORG ),
+and refuses free mail addresses.
+.B \-\-dry\-run
+shows what would be sent.
+.TP
+.B \-\-ssllabs\-check
+One read-only call: whether SSL Labs answers for the address, and its limits.
+.TP
+.BR \-\-dry\-run ", " \-\-for\-real
+How to run
+.B \-\-ssllabs\-grade
+or
+.BR \-\-ssllabs\-register ;
+one is required, and neither goes with anything else.
 .SH ENVIRONMENT
 The settings files
 .B FLEET_ENV_FILES
@@ -508,6 +583,16 @@ non-integer value, or a mailbox window that breaks its rules (see
 .BR cti\-agent (1)),
 stops the run before anything is read.
 .TP
+.B APPSCAN_SSLLABS_EMAIL
+The address registered with SSL Labs, sent in the
+.B email
+header of every call. Unset: no grading, and no TLS lines. Keep it on the box,
+never in a repository. In \fIfleet.d/00\-core.env\fR.
+.TP
+.B APPSCAN_SSLLABS_MINUTES
+The weekly grading budget, 1 to 45 minutes. Default:\~\fB30\fR. In
+\fIfleet.d/00\-core.env\fR.
+.TP
 .B FLEET_ENV_FILES
 The settings files to load, space-separated, core first. Each unit and the
 .BR cti\-agent (1)
@@ -538,6 +623,9 @@ The authentication-failure file written for
 .BR run\-appscan ,
 0600. The runner deletes it before each run, so its absence afterwards
 means the check did not happen.
+.TP
+.I /var/lib/cti\-agent/state/appscan\-ssllabs.json
+The SSL Labs grades, per host, and what the newest grading run did, 0600.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -572,6 +660,17 @@ Two weeks instead of one:
 .EX
 sudo cti\-agent cti\-appscan \-\-since 336h \e
     \-\-text\-out /var/lib/cti\-agent/state/appscan\-two\-weeks.txt
+.EE
+.PP
+Turn on TLS grades: set
+.BR APPSCAN_SSLLABS_EMAIL ,
+then register it once and check it:
+.PP
+.EX
+sudo cti\-agent cti\-appscan \-\-ssllabs\-register \-\-ssllabs\-first Ada \e
+    \-\-ssllabs\-last Example \-\-dry\-run
+sudo cti\-agent cti\-appscan \-\-ssllabs\-check
+sudo cti\-agent cti\-appscan \-\-ssllabs\-grade \-\-dry\-run
 .EE
 .SH SEE ALSO
 .BR run\-appscan (1),

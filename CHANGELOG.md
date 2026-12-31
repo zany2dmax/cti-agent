@@ -112,6 +112,20 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   lock-down ticket. It does
   not go on supplier reviews, the network spreadsheet ticket or test tickets.
   The labels already on those tickets are unchanged.
+- **A TLS grade for every website, from Qualys SSL Labs.** With
+  `APPSCAN_SSLLABS_EMAIL` set, the Friday AppSec run grades every web app's host
+  and every live website before the report: oldest grade first, at most three
+  at a time, within `APPSCAN_SSLLABS_MINUTES` (30). The weekly report shows a
+  `TLS:` line under each application, a TLS, OTHER WEBSITES section and the
+  count below A in its opening line. Each owner's email shows its website's
+  grade. Any A is fine; T and M count as below A. Grades link to SSL Labs's
+  results page, are never published, and are kept in
+  `state/appscan-ssllabs.json`. A name that resolves only to private
+  addresses is never sent. No Jira tickets. The daily audit adds the health
+  kinds `ssllabs_unavailable` and `ssllabs_stale`. New flags:
+  `cti-appscan --ssllabs-grade`, `--ssllabs-register` (with `--ssllabs-first`,
+  `--ssllabs-last`, `--ssllabs-org`), `--ssllabs-check`, and `--dry-run` /
+  `--for-real` for the first two. New package `internal/ssllabs`.
 
 ### Fixed
 
@@ -125,6 +139,12 @@ The next real run then files them. A deck already mailed gets no tickets until
 the next one. Tickets already
 open do not get `Security-Remediation` from the fleet: add it to them once with
 a bulk change in Jira.
+
+TLS grades are off until you turn them on: set `APPSCAN_SSLLABS_EMAIL` in
+`/etc/cti-agent/fleet.d/00-core.env` to a work address, then run
+`sudo cti-agent cti-appscan --ssllabs-register --ssllabs-first NAME
+--ssllabs-last NAME --dry-run` and again with `--for-real`, then
+`--ssllabs-check` and `--ssllabs-grade --dry-run`. The next Friday run grades.
 
 ## 2.3.1 — 2026-12-31
 

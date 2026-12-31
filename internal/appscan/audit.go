@@ -200,7 +200,11 @@ func windowText(d time.Duration) string {
 // web app in the scanner, a gap for each one that needs a look, matched to
 // the organization's declarations. It also marks the rows a declaration
 // covers as by design, so the table and the report agree.
-func HealthReport(rows []AuditRow, decls []health.Declaration, window time.Duration, now time.Time) health.Report {
+//
+// extra are more gaps of the lane's own (the SSL Labs ones, TLSHealth), put
+// through the same declarations.
+func HealthReport(rows []AuditRow, decls []health.Declaration, window time.Duration, now time.Time,
+	extra ...health.Gap) health.Report {
 	r := health.New("appscan", now)
 	r.WindowHours = int(window / time.Hour)
 	r.Of = len(rows)
@@ -210,6 +214,9 @@ func HealthReport(rows []AuditRow, decls []health.Declaration, window time.Durat
 			idx[health.Gap{Kind: row.Kind, Subject: health.Clean(row.App.Name, 160), ID: health.Clean(row.App.ID, 64)}.Key()] = i
 			r.Add(row.App.Name, row.App.ID, row.Kind, row.Verdict)
 		}
+	}
+	for _, g := range extra {
+		r.Add(g.Subject, g.ID, g.Kind, g.Detail)
 	}
 	r.Apply(decls, now)
 	for _, g := range r.Gaps {
