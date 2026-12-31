@@ -276,8 +276,8 @@ func doDefenderAlerts(ctx context.Context, c *jira.Client, cfg config.Config,
 
 func defenderAlertSummary(g defender.AlertGroup) string {
 	title := g.Alerts[0].Title
-	if len(g.Alerts) > 1 {
-		title = fmt.Sprintf("%d alerts", len(g.Alerts))
+	if n := len(g.Alerts) + g.More; n > 1 {
+		title = fmt.Sprintf("%d alerts", n)
 	}
 	return oneLine("URGENT Defender alert: "+title+" on "+g.Host, 240)
 }
@@ -315,6 +315,10 @@ func defenderAlertBody(g defender.AlertGroup, now time.Time) string {
 		if a.Portal != "" {
 			fmt.Fprintf(&b, "[Open the alert in the Azure portal|%s]\n", a.Portal)
 		}
+	}
+	if g.More > 0 {
+		fmt.Fprintf(&b, "\n*%d more alerts on this resource are not listed here.* See them in Defender; "+
+			"this ticket stays open until they are closed too.\n", g.More)
 	}
 	b.WriteString("\nh3. What to do\n" +
 		"# Read the alert in Defender and decide: real, or a false positive?\n" +

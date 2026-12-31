@@ -38,7 +38,9 @@
 // every indicator now seen on more hosts than the last answer said: at
 // triage, or at an earlier re-check (--state). It writes the result to
 // --out (cti-ioc-recheck/1), and with --save-state records what it noticed,
-// so a sighting is reported once and only a further rise again. Without
+// so each is reported once. An indicator on no host before and on one now is
+// a NEW SIGHTING (exit 3), which the runner alerts on; a larger count of one
+// already on our hosts is a RISE, listed and not alerted. Without
 // --save-state it changes nothing on disk but --out: a rehearsal. It only
 // reads Falcon. run-iocrecheck runs it every 4 hours and tells the operator.
 // Exit 0 when nothing new was seen, 3 when something was, 1 on an error
@@ -69,7 +71,7 @@ const (
 	exitOK    = 0
 	exitErr   = 1
 	exitUsage = 2
-	// exitNew: --recheck ran and saw an indicator on more hosts than before.
+	// exitNew: --recheck ran and saw an indicator that was on no host before.
 	exitNew = 3
 )
 

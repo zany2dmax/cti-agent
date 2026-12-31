@@ -51,7 +51,7 @@ func TestPrivateHostsAreNeverSent(t *testing.T) {
 				ips = append(ips, net.ParseIP(s))
 			}
 			if ips == nil {
-				return nil, errors.New("no such host")
+				return nil, &net.DNSError{Err: "no such host", Name: h, IsNotFound: true}
 			}
 			return ips, nil
 		}
@@ -64,8 +64,8 @@ func TestPrivateHostsAreNeverSent(t *testing.T) {
 		"public.example.test": true, "internal.example.test": false, "cgnat.example.test": false,
 		"gone.example.test": false, "intranet": false, "127.0.0.1": false, "192.0.2.10": true,
 	} {
-		if ok, _ := PublicHost(host, resolve); ok != want {
-			t.Errorf("%s: public %v", host, ok)
+		if ok, _, err := PublicHost(host, resolve); ok != want || err != nil {
+			t.Errorf("%s: public %v, err %v", host, ok, err)
 		}
 	}
 }
@@ -96,7 +96,7 @@ func TestMergeKeepsOlderGradesWhenACallFailed(t *testing.T) {
 		{Host: "b.example.test", Grade: "A+", Tested: now, Graded: 2, Endpoints: 2},
 		{Host: "c.example.test", Why: "Unable to connect to the server", Tested: now},
 	}
-	next := MergeTLS(st, targets, map[string]string{"in.example.test": "resolves only to private addresses"}, res, ssllabs.Summary{}, now)
+	next := MergeTLS(st, targets, map[string]string{"in.example.test": "resolves only to private addresses"}, res, ssllabs.Summary{}, "", now)
 	if g := next.Hosts["a.example.test"]; g.Grade != "A" || !g.Tested.Equal(old) {
 		t.Errorf("a failed call replaced the older grade: %+v", g)
 	}
@@ -111,6 +111,62 @@ func TestMergeKeepsOlderGradesWhenACallFailed(t *testing.T) {
 	}
 	if !next.Hosts["in.example.test"].NotPublic || next.Run.Graded != 2 {
 		t.Errorf("run %+v hosts %+v", next.Run, next.Hosts)
+	}
+}
+
+// A resolver that does not answer says nothing about the host. Read as "not
+// public" it replaced every grade on file and no gap was reported.
+func TestAFailedLookupKeepsTheGradeAndIsReported(t *testing.T) {
+	for _, down := range []error{errors.New("dial udp: connection refused"),
+		&net.DNSError{Err: "server misbehaving", Name: "f.example.test", IsTemporary: true}} {
+		ok, why, err := PublicHost("f.example.test", func(string) ([]net.IP, error) { return nil, down })
+		if ok || why != "" || !errors.Is(err, down) {
+			t.Fatalf("%v: ok %v why %q err %v", down, ok, why, err)
+		}
+	}
+	old := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	now := old.Add(7 * 24 * time.Hour)
+	st := TLSState{Hosts: map[string]TLSGrade{"f.example.test": {Grade: "F", Tested: old}}}
+	targets := []TLSTarget{{Host: "f.example.test"}, {Host: "never.example.test"}}
+	res := []ssllabs.Result{{Host: "f.example.test", Failed: true, Why: "the name lookup failed"},
+		{Host: "never.example.test", Failed: true, Why: "the name lookup failed"}}
+	next := MergeTLS(st, targets, nil, res, ssllabs.Summary{}, "", now)
+	if g := next.Hosts["f.example.test"]; g.Grade != "F" || !g.Tested.Equal(old) || len(next.BelowA()) != 1 {
+		t.Errorf("the grade on file was lost: %+v", next.Hosts)
+	}
+	r := health.New("appscan", now)
+	TLSHealth(&r, next, targets, true, now)
+	got := map[string]string{}
+	for _, g := range r.Gaps {
+		got[g.Subject] = g.Kind
+	}
+	if got["SSL Labs"] != "ssllabs_unavailable" || got["never.example.test"] != "ssllabs_stale" {
+		t.Errorf("gaps %+v", r.Gaps)
+	}
+}
+
+// A website list that could not be read is not an empty list: its hosts keep
+// their grades and the health report says so.
+func TestAnUnreadableListDropsNoGrades(t *testing.T) {
+	old := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	now := old.Add(7 * 24 * time.Hour)
+	st := TLSState{Hosts: map[string]TLSGrade{"app.example.test": {Grade: "B", Tested: old},
+		"site.example.test": {Grade: "F", Tested: old}}}
+	targets := []TLSTarget{{Host: "app.example.test"}}
+	res := []ssllabs.Result{{Host: "app.example.test", Grade: "A", Tested: now, Graded: 1, Endpoints: 1}}
+	next := MergeTLS(st, targets, nil, res, ssllabs.Summary{}, "the live-websites list", now)
+	if next.Hosts["site.example.test"].Grade != "F" || next.Hosts["app.example.test"].Grade != "A" {
+		t.Errorf("hosts %+v", next.Hosts)
+	}
+	r := health.New("appscan", now)
+	TLSHealth(&r, next, targets, true, now)
+	if len(r.Gaps) != 1 || !strings.Contains(r.Gaps[0].Detail, "the live-websites list could not be read - 1 host(s)") {
+		t.Errorf("gaps %+v", r.Gaps)
+	}
+	// Nothing was kept because of it: nothing to report (a box without the
+	// domains lane never has the list).
+	if n := MergeTLS(TLSState{}, targets, nil, res, ssllabs.Summary{}, "the live-websites list", now); n.Run.ListProblem != "" {
+		t.Errorf("list problem %q with no grades at stake", n.Run.ListProblem)
 	}
 }
 

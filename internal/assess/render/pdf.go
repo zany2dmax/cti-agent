@@ -11,6 +11,7 @@ import (
 
 // BriefPDF is Brief as a PDF, for readers who cannot open an HTML file.
 func BriefPDF(in Input) []byte {
+	in.names = slugs(in)
 	f := frameOf(in)
 	d := pdf.New(f.title, f.title, in.Generated, pdf.Style{Band: emailkit.Navy, BandText: emailkit.BandText,
 		Ink: emailkit.Ink, Soft: emailkit.Soft, Muted: emailkit.Muted, Rule: emailkit.Rule})

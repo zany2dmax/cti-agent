@@ -42,6 +42,7 @@ func TestMain(m *testing.M) {
 var (
 	graphVars  = []string{"TENANT_ID", "CLIENT_ID", "CLIENT_SECRET", "GRAPH_MAILBOX"}
 	qualysVars = []string{"QUALYS_BASE_URL", "QUALYS_USERNAME", "QUALYS_PASSWORD"}
+	jiraVars   = []string{"JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_PROJECT_KEY", "JIRA_ISSUE_TYPE"}
 )
 
 // blank clears every variable load() reads, so a test sees the same
@@ -123,6 +124,11 @@ func TestEachLoaderAsksOnlyForWhatItsCommandUses(t *testing.T) {
 		// complete set of settings, naming three variables it has no use for.
 		{"LoadGraphOnly wants Graph only", LoadGraphOnly, nil, graphVars},
 		{"LoadGraphOnly runs on Graph alone, no Qualys", LoadGraphOnly, graphVars, nil},
+
+		// cti-jira's Defender and assessment tickets. Their units are not given
+		// the scanner's login, so asking for it would stop every ticket.
+		{"LoadJiraOnly runs on Jira alone, no Qualys", LoadJiraOnly, jiraVars, nil},
+		{"LoadJira still wants Qualys", LoadJira, jiraVars, qualysVars},
 	}
 
 	for _, c := range cases {

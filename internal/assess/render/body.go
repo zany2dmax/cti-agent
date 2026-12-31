@@ -38,6 +38,7 @@ func arrow(c Change) string {
 
 // HTML is the email body: the executive summary.
 func HTML(in Input) string {
+	in.names = slugs(in)
 	d := in.Deck
 	var b strings.Builder
 	title := fmt.Sprintf("Compromise assessment, %s: executive summary", in.month())
@@ -183,6 +184,7 @@ func list(keys []string) string {
 
 // Text is the plain-text part of the email.
 func Text(in Input) string {
+	in.names = slugs(in)
 	d := in.Deck
 	var b strings.Builder
 	fmt.Fprintf(&b, "COMPROMISE ASSESSMENT, %s: EXECUTIVE SUMMARY\n", strings.ToUpper(in.month()))

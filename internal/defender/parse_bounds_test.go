@@ -24,11 +24,15 @@ func raw(t *testing.T, v any) json.RawMessage {
 
 type obj = map[string]any
 
-// pathRowWith is one attack path row with the given properties.
+// pathRowWith is one attack path row with the given properties, at High risk
+// unless they say otherwise (a row with no known risk level is a problem).
 func pathRowWith(t *testing.T, props obj) json.RawMessage {
 	t.Helper()
 	if _, ok := props["attackPathId"]; !ok {
 		props["attackPathId"] = fxPath
+	}
+	if _, ok := props["riskLevel"]; !ok {
+		props["riskLevel"] = "High"
 	}
 	return raw(t, obj{"subscriptionId": fxSub, "properties": props})
 }
@@ -59,7 +63,7 @@ func TestAProblemNamesTheRowCountingFromOne(t *testing.T) {
 
 func TestThePathIDFallsBackToTheRowName(t *testing.T) {
 	paths, problems := ParsePaths([]json.RawMessage{
-		raw(t, obj{"name": strings.ToUpper(fxPath2), "properties": obj{"attackPathId": "  "}}),
+		raw(t, obj{"name": strings.ToUpper(fxPath2), "properties": obj{"attackPathId": "  ", "riskLevel": "High"}}),
 	})
 	if len(problems) != 0 || len(paths) != 1 || paths[0].ID != fxPath2 {
 		t.Fatalf("paths=%+v problems=%v", paths, problems)

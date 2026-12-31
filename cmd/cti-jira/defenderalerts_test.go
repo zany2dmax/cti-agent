@@ -174,3 +174,19 @@ func TestDefenderAlertDryRunWritesNothing(t *testing.T) {
 		t.Fatalf("dry run: %+v, created %d", r.Groups, len(fj.created))
 	}
 }
+
+// A group with more alerts than the file lists says so, in the summary's
+// count and in the body.
+func TestDefenderAlertTicketCountsUnlistedAlerts(t *testing.T) {
+	g := defAlertGroup(true, "Dismissed", "Dismissed")
+	if strings.Contains(defenderAlertBody(g, time.Now()), "not listed here") {
+		t.Error("a fully listed group claims unlisted alerts")
+	}
+	g.More = 3
+	if s := defenderAlertSummary(g); !strings.Contains(s, "5 alerts") {
+		t.Errorf("summary %q", s)
+	}
+	if b := defenderAlertBody(g, time.Now()); !strings.Contains(b, "3 more alerts on this resource are not listed here") {
+		t.Errorf("body:\n%s", b)
+	}
+}

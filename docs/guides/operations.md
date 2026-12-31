@@ -348,6 +348,7 @@ time the ticket was filed or last commented on — not with yesterday's scan.
 | A newly detected QID on our hosts | **Yes**, straight away, with that QID's How to fix block |
 | No detections left anywhere | **Yes**, straight away — "this ticket can be closed" |
 | Host scope changed (`QUALYS_TAG_IDS`) | **Once.** Hosts left in scope: a recount with a fresh CSV and the title's count updated. None left: a change of scope, not a fix — never "this ticket can be closed". None before or after: nothing said |
+| Host scope matches no host on any ticket (five or more had hosts) | **Never.** Read as a wrong `QUALYS_TAG_IDS`: no ticket is changed, the operator is emailed, and the digest still goes |
 | Back after "no detections left" | **Yes**, straight away — a regression is not held |
 | Ticket is closed, detections persist | **Once, ever.** It is not reopened |
 

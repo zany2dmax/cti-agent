@@ -104,6 +104,13 @@ RUNTIME = {"CTI_AUDIT_JOURNAL_EXPECTED",
 # them missing on a box that runs only those lanes (2026-12-07). Narrow on
 # purpose: a wider rule moves settings between files on every box.
 NAMES_ONLY = {"internal/graph": {"GRAPH_MAILBOX"}}
+# Secrets a runner does not need although a program it starts can read them.
+# cti-jira needs the Qualys login for its CVE and web app tickets, but these
+# runners start it only for tickets that never look anything up there
+# (--defender-paths, --defender-alerts, --assess-tickets), and both of them
+# read text an outsider can write. test_lanes.py holds each runner to those
+# flags: give one a cti-jira call that does look up, and take it off this list.
+NOT_NEEDED = {r: {"QUALYS_BASE_URL", "QUALYS_USERNAME", "QUALYS_PASSWORD"} for r in ("run-defender", "run-assess")}
 NAMES_SECRETS_ONLY = {"checkin-bash-guard", "cti-agent-onboard"}  # onboard names the Claude credentials to offer one
 # A secret by its name, before anyone has marked it: so the first --write for
 # a new secret does not credit the guard with reading it.
@@ -364,7 +371,7 @@ def grants(scanned, kept):
             seen.add(p)
             got |= reads.get(p, set())
             todo.extend(calls.get(p, ()))
-        out[prog] = sorted(got)
+        out[prog] = sorted(got - NOT_NEEDED.get(prog, set()))
     return out
 
 

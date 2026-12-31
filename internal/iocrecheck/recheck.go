@@ -11,6 +11,14 @@
 // N days of them, asks Falcon again, and reports each indicator now seen on
 // more hosts than the last answer said.
 //
+// Only an indicator that was on no host and now is on one is a new sighting,
+// the result the runner escalates. A count that rises from one already above
+// zero is recorded and listed as a rise, and is not escalated: anyone can
+// mail the fleet a list of busy, harmless domains, whose counts rise every
+// run, and that must not become an alert every 4 hours. Indicators from an
+// authenticated threat-intel sender are looked up first, so mail from anyone
+// else cannot push them past the lookup cap.
+//
 // # TRUST
 //
 // Every value here came from mail anyone can send, and sat on disk between
@@ -75,22 +83,28 @@ type Origin struct {
 }
 
 // Candidate is one indicator to look up again, with the most hosts any
-// advisory's triage saw it on.
+// advisory's triage saw it on. Trusted: at least one of its advisories came
+// from an authenticated threat-intel sender (the report's trusted_sender).
 type Candidate struct {
 	Type     string
 	Value    string
 	Baseline int
+	Trusted  bool
 	Origins  []Origin
 }
 
 func (c Candidate) key() string { return c.Type + ":" + c.Value }
 
 // Sighting is an indicator now seen on more hosts than the last answer.
+// Lead: it was on no host when its advisories were triaged, so its being on
+// one at all is the news. Without it the indicator was already on our hosts
+// at triage, which that day's brief said, and this is only a larger count.
 type Sighting struct {
 	Value      string    `json:"value"`
 	Type       string    `json:"type"`
 	Hosts      int       `json:"hosts_seen_on"`
 	Before     int       `json:"hosts_before"`
+	Lead       bool      `json:"lead"`
 	Noticed    time.Time `json:"noticed"`
 	Advisories []Origin  `json:"advisories"`
 }
@@ -101,7 +115,7 @@ type Loaded struct {
 	Missing    int         // days with no report
 	Unreadable []string    // reports that could not be used, with why
 	Refused    int         // saved values that failed the shape check
-	Candidates []Candidate // newest advisory first
+	Candidates []Candidate // trusted senders' first, then newest advisory first
 }
 
 // Result is one run.
@@ -118,12 +132,13 @@ type Result struct {
 	OverCap    int        `json:"over_cap,omitempty"`
 	Failed     int        `json:"lookups_failed,omitempty"`
 	Errors     []string   `json:"errors,omitempty"`
-	New        []Sighting `json:"new"`
-	Recent     []Sighting `json:"since_triage"` // every sighting noticed in the window, newest first; New included
+	New        []Sighting `json:"new"`          // from no host to some: what the runner escalates
+	Rises      []Sighting `json:"rises"`        // from some hosts to more: listed, not escalated
+	Recent     []Sighting `json:"since_triage"` // everything noticed in the window, newest first; New and Rises included
 }
 
-// State is what earlier runs noticed, so a sighting is reported once and
-// only a further rise is reported again.
+// State is what earlier runs noticed, so a sighting is escalated once and
+// a further rise is listed, not escalated again.
 type State struct {
 	Schema string              `json:"schema"`
 	Seen   map[string]Sighting `json:"seen"`
@@ -141,6 +156,7 @@ type savedReport struct {
 		MessageID string        `json:"message_id"`
 		Subject   string        `json:"subject"`
 		Sender    string        `json:"sender"`
+		Trusted   bool          `json:"trusted_sender"`
 		Checked   []savedLookup `json:"indicators_checked"`
 		Verdicts  *struct {
 			Sightings []savedLookup `json:"sightings"`
@@ -155,7 +171,10 @@ type savedLookup struct {
 }
 
 // Load reads the reports for today and the days full days before it, newest
-// first, and returns each indicator once, with every advisory it came from.
+// first, and returns each indicator once, with every advisory it came from:
+// those an authenticated threat-intel sender named first, then the rest,
+// newest first within each, so the lookup cap cuts unauthenticated mail
+// before a feed.
 // Today's report is read when it exists but is not missed when it doesn't:
 // the runs before the morning digest come before it is written.
 func Load(dir string, days int, now time.Time) Loaded {
@@ -193,10 +212,11 @@ func Load(dir string, days int, now time.Time) Loaded {
 				i, ok := byKey[k]
 				if !ok {
 					byKey[k] = len(l.Candidates)
-					l.Candidates = append(l.Candidates, Candidate{Type: typ, Value: val, Baseline: s.Hosts, Origins: []Origin{o}})
+					l.Candidates = append(l.Candidates, Candidate{Type: typ, Value: val, Baseline: s.Hosts, Trusted: r.Trusted, Origins: []Origin{o}})
 					continue
 				}
 				c := &l.Candidates[i]
+				c.Trusted = c.Trusted || r.Trusted
 				if s.Hosts > c.Baseline {
 					c.Baseline = s.Hosts
 				}
@@ -206,6 +226,9 @@ func Load(dir string, days int, now time.Time) Loaded {
 			}
 		}
 	}
+	sort.SliceStable(l.Candidates, func(i, j int) bool {
+		return l.Candidates[i].Trusted && !l.Candidates[j].Trusted
+	})
 	return l
 }
 
@@ -249,14 +272,15 @@ func readCapped(path string, max int64) ([]byte, error) {
 	return b, nil
 }
 
-// Run looks up at most maxLookups candidates, newest first, and compares
+// Run looks up at most maxLookups candidates, in Load's order, and compares
 // each answer with the most hosts seen before: at triage, or by an earlier
-// run (st). A rise is a new sighting, recorded in st. It returns an error
-// only when lookups were made and every one failed: Falcon refused them all,
-// which must not read as a quiet day.
+// run (st). A rise from no host is a new sighting (New); a rise from some
+// hosts is a rise (Rises). Both are recorded in st, so each is reported
+// once. It returns an error only when lookups were made and every one
+// failed: Falcon refused them all, which must not read as a quiet day.
 func Run(ctx context.Context, src Source, l Loaded, st *State, days, maxLookups int, now time.Time) (Result, error) {
 	res := Result{Schema: OutSchema, Ran: now.UTC(), Days: days, Reports: l.Reports, Missing: l.Missing,
-		Unreadable: l.Unreadable, Refused: l.Refused, Indicators: len(l.Candidates), New: []Sighting{}, Recent: []Sighting{}}
+		Unreadable: l.Unreadable, Refused: l.Refused, Indicators: len(l.Candidates), New: []Sighting{}, Rises: []Sighting{}, Recent: []Sighting{}}
 	if st.Seen == nil {
 		st.Seen = map[string]Sighting{}
 	}
@@ -282,8 +306,16 @@ func Run(ctx context.Context, src Source, l Loaded, st *State, days, maxLookups 
 			before = prev.Hosts
 		}
 		if n > before {
-			s := Sighting{Value: c.Value, Type: c.Type, Hosts: n, Before: before, Noticed: now.UTC(), Advisories: c.Origins}
-			res.New = append(res.New, s)
+			s := Sighting{Value: c.Value, Type: c.Type, Hosts: n, Before: before, Lead: c.Baseline == 0,
+				Noticed: now.UTC(), Advisories: c.Origins}
+			// Only the first host is escalated. A count already above zero
+			// moves with ordinary use of a busy domain, and whoever sent the
+			// advisory may have chosen it for that.
+			if before == 0 {
+				res.New = append(res.New, s)
+			} else {
+				res.Rises = append(res.Rises, s)
+			}
 			st.Seen[c.key()] = s
 		}
 	}
@@ -345,8 +377,14 @@ func ReadState(path string) (*State, error) {
 	// exactly what this package writes.
 	for k, s := range st.Seen {
 		typ, val, err := falcon.ClassifyIndicator(s.Value)
-		if err != nil || typ != s.Type || k != typ+":"+val || s.Hosts < 0 {
+		if err != nil || typ != s.Type || k != typ+":"+val || s.Hosts < 0 || s.Before < 0 {
 			delete(st.Seen, k)
+			continue
+		}
+		// A state from before "lead" was recorded: a rise from no host is one.
+		if s.Before == 0 && !s.Lead {
+			s.Lead = true
+			st.Seen[k] = s
 		}
 	}
 	if st.Seen == nil {

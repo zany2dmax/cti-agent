@@ -93,7 +93,7 @@ The monthly Microsoft Patch Tuesday synopsis, with exposure on our hosts. Run by
 | `cti-agent-patchtuesday` | `run-patchtuesday --for-real` | `Wed *-*-09..15 07:30:00`, catches up after downtime | 30 min |
 
 - **Settings:** none of its own; the shared ones in `00-core.env`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Health report:** none yet (planned for a later 2.x release: a month whose synopsis was not sent).
 
 ## appscan
@@ -110,7 +110,7 @@ The weekly application-security report from the web app scanner's results, with 
 
 - **Settings in `fleet.d/appscan.env`** (with the shared ones in `00-core.env`): `WAS_ATTACH_REPORT`, `WAS_TICKETS`.
 - **A new setting goes in that file** when its name starts with `WAS_`, `APPSCAN_`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-appreport --check`
 - **Health report:** `reports/health/appscan.json`, written by `cti-agent-appaudit`, stale after 26h; gap kinds `not_scanned`, `pending`, `held`, `no_owner`, `unconfirmed`, `incomplete`, `login_failed`, `unreachable`, `ssllabs_unavailable`, `ssllabs_stale`.
 
@@ -127,7 +127,7 @@ Each application's scan report, sent to its owners the morning after the scan.
 
 - **Settings in `fleet.d/appowners.env`** (with the shared ones in `00-core.env`): `WAS_OWNER_CC`.
 - **A new setting goes in that file** when its name starts with `WAS_OWNER_CC`, `OWNER_ALLOW_DOMAINS`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Health report:** none yet (covered by the appscan lane's health report: its audit lists each web app's last owner report).
 
 ## domains
@@ -143,7 +143,7 @@ The weekly domains check: registrar, DNS, web and mail records, plus one Jira ti
 
 - **Settings in `fleet.d/domains.env`** (with the shared ones in `00-core.env`): `DOMAINS_DMARC_RUA`, `DOMAINS_DNS_SERVERS`, `DOMAINS_FILE`, `DOMAINS_GATEWAY_DAYS`, `DOMAINS_MAIL_GATEWAY`, `DOMAINS_REGISTRAR`, `DOMAINS_SMTP_PORT`, `DOM_ALLOW_TO`, `DOM_TO`.
 - **A new setting goes in that file** when its name starts with `DOMAINS_`, `DOM_`, `PROOFPOINT_POD_`, `JIRA_DOMAINS_`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `GODADDY_PAT`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `POD_API_TOKEN`, `POD_CLUSTER_ID`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `GODADDY_PAT`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `POD_API_TOKEN`, `POD_CLUSTER_ID`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-domains --check`
 - **Health report:** none yet (planned for a later 2.x release: the domains in domains.txt the weekly check could not reach).
 
@@ -160,7 +160,7 @@ The weekly VM scan report: which scheduled scans ran, and which networks in the 
 
 - **Settings in `fleet.d/vmscan.env`** (with the shared ones in `00-core.env`): `NETNOTES_FILE`, `NETRULES_FILE`, `SUBNETS_DRIVE_ID`, `SUBNETS_ITEM_ID`, `SUBNETS_SHEET`, `VMSCAN_ALLOW_TO`, `VMSCAN_EXTRA_LABELS`, `VMSCAN_GAP_TEAMS`, `VMSCAN_SLA_DAYS_SEV3`, `VMSCAN_SLA_DAYS_SEV4`, `VMSCAN_SLA_DAYS_SEV5`, `VMSCAN_SLA_GROUPS_FILE`, `VMSCAN_SLA_TAGS_EXCLUDE`, `VMSCAN_SLA_TAGS_INCLUDE`, `VMSCAN_TICKET_AFTER_SEV3`, `VMSCAN_TICKET_AFTER_SEV4`, `VMSCAN_TICKET_AFTER_SEV5`, `VMSCAN_TO`, `VMSCAN_USER_OCTET`.
 - **A new setting goes in that file** when its name starts with `VMSCAN_`, `NETNOTES_`, `NETRULES_`, `SUBNETS_`, `JIRA_VMSCAN_`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-vmscan --check`
 - **Health report:** none yet (planned for a later 2.x release: scan schedules that did not launch, and networks no scan reaches).
 
@@ -177,7 +177,7 @@ Supplier requests from the supplier mailbox, judged for third-party risk, with J
 
 - **Settings in `fleet.d/supplier.env`** (with the shared ones in `00-core.env`): `SUPPLIER_ADDRESS`, `SUPPLIER_ALLOW_TO`, `SUPPLIER_BOARD_NAME`, `SUPPLIER_BOARD_URL`, `SUPPLIER_FOLDER`, `SUPPLIER_FORM_TYPES`, `SUPPLIER_HOLD_PHRASES`, `SUPPLIER_INTERNAL_DOMAINS`, `SUPPLIER_JIRA_STATUS`, `SUPPLIER_JIRA_TYPE`, `SUPPLIER_JUDGE_BUDGET_SECONDS`, `SUPPLIER_MAX_NEW_PER_RUN`, `SUPPLIER_MAX_PER_SENDER`, `SUPPLIER_MEANING`, `SUPPLIER_MODEL`, `SUPPLIER_OWNER_EMAIL`, `SUPPLIER_QUESTION`, `SUPPLIER_SEEN_FILE`, `SUPPLIER_TECH_TERMS`, `SUPPLIER_TO`, `SUPPLIER_TPRM`, `SUPPLIER_UNSURE_TEXT`, `SUPPLIER_WINDOW_DAYS`.
 - **A new setting goes in that file** when its name starts with `SUPPLIER_`.
-- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Health report:** none yet (planned for a later 2.x release: requests whose form could not be read).
 
 ## mailbox
@@ -261,7 +261,7 @@ Microsoft Defender for Cloud from Azure (read-only): attack paths (the exposed V
 
 - **Settings in `fleet.d/defender.env`** (with the shared ones in `00-core.env`): `DEFENDER_ALERTS_LOOKBACK_DAYS`, `DEFENDER_ALERT_MIN_SEVERITY`, `DEFENDER_ALLOW_TO`, `DEFENDER_MIN_RISK`, `DEFENDER_SUBSCRIPTIONS`, `DEFENDER_TO`.
 - **A new setting goes in that file** when its name starts with `DEFENDER_`, `JIRA_DEFENDER_`.
-- **Secrets its programs read:** `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `CLIENT_ID`, `CLIENT_SECRET`, `DEFENDER_CLIENT_ID`, `DEFENDER_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-defender --check`
 - **Health report:** `reports/health/defender.json`, written by `cti-agent-defender`, stale after 9h; gap kinds `no_cspm`, `vm_unresolved`, `kev_unavailable`, `unreadable_row`, `alerts_stale`, `alerts_unreadable`.
 
@@ -278,6 +278,6 @@ The monthly compromise-assessment deck from SharePoint (read-only): one email pe
 
 - **Settings in `fleet.d/assess.env`** (with the shared ones in `00-core.env`): `ASSESS_ALLOW_TO`, `ASSESS_ASSESSOR`, `ASSESS_DRIVE_ID`, `ASSESS_FOLDER`, `ASSESS_MODEL`, `ASSESS_SUMMARY_ONLY_ALLOW_TO`, `ASSESS_SUMMARY_ONLY_TO`, `ASSESS_TICKETS`, `ASSESS_TO`, `ASSESS_TOP_N`.
 - **A new setting goes in that file** when its name starts with `ASSESS_`.
-- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `FALCON_BASE_URL`, `FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `NVD_API_KEY`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
+- **Secrets its programs read:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `FALCON_BASE_URL`, `FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET`, `JIRA_API_TOKEN`, `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `QUALYS_BASE_URL`, `QUALYS_PASSWORD`, `QUALYS_USERNAME`, `TENANT_ID`.
 - **Credential check,** daily by `run-credcheck`: `cti-assess --check`
 - **Health report:** none yet (planned: decks the parser could not read in full, and findings no source could check).

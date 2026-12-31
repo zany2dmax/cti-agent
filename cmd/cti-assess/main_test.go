@@ -452,3 +452,27 @@ func TestARepeatedRunFilesTheSameList(t *testing.T) {
 		t.Errorf("a changed deck: asked %d times:\n%s\n%s", asked, first, changed)
 	}
 }
+
+// A tickets file that cannot be written is a ticket failure, and a ticket
+// failure never stops the email: it goes out as a preview.
+func TestATicketsFileThatCannotBeWrittenDoesNotStopTheEmail(t *testing.T) {
+	dir, _ := setup(t)
+	blocked := filepath.Join(dir, "a-file")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep := filepath.Join(dir, "r.json")
+	if rc := run(append(outArgs(dir), "--tickets-out", filepath.Join(blocked, "t.json"), "--report-out", rep)); rc != exitOK {
+		t.Fatalf("rc = %d", rc)
+	}
+	txt := read(t, filepath.Join(dir, "s.txt"))
+	if !strings.Contains(txt, "Tickets are not filed") || strings.Contains(txt, "with one ticket") {
+		t.Errorf("the email promises tickets:\n%s", txt)
+	}
+	// Stamping afterwards must not promise them either.
+	before := read(t, filepath.Join(dir, "s.html"))
+	if rc := run([]string{"--stamp-tickets", filepath.Join(dir, "none.json"), "--report-in", rep, "--out", filepath.Join(dir, "s.html"),
+		"--text-out", filepath.Join(dir, "s.txt"), "--brief-out", filepath.Join(dir, "b.html")}); rc != exitOK || read(t, filepath.Join(dir, "s.html")) != before {
+		t.Errorf("rc = %d, or stamping changed the email", rc)
+	}
+}

@@ -1955,11 +1955,22 @@ while [ "\$d" != / ]; do
       "Move the kit under a folder only root can write, such as /root/cti-agent-kit, and install from there."
   fi
 done
-bad=\$(find "\$real" ! -type l \\( \\( ! -user 0 ! -user "\$owner" \\) -o -perm -0020 -o -perm -0002 \\) -print -quit) \\
+# A symbolic link is refused whoever owns it: the kit has none of its own, a
+# link's own owner and mode say nothing about where it leads, and chown -R
+# and chmod -R leave it pointing wherever it was pointed.
+link=\$(find "\$real" -type l -print -quit) \\
+  || refuse "the kit at \$real could not be checked" "Check that root can read all of it."
+[ -z "\$link" ] || refuse "\$link is a symbolic link, and the kit has none of its own" \\
+  "Look at where it leads, remove it, then run this again. To list them all: find \$real -type l"
+bad=\$(find "\$real" \\( \\( ! -user 0 ! -user "\$owner" \\) -o -perm -0020 -o -perm -0002 \\) -print -quit) \\
   || refuse "the kit at \$real could not be checked" "Check that root can read all of it."
 [ -z "\$bad" ] || refuse "\$bad is not root's or others can write to it" \\
   "Make the kit root's alone, then run this again: chown -R root:root \$real && chmod -R go-w \$real"
-exec $(printf '%q' "$SRC/update-fedora.sh") "\$@"
+# Run the copy that was just checked, by its resolved path. The path written
+# at install time is not the same thing: it may pass through a link in a
+# folder someone else can write, which they could point at a root-owned tree
+# for the check and back at their own script for the run.
+exec "\$real"/$(printf '%q' "$(basename -- "$SRC")")/update-fedora.sh "\$@"
 UPDATER
   chmod 0755 /usr/local/sbin/cti-agent-update
   ok "installed - update the box with: sudo cti-agent-update --for-real"

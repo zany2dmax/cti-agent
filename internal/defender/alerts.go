@@ -27,7 +27,9 @@ import (
 //     closed), or CLOSED in Defender (Resolved or Dismissed);
 //   - alerts are ticketed ONE TICKET PER RESOURCE PER DAY (D27): the first
 //     alert on a resource that day files it, later ones are comments, and the
-//     ticket closes when every alert on it is closed (D22, D28).
+//     ticket closes when every alert on it is closed (D22, D28). The day is
+//     the UTC day Defender generated the alert (alertDay), so a repeated run
+//     finds the same ticket; a reopened alert takes the day it reopened.
 //
 // Unlike attack paths, alerts carry their own timestamps. The query looks
 // back a number of days (default 7, set in cmd/cti-defender), so a box that
@@ -538,6 +540,23 @@ func AlertGroupKey(resource, alertID string, day time.Time) string {
 	return hex.EncodeToString(h[:])[:16] + "-" + day.UTC().Format("20060102")
 }
 
+// alertDay is the time a new alert's ticket group takes its day from: when
+// Defender generated the alert, else when the alert started, else now. It is
+// the alert's own time, not the run's clock, because the state is written
+// only after the email went out while the ticket is filed before it: a run
+// whose send failed is repeated, and across UTC midnight the run's clock
+// would give the same alert a second group, and so a second ticket, leaving
+// the first one in a group no state names.
+func alertDay(a Alert, now time.Time) time.Time {
+	switch {
+	case !a.Generated.IsZero():
+		return a.Generated
+	case !a.Start.IsZero():
+		return a.Start
+	}
+	return now
+}
+
 // DiffAlerts compares this run's alerts with the state, and returns the
 // changes to report and the state to write once they are reported. Alerts
 // below minSeverity are not tracked here.
@@ -568,12 +587,12 @@ func DiffAlerts(prev AlertState, alerts []Alert, minSeverity string, problems []
 		}
 		switch {
 		case !had && a.Open():
-			rec.Group = AlertGroupKey(a.Resource, a.ID, now)
+			rec.Group = AlertGroupKey(a.Resource, a.ID, alertDay(a, now))
 			changes = append(changes, AlertChange{Kind: AlertNew, Alert: a, Group: rec.Group})
 		case !had:
 			// First seen already closed: someone handled it before the lane
 			// ran. Recorded, so it is not reported if it never reopens.
-			rec.Group = AlertGroupKey(a.Resource, a.ID, now)
+			rec.Group = AlertGroupKey(a.Resource, a.ID, alertDay(a, now))
 			t := now
 			rec.ClosedAt = &t
 		case old.ClosedAt != nil && a.Open():

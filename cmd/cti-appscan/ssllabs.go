@@ -131,6 +131,7 @@ func doSSLGrade(cfg config.Config, dry bool) int {
 	}
 
 	var apps []appscan.App
+	var unread []string // lists this run could not read: their hosts keep their grades
 	if lister, _ := newScanner(cfg).(appscan.AppLister); lister != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		a, err := lister.Apps(ctx)
@@ -142,8 +143,12 @@ func doSSLGrade(cfg config.Config, dry bool) int {
 		apps = a
 	} else {
 		logf("warn   : no scanner credentials - grading only the live websites")
+		unread = append(unread, "the web app list")
 	}
-	sites, _ := loadSites()
+	sites, asOf := loadSites()
+	if asOf.IsZero() && len(sites) == 0 {
+		unread = append(unread, "the live-websites list") // loadSites logged why
+	}
 	targets := appscan.TLSTargets(apps, sites)
 	if len(targets) == 0 {
 		return die("no hosts to grade: no web app has a URL and there is no live-websites list")
@@ -160,9 +165,15 @@ func doSSLGrade(cfg config.Config, dry bool) int {
 		return ips, err
 	}
 	notPublic := map[string]string{}
+	var unresolved []ssllabs.Result // a lookup that did not answer is a failed test: the older grade stays
 	var hosts []string
 	for _, t := range targets {
-		if ok, why := appscan.PublicHost(t.Host, resolve); !ok {
+		ok, why, err := appscan.PublicHost(t.Host, resolve)
+		if err != nil {
+			unresolved = append(unresolved, ssllabs.Result{Host: t.Host, Failed: true, Why: err.Error()})
+			continue
+		}
+		if !ok {
 			notPublic[t.Host] = why
 			continue
 		}
@@ -196,6 +207,9 @@ func doSSLGrade(cfg config.Config, dry bool) int {
 				fmt.Printf("  not sent: %s - %s\n", t.Host, why)
 			}
 		}
+		for _, r := range unresolved {
+			fmt.Printf("  not sent: %s - %s\n", r.Host, safelog.Line(r.Why))
+		}
 		fmt.Println("nothing was tested or written")
 		return exitOK
 	}
@@ -209,7 +223,8 @@ func doSSLGrade(cfg config.Config, dry bool) int {
 		sum.Unreached = hosts
 		logf("warn   : SSL Labs unavailable, nothing graded: %s", safelog.Line(err.Error()))
 	}
-	next := appscan.MergeTLS(st, targets, notPublic, res, sum, time.Now())
+	res = append(res, unresolved...)
+	next := appscan.MergeTLS(st, targets, notPublic, res, sum, strings.Join(unread, " and "), time.Now())
 	if err := appscan.SaveTLS(path, next); err != nil {
 		return die("saving %s: %s", safelog.Line(path), safelog.Line(err.Error()))
 	}
@@ -221,8 +236,11 @@ func doSSLGrade(cfg config.Config, dry bool) int {
 				safelog.Line(r.Host))
 		}
 		if r.Failed {
-			logf("warn   : %s: %s - its older grade is kept", safelog.Line(r.Host), safelog.Line(r.Why))
+			logf("warn   : %s: %s - its older grade, if any, is kept", safelog.Line(r.Host), safelog.Line(r.Why))
 		}
+	}
+	if next.Run.ListProblem != "" {
+		logf("warn   : %s", safelog.Line(next.Run.ListProblem))
 	}
 	if sum.Stopped != "" {
 		logf("warn   : new tests stopped: %s", safelog.Line(sum.Stopped))

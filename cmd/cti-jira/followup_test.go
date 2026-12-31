@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -951,5 +952,195 @@ func TestApplyLookupUsesDetectedQIDs(t *testing.T) {
 	applyLookup(&g, vulnlookup.Result{Status: vulnlookup.StatusPresent, ExternalIDs: []string{"1", "2"}})
 	if strings.Join(g.QIDs, ",") != "1,2" || g.QIDsDetected || g.HostQIDs != nil {
 		t.Errorf("fallback: QIDs %v detected %v", g.QIDs, g.QIDsDetected)
+	}
+}
+
+// scopeEstate is n open tickets that each had two hosts counted under was,
+// and a scanner that now finds none of them under now: what a QUALYS_TAG_IDS
+// value that no host carries looks like to the follow-up.
+func scopeEstate(t *testing.T, n int, was, now string) (*fakeJira, *jira.Client, *scanner) {
+	t.Helper()
+	var issues []map[string]any
+	sc := &scanner{answers: map[string]vulnlookup.Result{}}
+	for i := 1; i <= n; i++ {
+		issues = append(issues, ticket(fmt.Sprintf("TEST-%d", i), fmt.Sprintf("CVE-2026-%04d", 7000+i), "indeterminate"))
+	}
+	fj, c := newFakeJira(t, issues...)
+	for i := 1; i <= n; i++ {
+		key, cve := fmt.Sprintf("TEST-%d", i), fmt.Sprintf("CVE-2026-%04d", 7000+i)
+		previously(fj, key, cve, "host-a.example", "host-b.example")
+		st := fj.state[key]
+		st.Scope = was
+		fj.state[key] = st
+		sc.answers[cve] = vulnlookup.Result{CVE: cve, Status: vulnlookup.StatusNotPresent, Source: "qualys", Scope: now}
+	}
+	return fj, c, sc
+}
+
+func wroteNothing(t *testing.T, fj *fakeJira) {
+	t.Helper()
+	for key, cs := range fj.comments {
+		if len(cs) != 0 {
+			t.Errorf("%s was commented on: %q", key, cs)
+		}
+	}
+	for key, n := range fj.propPuts {
+		if n != 0 {
+			t.Errorf("%s had its state rewritten %d time(s)", key, n)
+		}
+	}
+}
+
+// A mistyped QUALYS_TAG_IDS matches no host, so every ticket recounts to zero
+// on the same morning. Each used to be told "None of the counted hosts are in
+// scope any more ... Close this ticket". Now none is, and the run says why.
+func TestAScopeThatMatchesNoHostTellsNoTicketToClose(t *testing.T) {
+	const wrong = "hosts with Qualys tag ID 999"
+	fj, c, sc := scopeEstate(t, 6, "hosts tagged Example Agents in Qualys", wrong)
+
+	var refs map[string]TicketRef
+	log := captureStderr(t, func() {
+		refs = followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+	})
+
+	wroteNothing(t, fj)
+	for _, want := range []string{"ERROR: follow-up: the host scope (" + wrong + ") matches no host on any of the 6 re-checked ticket(s)",
+		"Check QUALYS_TAG_IDS", "6 left alone because the host scope looks wrong"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("the log does not say %q:\n%s", want, log)
+		}
+	}
+	if followUpRefusal == "" {
+		t.Error("followUpRefusal is empty: the caller cannot tell the run refused")
+	}
+	// Still listed for the digest, with what happened.
+	r := refs["CVE-2026-7001"]
+	if r.Key != "TEST-1" || r.Checked || !strings.Contains(r.Outcome, "QUALYS_TAG_IDS") {
+		t.Errorf("ref = %+v", r)
+	}
+}
+
+// The same wrong ID with QUALYS_TAG_LABEL left as it was: the scope's name
+// does not change, so each ticket would be told "No detections remain ...
+// This ticket can be closed".
+func TestAScopeThatMatchesNoHostGivesNoAllClearEither(t *testing.T) {
+	const scope = "hosts tagged Example Agents in Qualys"
+	fj, c, sc := scopeEstate(t, 5, scope, scope)
+
+	log := captureStderr(t, func() {
+		followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+	})
+
+	wroteNothing(t, fj)
+	if !strings.Contains(log, "Check QUALYS_TAG_IDS") || followUpRefusal == "" {
+		t.Errorf("the run did not refuse:\n%s", log)
+	}
+}
+
+// The refusal reaches the runner as its own exit code, after the ticket map is
+// written, so the digest goes out and the operator is told.
+func TestAScopeRefusalHasItsOwnExitCode(t *testing.T) {
+	_, c, sc := scopeEstate(t, 6, "", "hosts with Qualys tag ID 999")
+	withScanner(t, sc)
+	path := writeEnriched(t, `{"findings":[]}`)
+	for _, forReal := range []bool{true, false} {
+		if rc := doFromEnriched(context.Background(), c, testCfg, path, forReal, false, true); rc != exitScope {
+			t.Errorf("for real %v: exit %d, want %d", forReal, rc, exitScope)
+		}
+	}
+	if _, err := os.Stat(TicketMapPath(path)); err != nil {
+		t.Errorf("the ticket map was not written: %v", err)
+	}
+}
+
+func TestADryRunPrintsTheSameScopeRefusal(t *testing.T) {
+	fj, c, sc := scopeEstate(t, 6, "", "hosts with Qualys tag ID 999")
+
+	log := captureStderr(t, func() {
+		followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), false)
+	})
+
+	wroteNothing(t, fj)
+	if !strings.Contains(log, "ERROR: DRY RUN follow-up: the host scope (hosts with Qualys tag ID 999) matches no host") ||
+		!strings.Contains(log, "Check QUALYS_TAG_IDS") {
+		t.Errorf("the dry run did not print the refusal:\n%s", log)
+	}
+	if strings.Contains(log, "WOULD COMMENT") {
+		t.Errorf("the dry run still previews the comments it refuses to post:\n%s", log)
+	}
+	if followUpRefusal == "" {
+		t.Error("followUpRefusal is empty after a refused dry run")
+	}
+}
+
+// One ticket that still has hosts under the scope shows the scope matches real
+// machines: the others are told, as before.
+func TestAScopeThatStillMatchesAHostGoesAhead(t *testing.T) {
+	const scope = "hosts tagged Example Agents in Qualys"
+	fj, c, sc := scopeEstate(t, 6, "", scope)
+	sc.answers["CVE-2026-7006"] = vulnlookup.Result{CVE: "CVE-2026-7006", Status: vulnlookup.StatusPresent,
+		Source: "qualys", Scope: scope, HostCount: 1, Hosts: []string{"host-a.example"}}
+
+	followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+
+	if followUpRefusal != "" {
+		t.Fatalf("refused: %s", followUpRefusal)
+	}
+	for i := 1; i <= 5; i++ {
+		key := fmt.Sprintf("TEST-%d", i)
+		if cs := fj.comments[key]; len(cs) != 1 || !strings.Contains(cs[0], "not a fix") {
+			t.Errorf("%s comments = %q, want the one change-of-scope comment", key, cs)
+		}
+	}
+	if cs := fj.comments["TEST-6"]; len(cs) != 1 || !strings.Contains(cs[0], "Recounted on") {
+		t.Errorf("TEST-6 comments = %q, want the one recount", cs)
+	}
+}
+
+// A few tickets reaching zero on one day is an ordinary morning, and so is any
+// number of them when no scope is set.
+func TestTheScopeRefusalNeedsAScopeAndMoreThanAFewTickets(t *testing.T) {
+	const scope = "hosts tagged Example Agents in Qualys"
+	fj, c, sc := scopeEstate(t, scopeGuardMin-1, scope, scope)
+	followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+	if followUpRefusal != "" || len(fj.comments["TEST-1"]) != 1 {
+		t.Errorf("%d tickets: refusal %q, comments %q", scopeGuardMin-1, followUpRefusal, fj.comments["TEST-1"])
+	}
+
+	fj, c, sc = scopeEstate(t, 8, "", "")
+	followUp(context.Background(), c, testCfg, sc.look, map[string]bool{}, time.Now(), true)
+	if followUpRefusal != "" {
+		t.Errorf("no scope set: refused: %s", followUpRefusal)
+	}
+	for i := 1; i <= 8; i++ {
+		if cs := fj.comments[fmt.Sprintf("TEST-%d", i)]; len(cs) != 1 || !strings.Contains(cs[0], "No detections remain") {
+			t.Errorf("TEST-%d comments = %q, want the all-clear", i, cs)
+		}
+	}
+}
+
+func TestScopeLooksWrongCountsOnlyTicketsThatHadHosts(t *testing.T) {
+	now := time.Now()
+	mk := func(before, after int, scope string) plannedUpdate {
+		f := jira.Finding{CVE: "CVE-2026-7100", HostCount: after, Scope: scope}
+		var prev *jira.ExposureState
+		if before >= 0 {
+			prev = &jira.ExposureState{CVE: f.CVE, HostCount: before, HostsKept: true, LastReportedAt: now}
+		}
+		return plannedUpdate{f: f, prev: prev, plan: planUpdate(jira.Issue{}, prev, f, now)}
+	}
+	var planned []plannedUpdate
+	for i := 0; i < scopeGuardMin; i++ {
+		planned = append(planned, mk(3, 0, "hosts with Qualys tag ID 999"))
+	}
+	// A ticket with no stored state and one that had no hosts say nothing
+	// about the scope either way.
+	planned = append(planned, mk(-1, 0, "hosts with Qualys tag ID 999"), mk(0, 0, "hosts with Qualys tag ID 999"))
+	if scope, zeroed, wrong := scopeLooksWrong(planned); !wrong || zeroed != scopeGuardMin || scope != "hosts with Qualys tag ID 999" {
+		t.Errorf("scopeLooksWrong = %q, %d, %v", scope, zeroed, wrong)
+	}
+	// One that shrank but still has a host: the scope matches something.
+	if _, _, wrong := scopeLooksWrong(append(planned, mk(3, 1, "hosts with Qualys tag ID 999"))); wrong {
+		t.Error("refused although one ticket still has a host under the scope")
 	}
 }

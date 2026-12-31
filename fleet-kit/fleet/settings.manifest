@@ -213,7 +213,7 @@ file: core
 
 key: CLAUDE_CODE_OAUTH_TOKEN
 section: 7. CLAUDE CODE - the heartbeat lane only
-readers: cti-agent cti-assess cti-budget cti-mailbrief cti-mailclean cti-mailer cti-triage installer model-lane.sh run-checkin
+readers: cti-agent cti-assess cti-budget cti-mailbrief cti-mailclean cti-triage installer model-lane.sh run-checkin
 secret: yes
 
 key: CLAUDE_CONFIG_DIR
@@ -913,7 +913,7 @@ file: vmscan
 
 key: NVD_API_KEY
 section: 6. ENRICHMENT
-readers: cti-enrich cti-mailer dev-run installer
+readers: cti-enrich dev-run installer
 secret: yes
 
 key: OWNER_ALLOW_DOMAINS
@@ -1044,7 +1044,7 @@ file: core
 
 key: QUALYS_TAG_IDS
 section: 2. VULNERABILITY SCANNER - required when LOOKUP_PROVIDER=qualys
-readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan
+readers: cti-agent cti-appreport cti-appscan cti-jira cti-mailbox cti-patchtuesday cti-supplier cti-vmscan run-digest
 file: core
 
 key: QUALYS_TAG_LABEL

@@ -253,3 +253,67 @@ func TestExploitedVulnerabilitiesAreNotRankedAsHygiene(t *testing.T) {
 		t.Error("the input was changed")
 	}
 }
+
+func TestRedactsShortHostsAndIPv6(t *testing.T) {
+	for in, want := range map[string]string{
+		"Six (6) hosts including WEB01, dc01, FS1 and srv1 allow RDP": "Six (6) hosts including [name], [name], [name] and [name] allow RDP",
+		"One (1) account on host app2 at 2001:db8::15":                "One (1) account on host [name] at [address]",
+		"Reached from fe80::1, ::1 and 2001:db8:0:0:0:0:0:15/64":      "Reached from [address], [address] and [address]",
+		"Two (2) servers SQL01 and TLS01 are stale":                   "Two (2) servers [name] and [name] are stale",
+	} {
+		if got := Redact(in); got != want {
+			t.Errorf("Redact(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+// What a summary says of settings, versions and periods must stay readable.
+func TestRedactLeavesOrdinaryWordsAlone(t *testing.T) {
+	for _, s := range []string{
+		"40 accounts have not signed in for 90 days",
+		"MFA is not enforced for 1,200 users",
+		"Six (6) servers allow TLS 1.2 and SMBv1",
+		"14 hosts run Windows 10 and Three (3) run Server 2019",
+		"Two (2) apps use SHA1, MD5 or RC4, and One (1) uses AES256 with RSA2048",
+		"NTLMv1, SSLv3, TLS12 and IPv6 are enabled on Win11",
+		"Nine (9) Tier0 accounts have no MFA in FY27",
+		"Five (5) instances allow IMDSv1 on EC2",
+		"The backup ran at 12:30:45 and took 2:05",
+		"A route to 0.0.0.0/0 on ports 22 and 3389",
+		"Office365 mailboxes: 12, a ratio of 3:1",
+		"Patch KB5001234 is missing on 30 hosts",
+	} {
+		if got := Redact(s); got != s {
+			t.Errorf("Redact(%q) = %q", s, got)
+		}
+	}
+}
+
+// A trend table's area and row names are the assessor's words too.
+func TestNamesInATrendTableAreRedacted(t *testing.T) {
+	d := deck.Deck{Areas: []deck.Area{
+		{ID: "7", Name: "Stale Accounts on WEB01", Metrics: []deck.Metric{{Name: "Accounts on dc01.corp.example.test", Current: 9}}},
+		{ID: "8", Name: "Remote Monitoring Tools", Metrics: []deck.Metric{{Name: "Tools on HQ-APP02", Current: 7}, {Name: "Hosts like srv1", Current: 120}}},
+		{ID: "9", Name: "Stale Hosts", Metrics: []deck.Metric{{Name: "Total Number of Hosts", Current: 4}, {Name: strings.Repeat("long ", 100), Current: 0}}},
+	}}
+	cs, leads := Rank(d)
+	got := map[string]string{}
+	for _, c := range cs {
+		got[c.ID()] = c.Summary
+	}
+	if got["7 Accounts on dc01.corp.example.test"] != "Accounts on [domain]: 9" || got["8 Tools on HQ-APP02"] != "Tools on [name]: 7" ||
+		got["9 Total Number of Hosts"] != "Stale Hosts, Total Number of Hosts: 4" {
+		t.Errorf("summaries = %q", got)
+	}
+	for _, l := range leads {
+		if strings.Contains(l.Label, "HQ-APP02") || strings.Contains(l.Label, "srv1") {
+			t.Errorf("lead %q", l.Label)
+		}
+	}
+	if len(leads) != 2 {
+		t.Errorf("leads = %+v", leads)
+	}
+	if l := Label(strings.Repeat("long ", 100)); len([]rune(l)) > maxSummary {
+		t.Errorf("a label of %d characters", len([]rune(l)))
+	}
+}

@@ -92,7 +92,8 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `run-assess` files one ticket per action in `JIRA_PROJECT_KEY` before the
   email goes out, and the email and the brief show each key. A ticket says what
   to do and why, and lists the findings with the assessor's counts,
-  CrowdStrike's count now and the assessor's advice: never a host or user name.
+  CrowdStrike's count now and the assessor's advice. Host and user names are
+  replaced where they are recognized; a plain name in letters only can pass.
   Each carries `cti-assess`, `cti-assess-<action>` and `Security-Remediation`.
   The next deck that lists the action again adds a comment, not a second
   ticket. The fleet never closes one. Open vulnerabilities get none: the CVE
@@ -127,8 +128,65 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   `--ssllabs-last`, `--ssllabs-org`), `--ssllabs-check`, and `--dry-run` /
   `--for-real` for the first two. New package `internal/ssllabs`.
 
+### Security
+
+From a security review of everything added since 2.0.
+
+- **`cti-agent-update` runs the kit it checked.** It checked the kit's resolved
+  path and then ran the path written at install time. A user who could write
+  the folder holding the kit could change where that path led between the two,
+  and have root run their script. It now runs the resolved path, and refuses a
+  kit with any symbolic link in it.
+- **Units import fewer secrets.** The Defender units no longer get the Claude
+  token, the NVD key or the Qualys login, and the assess unit no longer gets
+  the NVD key or the Qualys login. Seven other units lose the NVD key, and five
+  of those the Claude token: `cti-mailer --check` only reported whether they
+  were set, and no longer does. `cti-jira` no longer needs the Qualys login for
+  `--defender-paths`, `--defender-alerts` and `--assess-tickets`.
+- **A new sighting is recorded only when its email was sent.** `cti-alert` exits
+  0 when the email fails, so `run-iocrecheck` recorded the sighting as reported
+  and nobody was told. The run now fails and the next one reports it again.
+- **Only an indicator's first host is alerted.** The re-check alerted on any
+  rise in host count, so mail listing busy domains could raise an alert every 4
+  hours. A larger count of an indicator already on our hosts is now printed as
+  `RISE:` and listed in the brief. Indicators from `TRIAGE_SENDERS` are looked
+  up first, so other mail cannot push them past the lookup cap.
+- **A stricter filter on the brief's `Check:` lines.** It refuses anything
+  shaped like a domain or a mail address, exclusions, detect-only modes,
+  `Set-MpPreference` and `-Disable` switches, and requests to send a password
+  or a configuration. The brief also defangs each check where it prints it. A
+  check that names a dotted setting is refused as well.
+- **Outside mail naming KEV CVEs no longer goes ahead of vendor mail.** CISA KEV
+  now ranks a CVE for lookup only among CVEs from the same kind of sender.
+- **Names in the assessment's trend tables are replaced too**, in the email, the
+  brief, the tickets and what the model sees. IPv6 addresses and short host
+  names such as `WEB01` are now recognized.
+- **A crafted deck can no longer hold the assess lane at full CPU.** A paragraph
+  (4 KB), a finding's text (16 KB) and a deck's text (4 MB) are capped, and
+  anything cut is reported as unread.
+
 ### Fixed
 
+- **A wrong `QUALYS_TAG_IDS` no longer tells IT to close every ticket.** When five
+  or more re-checked tickets had hosts and none has any under the tag scope,
+  the follow-up changes no ticket, `cti-jira` exits 3 and `run-digest` emails
+  the operator. The digest still goes out.
+- **A Defender alert ticket stays open until every alert on it is closed.** Past
+  100 alerts in a group, the rest were not read. The ticket lists the first 100
+  and says how many more there are.
+- **One Defender ticket when the email fails across midnight UTC.** A new alert's
+  ticket takes its day from the alert, not from the run. An alert that
+  reopens still takes the day of the run.
+- **An attack path with an unknown risk level is kept.** It was dropped and then
+  reported as closed. It is now in the email and the tickets, and in the health
+  report as `unreadable_row`.
+- **Two assessment findings with the same words no longer stop the email.** Each
+  gets its own ticket name, and a tickets file that cannot be written costs the
+  tickets, not the email.
+- **An assessment ticket is found again when its count is above twelve.**
+  "Fourteen (14)" becoming "Fifteen (15)" filed a second ticket.
+- **TLS grades survive a failed name lookup or an unreadable website list.** Both
+  used to erase grades with nothing in the health report.
 - **Apostrophes in the assessment email's notes on the top list.** The lines
   under the list were escaped twice, so "It's" could show as `It&#39;s`.
 
@@ -139,6 +197,13 @@ The next real run then files them. A deck already mailed gets no tickets until
 the next one. Tickets already
 open do not get `Security-Remediation` from the fleet: add it to them once with
 a bulk change in Jira.
+
+The installer rewrites the units and `cti-agent-update`; there is no setting to
+change. If `sudo cti-agent-update --dry-run` then refuses the kit over a
+symbolic link, look at where it leads and remove it. An open Defender ticket
+with more than 100 alerts gets one comment. An assessment ticket whose finding
+has a count word above twelve, or names a short host, is filed once more under
+its new name: close the older one by hand.
 
 TLS grades are off until you turn them on: set `APPSCAN_SSLLABS_EMAIL` in
 `/etc/cti-agent/fleet.d/00-core.env` to a work address, then run

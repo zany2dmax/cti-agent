@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
+	"github.com/zany2dmax/cti-agent/internal/assess/rank"
 )
 
 // Problem is one inconsistency in the deck, or one thing it could not read.
@@ -65,7 +66,7 @@ func Check(d deck.Deck) []Problem {
 		if n > 0 && len(a.Metrics) == 1 && strings.EqualFold(a.Metrics[0].Name, "Total Number of Checks") &&
 			(a.Metrics[0].Current < n || a.Metrics[0].Current > n+pairs[a.ID]) {
 			out = append(out, Problem{ID: a.ID, Slide: a.Slide, Kind: KindTotal,
-				Detail: fmt.Sprintf("%s: the trend table says %d checks, the finding slides list %d", a.Name, a.Metrics[0].Current, n)})
+				Detail: fmt.Sprintf("%s: the trend table says %d checks, the finding slides list %d", rank.Label(a.Name), a.Metrics[0].Current, n)})
 		}
 	}
 	if d.ActiveFindings > 0 && len(d.Areas) > 0 && d.ActiveFindings != len(d.Areas) {
@@ -100,14 +101,14 @@ func changeProblem(a deck.Area, m deck.Metric) (Problem, bool) {
 		n, ok := atoi(strings.TrimLeft(printed, "+-−"))
 		if !ok {
 			return Problem{ID: a.ID, Slide: a.Slide, Kind: KindChange,
-				Detail: fmt.Sprintf("%s: the change %q is not a number", label(a, m), printed)}, true
+				Detail: fmt.Sprintf("%s: the change %q is not a number", label(a, m), rank.Label(printed))}, true
 		}
 		want = n
 	}
 	if want == delta {
 		return Problem{}, false
 	}
-	shown := printed
+	shown := rank.Label(printed)
 	if shown == "-" || shown == "" {
 		shown = "no change"
 	}
@@ -143,13 +144,14 @@ func Inconsistencies(ps []Problem) int {
 }
 
 // label names a trend row: the area, and the metric when the area has more
-// than one or the metric says more than "Total Number of ...".
+// than one or the metric says more than "Total Number of ...". The details
+// go in the email, so the names in it are replaced.
 func label(a deck.Area, m deck.Metric) string {
 	if a.Name == "" || (len(a.Metrics) <= 1 && strings.HasPrefix(strings.ToLower(m.Name), "total number of")) {
 		if a.Name != "" {
-			return a.Name
+			return rank.Label(a.Name)
 		}
-		return m.Name
+		return rank.Label(m.Name)
 	}
-	return a.Name + ", " + m.Name
+	return rank.Label(a.Name + ", " + m.Name)
 }

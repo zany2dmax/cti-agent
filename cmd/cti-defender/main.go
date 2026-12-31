@@ -500,7 +500,7 @@ func subjectLine(s string) string {
 func atOrAbove(fs []defender.Finding, min string) int {
 	n := 0
 	for _, f := range fs {
-		if defender.RiskRank(f.Path.Risk) >= defender.RiskRank(min) {
+		if defender.RiskAtOrAbove(f.Path.Risk, min) {
 			n++
 		}
 	}

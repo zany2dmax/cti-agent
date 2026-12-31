@@ -7,6 +7,7 @@ package brief
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1221,7 +1222,41 @@ func TestSightingsSinceTriageHeadTheDaily(t *testing.T) {
 	d = advData(t, true, true, "daily")
 	SetIOCRecheck(d, path, now)
 	mustContain(t, strings.Join(advisoriesText(d), "\n"),
-		"Indicator re-check: 40 not looked up again (over the lookup cap; the oldest go first); 2 lookup(s) failed.")
+		"Indicator re-check: 40 not looked up again (over the lookup cap; threat-intel senders' indicators are looked up first, then the newest); 2 lookup(s) failed.")
+
+	// A larger count of an indicator already on our hosts at triage is a
+	// rise: listed after the sightings, not as one, not counted in the
+	// heading, and a flood of them cannot push a sighting out.
+	rises := ""
+	for i := 0; i < 30; i++ {
+		rises += fmt.Sprintf(`{"value":"busy-%d.example","type":"domain","hosts_seen_on":481,"hosts_before":480,"lead":false,
+			"noticed":"2026-12-16T02:45:00Z","advisories":[{"day":"2026-12-15","subject":"flood","message_id":"f"}]},`, i)
+	}
+	write(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-16T02:45:00Z","since_triage":[` + rises + `
+		{"value":"spread.example","type":"domain","hosts_seen_on":7,"hosts_before":2,"lead":true,"noticed":"2026-12-16T02:45:00Z"},
+		{"value":"c2.example","type":"domain","hosts_seen_on":2,"hosts_before":0,"lead":true,"noticed":"2026-12-15T22:45:00Z"}]}`)
+	d = advData(t, true, true, "daily")
+	SetIOCRecheck(d, path, now)
+	txt = strings.Join(advisoriesText(d), "\n")
+	mustContain(t, txt, "1 worth a look, 2 seen on our hosts since triage")
+	mustContain(t, txt, "SEEN SINCE TRIAGE: c2[.]example (domain) now on 2 host(s), was 0;")
+	mustContain(t, txt, "SEEN SINCE TRIAGE: spread[.]example (domain) now on 7 host(s), was 2;")
+	mustContain(t, txt, `  More hosts since triage: busy-0[.]example (domain) now on 481 host(s), was 480; noticed 2026-12-16 02:45 UTC. From "flood" (2026-12-15). It was on our hosts when triaged, so no alert was sent.`)
+	mustNotContain(t, txt, "SEEN SINCE TRIAGE: busy-")
+	mustNotContain(t, txt, "busy-5[.]example")
+	mustContain(t, txt, "and 25 more rise(s), in the re-check's result")
+	if a, b := strings.Index(txt, "SEEN SINCE TRIAGE: c2"), strings.Index(txt, "More hosts since triage"); a < 0 || b < 0 || a > b {
+		t.Errorf("the sightings (%d) must come before the rises (%d)", a, b)
+	}
+	html = advisoriesSection(d)
+	mustContain(t, html, "More hosts since triage: busy-0[.]example")
+	mustNotContain(t, html, "busy-0.example")
+	// A result from before "lead" was written: the count says which it is.
+	write(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-16T02:45:00Z","since_triage":[
+		{"value":"older.example","type":"domain","hosts_seen_on":9,"hosts_before":4,"noticed":"2026-12-16T02:45:00Z"}]}`)
+	d = advData(t, true, true, "daily")
+	SetIOCRecheck(d, path, now)
+	mustContain(t, strings.Join(advisoriesText(d), "\n"), "More hosts since triage: older[.]example")
 
 	// A re-check that stopped running says so; a missing one says nothing.
 	write(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-14T02:45:00Z","since_triage":[]}`)

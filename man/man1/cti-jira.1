@@ -986,7 +986,8 @@ or
 .BR \-\-follow\-up ,
 always once the configuration has loaded: a missing enriched file, an
 unavailable scanner cache, failed searches, creates, comments or
-attachments, and an unwritten ticket map are all warnings.
+attachments, and an unwritten ticket map are all warnings. The one exception is
+exit status 3.
 .TP
 .B 1
 No mode was given; configuration missing or invalid (the message names the
@@ -996,6 +997,13 @@ failed (credentials rejected, issue type not found, fields or search
 unavailable); or
 .B \-\-test\-ticket \-\-for\-real
 failed (write gate closed, search, create or comment failed).
+.TP
+.B 3
+.B \-\-follow\-up
+changed no ticket because the host scope matched no host on any ticket it
+re-checked (five or more, and every one that had hosts). That is a wrong
+.BR QUALYS_TAG_IDS ,
+not a day of fixes.
 .TP
 .B 2
 An unknown option.

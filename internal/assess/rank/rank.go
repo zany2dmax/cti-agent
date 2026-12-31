@@ -217,9 +217,12 @@ func Rank(d deck.Deck) ([]Candidate, []Lead) {
 	return cs, findLeads(cs)
 }
 
+// metricCandidate is a trend row as a candidate. Area and Metric stay as the
+// deck has them, since rows are matched by them; they are never shown. The
+// summary is shown, so the names in it are replaced.
 func metricCandidate(a deck.Area, m deck.Metric, r leadRule) Candidate {
 	n, dl := m.Current, m.Delta()
-	c := Candidate{Metric: m.Name, Key: a.ID, Area: a.Name, Count: &n, Delta: &dl, Summary: metricName(a, m) + ": " + deck.Itoa(m.Current),
+	c := Candidate{Metric: m.Name, Key: a.ID, Area: a.Name, Count: &n, Delta: &dl, Summary: Label(metricName(a, m)) + ": " + deck.Itoa(m.Current),
 		Score: unratedPoints, Reasons: []string{"no severity given"}, Theme: metricTheme(a.Name, m.Name)}
 	if r.label != "" {
 		c.Lead, c.Required = r.label, r.required
@@ -278,7 +281,7 @@ func findLeads(cs []Candidate) []Lead {
 			}
 			label := r.label
 			if rows[c.Key] > 1 {
-				label += ", " + c.Metric // two rows of one area: say which is which
+				label += ", " + Label(c.Metric) // two rows of one area: say which is which
 			}
 			out = append(out, Lead{Label: label, Key: c.Key, Count: c.Count, Delta: c.Delta, Severity: c.Severity, Required: r.required})
 		}
@@ -329,7 +332,30 @@ var (
 	// A host- or account-like token: letters and digits joined by a hyphen or
 	// underscore, with a digit in it ("HOST-DC01", "svc_backup2").
 	reHostLike = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9]*[-_][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*\b`)
+	// A short host or account name: letters, then digits ("WEB01", "dc01",
+	// "srv1"). See techWords for what is kept.
+	reShort = regexp.MustCompile(`\b([A-Za-z]{2,})(\d+)\b`)
+	// An IPv6 address: all eight groups, or any form with "::" in it. Fewer
+	// groups without "::" are left alone, since a time of day looks the same.
+	reIPv6 = regexp.MustCompile(`(?i)(?:\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|\b(?:[0-9a-f]{1,4}:){1,7}(?::[0-9a-f]{1,4}){1,7}\b|\b(?:[0-9a-f]{1,4}:){1,7}:|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4}\b)(?:/\d{1,3})?`)
 )
+
+// techWords are the letters of tokens that look like a short host name but
+// name a protocol, an algorithm, a standard or a product: "SMBv1", "SHA256",
+// "TLS12", "Win10", "Tier0". They are kept, unless the digits start with a
+// zero as a host's number does ("TLS01"). The cost is that a host named like
+// one of these ("ms2") passes.
+var techWords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`md sha rc aes des rsa dh wpa tls ssl ssh smb ntlm http tcp udp oauth saml utf base crc hmac pbkdf ed curve krb
+		smbv ipv ntlmv lmv tlsv sslv sshv snmpv ikev cvssv oauthv imdsv psv powershellv
+		win ie office ms
+		kb cve cwe rfc iso soc nist sp cis pci fips cmmc
+		fy cy tier level layer phase gen top ec`) {
+		techWords[w] = true
+	}
+}
 
 // maxSummary is the longest summary, in characters.
 const maxSummary = 150
@@ -337,10 +363,10 @@ const maxSummary = 150
 // Summarize is the item's first sentence, without the assessor's "X observed
 // a ... Security Check reporting that" opening and the bracketed change, with
 // quoted names, domain names, email and IP addresses, DOMAIN\user and
-// host-like tokens (letters and digits joined by a hyphen, with a digit)
-// replaced, and the partner in "Sharing with Example Partner": counts and
-// settings, not names. Any other unquoted plain proper name still passes; the
-// email says so.
+// host-like tokens (letters and digits joined by a hyphen, with a digit, or
+// letters then digits) replaced, and the partner in "Sharing with Example
+// Partner": counts and settings, not names. Any other unquoted plain proper
+// name still passes; the email says so.
 func Summarize(text string) string {
 	s := deck.FirstSentence(strings.TrimSpace(text))
 	if m := reCheckPrefix.FindString(s); m != "" {
@@ -357,6 +383,15 @@ func Summarize(text string) string {
 	if r, size := utf8.DecodeRuneInString(s); size > 0 {
 		s = strings.ToUpper(string(r)) + s[size:]
 	}
+	return short(s)
+}
+
+// Label is an area's or a trend row's name as it may be shown: names
+// replaced, and no longer than a summary.
+func Label(s string) string { return short(Redact(deck.OneLine(s))) }
+
+// short cuts a line to maxSummary characters.
+func short(s string) string {
 	if utf8.RuneCountInString(s) > maxSummary {
 		rs := []rune(s)
 		s = strings.TrimSpace(string(rs[:maxSummary-1])) + "…"
@@ -364,7 +399,9 @@ func Summarize(text string) string {
 	return s
 }
 
-// Redact replaces the names in a line of deck text; see Summarize.
+// Redact replaces the names in a line of deck text: what Summarize lists,
+// IPv6 addresses, and short host-like tokens of letters then digits ("WEB01",
+// "srv1"). A name of letters only is not recognized.
 func Redact(s string) string {
 	s = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u00ad", "").Replace(s)
 	s = reSharedWith.ReplaceAllString(s, "$1 [name]")
@@ -381,8 +418,21 @@ func Redact(s string) string {
 		})
 	}
 	keepAny(reIPv4, "[address]")
+	s = reIPv6.ReplaceAllStringFunc(s, func(m string) string {
+		if !strings.ContainsAny(m, "0123456789") {
+			return m // "std::fade": words, not an address
+		}
+		return "[address]"
+	})
 	s = reDomain.ReplaceAllString(s, "[domain]")
 	s = reHostLike.ReplaceAllString(s, "[name]")
 	s = reTight.ReplaceAllString(s, "[name]")
+	s = reShort.ReplaceAllStringFunc(s, func(m string) string {
+		i := strings.IndexAny(m, "0123456789")
+		if techWords[strings.ToLower(m[:i])] && (m[i] != '0' || i == len(m)-1) {
+			return m
+		}
+		return "[name]"
+	})
 	return strings.TrimSuffix(strings.Join(strings.Fields(s), " "), ".")
 }

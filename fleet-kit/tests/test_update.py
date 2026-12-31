@@ -369,7 +369,7 @@ exit 7
     def test_the_installer_leaves_the_update_command_on_the_box(self):
         inst = (ROOT / "fleet-kit" / "install-fedora.sh").read_text(encoding="utf-8")
         self.assertIn("/usr/local/sbin/cti-agent-update", inst)
-        self.assertIn("""exec $(printf '%q' "$SRC/update-fedora.sh")""", inst)
+        self.assertIn("""exec "\\$real"/$(printf '%q' "$(basename -- "$SRC")")/update-fedora.sh""", inst)
         # And uninstall takes it away again.
         self.assertIn("rm -f /usr/local/sbin/cti-agent-update", inst)
 
@@ -434,6 +434,57 @@ exit 7
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertIn("REFUSING to run the kit as root", r.stderr)
                 self.assertNotIn("UPDATER args", r.stdout)
+
+    def test_the_wrapper_runs_the_path_it_checked(self):
+        """The wrapper runs the updater by the resolved path it has just
+        checked, not by the path written at install time. A kit installed
+        through a link was checked at the link's target and then run through
+        the link, so whoever could repoint the link between the two chose what
+        root ran."""
+        base = self.tmp / "swap"
+        src = base / "kit" / "fleet-kit"
+        src.mkdir(parents=True)
+        for d in (base, base / "kit", src):
+            os.chmod(d, 0o755)
+        upd = src / "update-fedora.sh"
+        upd.write_text('#!/usr/bin/env bash\necho "UPDATER ran=$0"\n', encoding="utf-8")
+        upd.chmod(0o755)
+        (base / "via").symlink_to(base / "kit")
+        w = self.wrapper_for(base / "via" / "fleet-kit")
+        r = subprocess.run(["bash", str(w), "--dry-run"], cwd=self.tmp, check=False,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, f"UPDATER ran={os.path.realpath(upd)}\n")
+        self.assertNotIn("/via/", r.stdout)
+
+    def test_the_wrapper_refuses_a_kit_with_a_link_in_it(self):
+        """A symbolic link inside the kit is refused whoever owns it and
+        wherever it leads: the ownership check cannot see past it, and the
+        repair the wrapper prints (chown -R, chmod -R) leaves it in place."""
+        base = self.tmp / "linked"
+        src = base / "kit" / "fleet-kit"
+        (src / "fleet").mkdir(parents=True)
+        for d in (base, base / "kit", src, src / "fleet"):
+            os.chmod(d, 0o755)
+        upd = src / "update-fedora.sh"
+        upd.write_text('#!/usr/bin/env bash\necho "UPDATER args=$*"\n', encoding="utf-8")
+        upd.chmod(0o755)
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        w = self.wrapper_for(src)
+        for link, target in ((src / "fleet" / "bin", elsewhere), (src / "extra.sh", upd)):
+            with self.subTest(link=link.name):
+                link.symlink_to(target)
+                try:
+                    r = subprocess.run(["bash", str(w), "--dry-run"], cwd=self.tmp, check=False,
+                                       capture_output=True, text=True)
+                finally:
+                    link.unlink()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("is a symbolic link", r.stderr)
+                self.assertNotIn("UPDATER args", r.stdout)
+        r = subprocess.run(["bash", str(w), "--dry-run"], cwd=self.tmp, check=False, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_a_purge_that_cannot_remove_the_account_says_so(self):
         """userdel's failure is reported and the purge exits non-zero; it used

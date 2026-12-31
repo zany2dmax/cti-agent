@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/zany2dmax/cti-agent/internal/assess/deck"
@@ -21,27 +22,116 @@ const coveredByCVE = "in the CVE tickets"
 func covered(c rank.Candidate) bool { return c.Action != "" && c.Key == rank.ThemeVulns }
 
 var (
-	reDigits  = regexp.MustCompile(`[0-9][0-9,.]*`)
-	reNumWord = regexp.MustCompile(`\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b`)
+	reDigits = regexp.MustCompile(`[0-9][0-9,.]*`)
+	// Every number word the deck reader knows, "twenty-one" as its two words.
+	// Up to twelve only, "Fourteen (14) widgets" was another finding when it
+	// became fifteen.
+	reNumWord = regexp.MustCompile(`\b(?:` + strings.Join(deck.NumberWords(), "|") + `)\b`)
 	reNotWord = regexp.MustCompile(`[^a-z]+`)
+	// The digits of "Six (6)", which say the count again.
+	reCountDigits = regexp.MustCompile(`\(\s*[0-9][0-9,]*\s*\)`)
+	reNotWordNum  = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
-// slug names an action from month to month. Related findings have their
-// theme's name. A finding on its own is named by its words without the numbers,
-// not by its ID: the assessor letters the findings afresh in each deck, so the
-// same ID can be another finding next month.
-func slug(c rank.Candidate) string {
-	if c.Action != "" {
-		return c.Key
-	}
+// findingWords are the area and words a finding on its own is named by.
+func findingWords(c rank.Candidate) string {
 	words := c.Summary
 	if c.Metric != "" {
 		words = c.Metric
 	}
-	s := strings.ToLower(c.Area + " " + words)
-	s = reNumWord.ReplaceAllString(reDigits.ReplaceAllString(s, " "), " ")
-	h := sha256.Sum256([]byte(strings.TrimSpace(reNotWord.ReplaceAllString(s, " "))))
-	return "finding-" + hex.EncodeToString(h[:])[:12]
+	return strings.ToLower(c.Area + " " + words)
+}
+
+func hashOf(s string, n int) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])[:n]
+}
+
+// slug names an action from month to month. Related findings have their
+// theme's name. A finding on its own is named by its words without the numbers,
+// not by its ID: the assessor letters the findings afresh in each deck, so the
+// same ID can be another finding next month. Singular and plural are not
+// folded: "One (1) widget has" and "Two (2) widgets have" are two names.
+//
+// Two findings can have the same words; slugs tells them apart.
+func slug(c rank.Candidate) string {
+	if c.Action != "" {
+		return c.Key
+	}
+	s := reNumWord.ReplaceAllString(reDigits.ReplaceAllString(findingWords(c), " "), " ")
+	return "finding-" + hashOf(strings.TrimSpace(reNotWord.ReplaceAllString(s, " ")), 12)
+}
+
+// apart is what is added to the name of a finding whose words another
+// finding has too: its words with the numbers that are not counts, so "for 90
+// days" and "for 180 days" differ and stay apart when the counts change.
+func apart(c rank.Candidate) string {
+	s := reNumWord.ReplaceAllString(reCountDigits.ReplaceAllString(findingWords(c), " "), " ")
+	return strings.TrimSpace(reNotWordNum.ReplaceAllString(s, " "))
+}
+
+// slugs is every action's name, by Candidate.ID, each one unique. Findings
+// on their own that share a name each get an addition that depends on the
+// finding alone, not on its place in the list or on what CrowdStrike says
+// today, so a name never moves from one finding to another. It is made from
+// their words with the numbers kept; from the finding's ID as well if they
+// are still the same (a finding listed twice), which lasts until the assessor
+// letters them afresh; and from a running number only when even that fails.
+func slugs(in Input) map[string]string {
+	all := rank.Group(in.Candidates)
+	base := make([]string, len(all))
+	shared := map[string]int{}
+	for i, c := range all {
+		base[i] = slug(c)
+		shared[base[i]]++
+	}
+	out, used := map[string]string{}, map[string]bool{}
+	// The ones that share a name, in the deck's order so that the last
+	// resort gives the same answer on every run.
+	type one struct {
+		c           rank.Candidate
+		name, apart string
+	}
+	var rest []one
+	for i, c := range all {
+		if shared[base[i]] == 1 {
+			out[c.ID()], used[base[i]] = base[i], true
+			continue
+		}
+		rest = append(rest, one{c, base[i], apart(c)})
+	}
+	sort.SliceStable(rest, func(i, j int) bool { return deck.IDLess(rest[i].c.Key, rest[j].c.Key) })
+	same, next := map[string]int{}, map[string]int{}
+	for _, r := range rest {
+		same[r.name+"\n"+r.apart]++
+	}
+	for _, r := range rest {
+		s := r.name + "-" + hashOf(r.apart, 8)
+		if same[r.name+"\n"+r.apart] > 1 {
+			s = r.name + "-" + hashOf(r.apart+"\n"+r.c.ID(), 8)
+		}
+		for first := s; used[s]; {
+			if next[first] == 0 {
+				next[first] = 1
+			}
+			next[first]++
+			s = first + "-" + strconv.Itoa(next[first])
+		}
+		out[r.c.ID()], used[s] = s, true
+	}
+	return out
+}
+
+// slugOf is c's name among this month's actions.
+func slugOf(in Input, c rank.Candidate) string {
+	names := in.names
+	if names == nil {
+		names = slugs(in)
+	}
+	if s, ok := names[c.ID()]; ok {
+		return s
+	}
+	return slug(c)
 }
 
 // Tickets is the top list as the Jira step's input, from the same Input as the
@@ -54,11 +144,20 @@ func Tickets(in Input) ticket.File {
 			f.Deck = s
 		}
 	}
+	names, listed := slugs(in), map[string]bool{}
 	for i, p := range topList(in).places {
 		if covered(p.c) {
 			continue
 		}
-		a := ticket.Action{Slug: slug(p.c), Place: i + 1, Title: p.name(), Why: p.reason, Severity: p.c.Severity, Lead: p.c.Lead != ""}
+		name, ok := names[p.c.ID()]
+		if !ok {
+			name = slug(p.c)
+		}
+		if listed[name] {
+			continue // two candidates with one ID: the file must stay valid
+		}
+		listed[name] = true
+		a := ticket.Action{Slug: name, Place: i + 1, Title: p.name(), Why: p.reason, Severity: p.c.Severity, Lead: p.c.Lead != ""}
 		advised := map[string]bool{}
 		for _, m := range membersOf(in, p.c) {
 			if len(a.Findings) == ticket.MaxFindings {
@@ -147,7 +246,7 @@ func advice(d deck.Deck, key string) string {
 }
 
 func (in Input) ref(c rank.Candidate) *ticketref.Ref {
-	if r, ok := in.Refs[slug(c)]; ok {
+	if r, ok := in.Refs[slugOf(in, c)]; ok {
 		return &r
 	}
 	return nil

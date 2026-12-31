@@ -527,10 +527,11 @@ a scan covered it in the last 8 days and whether its owner got a report.
 runs `cti-falcon --recheck` as the digest lane, with only the Falcon
 credentials and cti-alert's Graph ones: every indicator advisory triage
 looked up in the last `TRIAGE_RECHECK_DAYS` (default 30), asked again. One
-now seen on more hosts than before is mailed to the operator at once
+that was on no host and is on one now is mailed to the operator at once
 (`cti-alert`, ESCALATION, defanged), recorded in `state/ioc-recheck.json` so
 it is reported once, and listed by the next daily brief under FLEET
-ADVISORIES as SEEN SINCE TRIAGE.
+ADVISORIES as SEEN SINCE TRIAGE. A larger count of one already on our hosts
+is listed there too, and not mailed.
 
 **Every lane reports its health** (`internal/health`): what it should have
 covered, what it did, and each gap, in `reports/health/<lane>.json`. A gap

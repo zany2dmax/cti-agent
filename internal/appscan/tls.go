@@ -57,6 +57,9 @@ type TLSRun struct {
 	Problem   string   `json:"problem,omitempty"`
 	Graded    int      `json:"graded"`
 	Unreached []string `json:"unreached,omitempty"`
+	// ListProblem says a host list could not be read, so hosts that may be on
+	// it kept their older grades. Empty is both lists read.
+	ListProblem string `json:"listProblem,omitempty"`
 }
 
 // TLSState is state/appscan-ssllabs.json.
@@ -193,26 +196,34 @@ type Resolver func(host string) ([]net.IP, error)
 // least one address is public. A name that resolves only to private,
 // loopback or link-local addresses is an internal site; sending it would
 // tell a third party our internal names and get no grade.
-func PublicHost(host string, resolve Resolver) (bool, string) {
+//
+// An error is a lookup that did not answer (the resolver is down, or timed
+// out). It says nothing about the host, so it must not be recorded as "not
+// public": that would replace a grade on file.
+func PublicHost(host string, resolve Resolver) (bool, string, error) {
 	if ip := net.ParseIP(host); ip != nil {
 		if publicIP(ip) {
-			return true, ""
+			return true, "", nil
 		}
-		return false, "a private address"
+		return false, "a private address", nil
 	}
 	if !strings.Contains(host, ".") {
-		return false, "not a public name"
+		return false, "not a public name", nil
 	}
 	ips, err := resolve(host)
-	if err != nil || len(ips) == 0 {
-		return false, "does not resolve here"
+	var dns *net.DNSError
+	if err != nil && (!errors.As(err, &dns) || !dns.IsNotFound) {
+		return false, "", fmt.Errorf("the name lookup failed: %w", err)
+	}
+	if len(ips) == 0 {
+		return false, "does not resolve here", nil
 	}
 	for _, ip := range ips {
 		if publicIP(ip) {
-			return true, ""
+			return true, "", nil
 		}
 	}
-	return false, "resolves only to private addresses"
+	return false, "resolves only to private addresses", nil
 }
 
 func publicIP(ip net.IP) bool {
@@ -241,17 +252,26 @@ func TLSOrder(hosts []string, st TLSState) []string {
 
 // MergeTLS records a run. A failed call keeps the host's older grade; SSL
 // Labs's own "cannot grade this" replaces it, since that is this week's
-// answer. Hosts no longer on either list are dropped.
+// answer. Hosts no longer on either list are dropped, unless unread names a
+// list that could not be read: a host missing from targets may be on it.
+// A host that failed and has no older grade is recorded as unreached, so it
+// is not simply absent from the report.
 func MergeTLS(st TLSState, targets []TLSTarget, notPublic map[string]string, res []ssllabs.Result,
-	sum ssllabs.Summary, now time.Time) TLSState {
+	sum ssllabs.Summary, unread string, now time.Time) TLSState {
 	keep := map[string]bool{}
 	for _, t := range targets {
 		keep[t.Host] = true
 	}
 	next := TLSState{Hosts: map[string]TLSGrade{}}
+	unlisted := 0
 	for h, g := range st.Hosts {
-		if keep[h] && !g.NotPublic {
+		switch {
+		case g.NotPublic:
+		case keep[h]:
 			next.Hosts[h] = g
+		case unread != "":
+			next.Hosts[h] = g
+			unlisted++
 		}
 	}
 	for h, why := range notPublic {
@@ -272,8 +292,17 @@ func MergeTLS(st TLSState, targets []TLSTarget, notPublic map[string]string, res
 			Graded: r.Graded, Endpoints: r.Endpoints, Public: r.Public}
 		graded++
 	}
-	next.Run = TLSRun{At: now.UTC(), Problem: sum.Stopped, Graded: graded, Unreached: sum.Unreached}
+	next.Run = TLSRun{At: now.UTC(), Problem: sum.Stopped, Graded: graded,
+		Unreached: append([]string(nil), sum.Unreached...)}
+	if unlisted > 0 {
+		next.Run.ListProblem = fmt.Sprintf("%s could not be read - %d host(s) not graded, older grades kept", unread, unlisted)
+	}
 	for _, r := range res {
+		if h := TLSHost(r.Host); r.Failed && keep[h] {
+			if _, ok := next.Hosts[h]; !ok {
+				next.Run.Unreached = append(next.Run.Unreached, h)
+			}
+		}
 		if r.Failed && next.Run.Problem == "" && graded == 0 {
 			next.Run.Problem = r.Why
 		}
@@ -372,6 +401,9 @@ func TLSHealth(r *health.Report, st TLSState, targets []TLSTarget, enabled bool,
 	case st.Run.Problem != "" && st.Run.Graded == 0:
 		r.Add("SSL Labs", "", "ssllabs_unavailable", st.Run.Problem)
 	}
+	if st.Run.ListProblem != "" {
+		r.Add("SSL Labs host list", "", "ssllabs_unavailable", st.Run.ListProblem)
+	}
 	// A host with no entry is new since the last run (the next one grades
 	// it) unless that run had it and never reached it.
 	unreached := map[string]bool{}
@@ -383,7 +415,7 @@ func TLSHealth(r *health.Report, st TLSState, targets []TLSTarget, enabled bool,
 		switch {
 		case ok && g.NotPublic:
 		case !ok && unreached[t.Host]:
-			r.Add(t.Host, "", "ssllabs_stale", "never graded - the weekly run's time ran out before it")
+			r.Add(t.Host, "", "ssllabs_stale", "never graded - the weekly run did not reach it, or its test failed")
 		case ok && now.Sub(g.Tested) > TLSStaleAfter:
 			r.Add(t.Host, "", "ssllabs_stale", "graded "+g.Tested.Format("2006-01-02")+" - not graded in 21 days")
 		}

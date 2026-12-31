@@ -121,7 +121,8 @@ type Change struct {
 
 // Diff compares this run's findings with the state and returns the changes to
 // report and the state to write once they are reported. Findings below
-// minRisk are left out entirely (not tracked, not reported). complete says
+// minRisk are left out entirely (not tracked, not reported); a risk level the
+// lane does not know counts as at or above it (RiskAtOrAbove). complete says
 // the run read every subscription it meant to; when false, a path missing
 // from this run is NOT closed, since the run may simply not have seen it.
 func Diff(prev State, findings []Finding, minRisk string, complete bool, now time.Time) ([]Change, State) {
@@ -131,12 +132,11 @@ func Diff(prev State, findings []Finding, minRisk string, complete bool, now tim
 		cp := *p
 		next.Paths[id] = &cp
 	}
-	minRank := RiskRank(minRisk)
 	var changes []Change
 	seen := map[string]bool{}
 	for i := range findings {
 		f := &findings[i]
-		if RiskRank(f.Path.Risk) < minRank {
+		if !RiskAtOrAbove(f.Path.Risk, minRisk) {
 			continue
 		}
 		id := f.Path.ID

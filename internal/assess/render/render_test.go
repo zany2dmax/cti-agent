@@ -271,3 +271,25 @@ func TestTheHeadingIsInCapitals(t *testing.T) {
 		t.Error("the heading of the email or the brief is not in capitals")
 	}
 }
+
+// "What changed" and the brief's trend table show the trend rows' names.
+func TestNamesInTheTrendTablesAreRedacted(t *testing.T) {
+	in := sampleInput(t)
+	in.Deck.Areas = append(in.Deck.Areas,
+		deck.Area{ID: "30", Name: "Stale Accounts on WEB01", Metrics: []deck.Metric{{Name: "Total Number of Accounts", Previous: 10, Current: 90}}},
+		deck.Area{ID: "31", Name: "Open Shares", Metrics: []deck.Metric{{Name: "Shares on dc01.corp.example.test", Previous: 90, Current: 10},
+			{Name: "Shares on srv1", Previous: 10, Current: 80}}})
+	in.Problems = validate.Check(in.Deck)
+	html, txt := HTML(in), Text(in)
+	if !strings.Contains(txt, "worse:  Stale Accounts on [name] 10 -> 90") || !strings.Contains(txt, "better: Shares on [domain] 90 -> 10") ||
+		!strings.Contains(html, "Shares on [name]") {
+		t.Errorf("the changes are not listed with their names replaced:\n%s", txt)
+	}
+	for name, out := range map[string]string{"html": html, "text": txt, "brief": Brief(in)} {
+		for _, bad := range []string{"WEB01", "dc01", "example.test", "srv1"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s holds %q", name, bad)
+			}
+		}
+	}
+}

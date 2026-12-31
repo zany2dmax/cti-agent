@@ -88,6 +88,9 @@ func headline(c Change) string {
 	}
 	if len(f.Path.Exposures) == 0 && c.Kind != Worse {
 		verb = " is on a " + strings.ToLower(f.Path.Risk) + " attack path"
+		if !RiskKnown(f.Path.Risk) {
+			verb = " is on an attack path"
+		}
 	}
 	s := host + verb
 	if e := ExposureLine(f.Path); e != "" {

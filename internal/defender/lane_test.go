@@ -260,3 +260,59 @@ func TestNothingToReportHasNoSubject(t *testing.T) {
 		t.Fatalf("closed subject %q", s)
 	}
 }
+
+// A risk level the lane does not know (Microsoft renamed or added one, or
+// sent none) is a problem, so the run closes nothing by absence, and the path
+// stays in the email and the tickets whatever the minimum.
+func TestAnUnknownRiskLevelIsAProblemAndThePathStays(t *testing.T) {
+	const other = "aaaaaaaa-0000-5000-8000-000000000002"
+	paths, problems := ParsePaths([]json.RawMessage{
+		json.RawMessage(`{"name":"x","properties":{"attackPathId":"` + fxPath + `","displayName":"p1","riskLevel":"Severe"}}`),
+		json.RawMessage(`{"name":"y","properties":{"attackPathId":"` + other + `","displayName":"p2"}}`),
+		json.RawMessage(`{"name":"z","properties":{"attackPathId":"aaaaaaaa-0000-5000-8000-000000000003","riskLevel":" high "}}`),
+	})
+	if len(paths) != 3 {
+		t.Fatalf("%d paths, want all 3 kept: %+v", len(paths), paths)
+	}
+	if len(problems) != 2 || !strings.Contains(problems[0], "row 1") || !strings.Contains(problems[1], "row 2") ||
+		!strings.Contains(problems[0], "unknown risk level") {
+		t.Fatalf("problems: %v", problems)
+	}
+	if RiskKnown("Severe") || RiskKnown("") || !RiskKnown("critical") {
+		t.Error("RiskKnown")
+	}
+	if !RiskAtOrAbove("Severe", "Critical") || !RiskAtOrAbove("", "Critical") || RiskAtOrAbove("High", "Critical") ||
+		!RiskAtOrAbove("High", "High") {
+		t.Error("RiskAtOrAbove")
+	}
+
+	// In state as High, and now returned with a level the lane does not
+	// know: still tracked and ticketed at a Critical floor, never closed.
+	fs := Build(Inputs{Paths: paths[:2]})
+	first := t0.Add(-24 * time.Hour)
+	prev := State{Version: StateVersion, Paths: map[string]*PathState{
+		fxPath: {FirstSeen: first, LastSeen: first, Risk: "High", Host: "vm-web-01"},
+	}}
+	ch, st := Diff(prev, fs, "Critical", true, t0)
+	for _, c := range ch {
+		if c.Kind == Closed {
+			t.Errorf("path %s, still returned by Defender, was reported closed", c.ID)
+		}
+	}
+	if p := st.Paths[fxPath]; p == nil || p.ClosedAt != nil || !p.LastSeen.Equal(t0) {
+		t.Errorf("the path in state: %+v", p)
+	}
+	if len(ch) != 1 || ch[0].Kind != New || ch[0].ID != other {
+		t.Errorf("changes: %+v", ch)
+	}
+	tf := Tickets(fs, ch, "Critical", false, t0)
+	if err := tf.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(tf.Open) != 2 || len(tf.Closed) != 0 {
+		t.Errorf("tickets: %d open, %d closed", len(tf.Open), len(tf.Closed))
+	}
+	if s := (Report{Changes: ch, Generated: t0}).Subject(); s == "" || strings.Contains(s, "a unknown") {
+		t.Errorf("subject %q", s)
+	}
+}

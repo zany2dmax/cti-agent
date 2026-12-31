@@ -41,6 +41,10 @@ import (
 const (
 	exitOK      = 0
 	exitFailure = 1
+	// exitScope is a follow-up that refused to write because the host scope
+	// matched no host on any ticket. Its own code, so run-digest can tell the
+	// operator without treating a Jira outage the same way. 2 is a usage error.
+	exitScope = 3
 )
 
 func logf(format string, a ...any) {
@@ -166,7 +170,13 @@ func run() int {
 		logf("config: %s (%d variables)", safelog.Line(fleetenv.Sources()), n)
 	}
 
-	cfg, err := config.LoadJira()
+	// The Defender and assessment tickets look nothing up in the scanner, and
+	// their units are not given its login (scripts/settings-manifest).
+	loadConfig := config.LoadJira
+	if *defenderPaths != "" || *defenderAlerts != "" || *assessTickets != "" {
+		loadConfig = config.LoadJiraOnly
+	}
+	cfg, err := loadConfig()
 	if err != nil {
 		return die("%s", safelog.Line(err.Error()))
 	}
@@ -841,6 +851,7 @@ func doFromEnriched(ctx context.Context, c *jira.Client, cfg config.Config,
 	// while `cti-jira --follow-up` did nothing at all. The operator's dry run
 	// on four open tickets was the first thing to notice. See
 	// TestTheFollowUpFlagReachesTheFollowUp.
+	rc := exitOK
 	if withFollowUp {
 		// Every fleet ticket, not just today's: the digest links a finding to
 		// its ticket whenever both appear. Today's references win - they were
@@ -850,11 +861,14 @@ func doFromEnriched(ctx context.Context, c *jira.Client, cfg config.Config,
 				tm.Tickets[cve] = ref
 			}
 		}
+		if followUpRefusal != "" {
+			rc = exitScope // after the map is written: the digest still goes out
+		}
 	}
 
 	if path == "" {
 		// A follow-up on its own has no digest to write a ticket map for.
-		return exitOK
+		return rc
 	}
 	out := TicketMapPath(path)
 
@@ -867,16 +881,16 @@ func doFromEnriched(ctx context.Context, c *jira.Client, cfg config.Config,
 	// preview: the damage is silent and shows up in an email.
 	if !forReal {
 		logf("DRY RUN - %s left untouched", out)
-		return exitOK
+		return rc
 	}
 
 	if err := writeTicketMap(out, tm); err != nil {
 		logf("WARNING: %s - the digest will render without ticket keys",
 			safelog.Line(err.Error()))
-		return exitOK
+		return rc
 	}
 	logf("wrote %d ticket reference(s) to %s", len(tm.Tickets), out)
-	return exitOK
+	return rc
 }
 
 // scannerFor builds the CVE lookup that ticketing and the follow-up use.

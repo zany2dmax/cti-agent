@@ -3495,9 +3495,38 @@ class RunnersToDev(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("--days 7 ", calls[0])
 
+    def _fake_alert(self, emailed=True):
+        # Like the real one: exit 0 either way, and say whether the mail went.
+        a = self.code / "bin" / "cti-alert"
+        said = ('echo "cti-alert: emailed the operator about x (request-id 1)"' if emailed
+                else 'echo "cti-alert: COULD NOT EMAIL the operator about x: refused" >&2')
+        a.write_text('#!/usr/bin/env bash\necho "cti-alert $*" >> "$STUB_LOG"\n' + said + "\nexit 0\n")
+        a.chmod(0o755)
+
+    def test_iocrecheck_records_nothing_when_the_alert_email_fails(self):
+        """cti-alert exits 0 when only the email failed. The sighting must not
+        be recorded as reported then: the check-in is told not to raise a NEW
+        SIGHTING line again, so nobody would ever hear of it."""
+        state = self.home / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "ioc-recheck.json").write_text("before")
+        self._fake_falcon(3, ['NEW SIGHTING: 203.0.113.9 (ipv4) now on 1 host(s), was 0 - from "x" (2026-12-15)'])
+        self._fake_alert(emailed=False)
+        r, calls = self.run_lane("run-iocrecheck", "--for-real")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(len([c for c in calls if c.startswith("cti-alert ")]), 1, calls)
+        self.assertIn("could not email the operator", r.stderr)
+        self.assertIn("NOT recorded", r.stderr)
+        self.assertEqual((state / "ioc-recheck.json").read_text(), "before")
+        self.assertFalse((state / ".ioc-recheck.pending.json").exists())
+        # A rehearsal sends nothing, so it has nothing to check.
+        r, calls = self.run_lane("run-iocrecheck", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_iocrecheck_records_and_alerts_only_on_a_real_new_sighting(self):
         state = self.home / "state"
         self._fake_falcon()
+        self._fake_alert()
         r, calls = self.run_lane("run-iocrecheck", "--for-real")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         # A real run works on a pending copy, moved into place once done.
@@ -4132,6 +4161,26 @@ class DryRunsLeaveTheRealRunAlone(unittest.TestCase):
         self.assertNotIn("--no-db", enrich_[0])
         self.assertIn(f"--out {self.home}/state/enriched-{day}.json", enrich_[0])
         self.assertFalse((self.home / "dryrun").exists())
+
+    def test_a_refused_ticket_follow_up_tells_the_operator_and_the_digest_still_goes(self):
+        """cti-jira exits 3 when the host scope matches no host on any ticket
+        (a wrong QUALYS_TAG_IDS). Only then is the operator mailed: any other
+        failure there costs tickets and nothing else, as before."""
+        self.agent_logs_its_env()
+        j = self.code / "bin" / "cti-jira"
+        for rc, alerts in ((3, 1), (1, 0)):
+            with self.subTest(rc=rc):
+                self.log.write_text("")
+                j.write_text(f'#!/usr/bin/env bash\necho "cti-jira $*" >> "$STUB_LOG"\nexit {rc}\n')
+                j.chmod(0o755)
+                r, calls = self.run_lane("run-digest", "daily", "--for-real")
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                got = [c for c in calls if c.startswith("cti-alert ")]
+                self.assertEqual(len(got), alerts, calls)
+                if alerts:
+                    self.assertIn("--kind ESCALATION --for-real", got[0])
+                    self.assertIn("QUALYS_TAG_IDS", got[0])
+                self.assertTrue(any(c.startswith("cti-mailer ") for c in calls), calls)
 
     def triage_stubs(self, triage_exit=0):
         agent = pathlib.Path(self.base["CTI_AGENT_DIR"]) / "cti-agent"
@@ -5638,6 +5687,27 @@ class SecretsAsCredentials(unittest.TestCase):
                 if secret in keys:
                     with self.subTest(grant=name, secret=secret):
                         self.assertEqual([l for l in logins if l not in keys], [])
+
+    def test_the_lanes_that_read_outside_text_get_no_scanner_or_unused_model_secret(self):
+        """The Defender and assessment units read text an outsider can write
+        and look nothing up in Qualys or NVD, so they are not given those
+        logins (settings-manifest's NOT_NEEDED). That holds only while they
+        start cti-jira for tickets that need no lookup."""
+        for unit in ("defender", "defender-alerts", "assess"):
+            text = (KIT / "fleet" / "systemd-fedora" / f"cti-agent-{unit}.service").read_text()
+            got = set(re.findall(r"(?m)^ImportCredential=(\S+)", text))
+            with self.subTest(unit=unit):
+                self.assertEqual({k for k in got if k.startswith("QUALYS_") or k == "NVD_API_KEY"}, set())
+                self.assertIn("JIRA_API_TOKEN", got)
+                if unit != "assess":  # the assessment lane does call the model
+                    self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", got)
+        bins = KIT / "fleet" / "bin"
+        flags = {"run-defender": set(re.findall(r'(?m)^\s*JIRAFLAG="(--[a-z-]+)"', (bins / "run-defender").read_text())),
+                 "run-assess": set(re.findall(r'"\$JIRA" (--[a-z-]+)', (bins / "run-assess").read_text()))}
+        self.assertEqual(flags, {"run-defender": {"--defender-paths", "--defender-alerts"},
+                                 "run-assess": {"--assess-tickets"}})
+        for call in re.findall(r'(?m)^\s*"\$JIRA" (\S+)', (bins / "run-defender").read_text()):
+            self.assertEqual(call, '"$JIRAFLAG"')
 
     def test_the_model_token_reaches_only_the_claude_subshell(self):
         creds = self.tmp / "creds"

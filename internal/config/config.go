@@ -320,6 +320,12 @@ func ValidateLookback(d time.Duration) error {
 // make a replay on a workstation fail on credentials it never uses.
 func LoadJira() (Config, error) { return load(false, true, true) }
 
+// LoadJiraOnly returns the configuration for ticketing that never asks the
+// scanner anything: the Defender and assessment tickets, whose facts come in
+// the file they are filed from. Their units read text an outsider can write
+// and are not given the scanner's login, so it must not be demanded here.
+func LoadJiraOnly() (Config, error) { return load(false, false, true) }
+
 func load(needGraph, needQualys, needJira bool) (Config, error) {
 	lookbackHours, err := strconv.Atoi(getenvDefault("GRAPH_LOOKBACK_HOURS", "24"))
 	if err != nil || lookbackHours <= 0 {

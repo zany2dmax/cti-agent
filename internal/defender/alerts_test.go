@@ -1,7 +1,10 @@
 package defender
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -365,5 +368,129 @@ func TestParseAlertsResourceGraphShape(t *testing.T) {
 	}
 	if len(a.Remediation) != 1 || a.Remediation[0] != "Read more about SQL Injection (https://example.com/sqli) threats." {
 		t.Errorf("remediation %q", a.Remediation)
+	}
+}
+
+// A group's Open, Dismissed and hash cover every alert in it, not only the
+// 100 the file lists: with the first 100 dismissed and the 101st still
+// Active, the ticket must stay open.
+func TestAlertTicketsCountEveryAlertPastTheListedCap(t *testing.T) {
+	now := time.Date(2026, 12, 27, 20, 0, 0, 0, time.UTC)
+	closed := now.Add(-time.Hour)
+	wantHash := func(s AlertState, ids []string) string {
+		h := sha256.New()
+		for _, id := range ids {
+			_, _ = fmt.Fprintf(h, "%s=%s\n", id, s.Alerts[id].Status)
+		}
+		return hex.EncodeToString(h.Sum(nil))[:16]
+	}
+	build := func(n int) (AlertState, []string) {
+		s := NewAlertState()
+		var ids []string
+		for i := 0; i < n; i++ {
+			id := fmt.Sprintf("%s%03d", tAlert, i)
+			ids = append(ids, id)
+			c := closed
+			s.Alerts[id] = &AlertRecord{FirstSeen: closed, LastSeen: now, Severity: "High", Status: AlertDismissed,
+				Title: "Potential SQL Injection", Host: "vm-sql-01", Resource: tVM,
+				Group: AlertGroupKey(tVM, id, now), ClosedAt: &c}
+		}
+		last := s.Alerts[ids[n-1]]
+		last.Status, last.ClosedAt = AlertActive, nil
+		return s, ids
+	}
+
+	s, ids := build(maxGroupAlerts + 1)
+	tf := AlertTickets(s, nil, AlertContext{}, 7*24*time.Hour, now)
+	if err := tf.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(tf.Groups) != 1 {
+		t.Fatalf("%d groups", len(tf.Groups))
+	}
+	g := tf.Groups[0]
+	if !g.Open || g.Dismissed {
+		t.Errorf("the alert past the cap is still Active, but the group reads open=%v dismissed=%v", g.Open, g.Dismissed)
+	}
+	if len(g.Alerts) != maxGroupAlerts || g.More != 1 {
+		t.Errorf("%d alerts listed, %d more; want %d and 1", len(g.Alerts), g.More, maxGroupAlerts)
+	}
+	if g.Hash != wantHash(s, ids) {
+		t.Error("the hash does not cover every alert in the group")
+	}
+	// The alert past the cap closing is a change the ticket must hear of.
+	c := now
+	s.Alerts[ids[maxGroupAlerts]].Status, s.Alerts[ids[maxGroupAlerts]].ClosedAt = AlertResolved, &c
+	g2 := AlertTickets(s, nil, AlertContext{}, 7*24*time.Hour, now).Groups[0]
+	if g2.Open || g2.Dismissed || g2.Hash == g.Hash {
+		t.Errorf("after the last alert resolved: open=%v dismissed=%v, hash moved=%v", g2.Open, g2.Dismissed, g2.Hash != g.Hash)
+	}
+
+	// At the cap or under it nothing changed: every alert listed, and the
+	// hash is the one a ticket filed before this fix carries.
+	s, ids = build(maxGroupAlerts)
+	g = AlertTickets(s, nil, AlertContext{}, 7*24*time.Hour, now).Groups[0]
+	if len(g.Alerts) != maxGroupAlerts || g.More != 0 || !g.Open || g.Hash != wantHash(s, ids) {
+		t.Errorf("a group of %d: %d listed, %d more, open=%v", maxGroupAlerts, len(g.Alerts), g.More, g.Open)
+	}
+	tf.Groups[0].More = -1
+	if tf.Validate() == nil {
+		t.Error("a negative count of unlisted alerts was accepted")
+	}
+}
+
+// A new alert's group takes its day from the alert, not from the run's
+// clock: the state is written only after the email, so a run whose send
+// failed is repeated, and the repeat after UTC midnight must find the ticket
+// the first run filed.
+func TestANewAlertsGroupIsTheSameOnARerunAfterMidnight(t *testing.T) {
+	before := time.Date(2026, 12, 30, 23, 50, 0, 0, time.UTC)
+	after := time.Date(2026, 12, 31, 0, 5, 0, 0, time.UTC)
+	group := func(a Alert, now time.Time) string {
+		t.Helper()
+		ch, s := DiffAlerts(NewAlertState(), []Alert{a}, "High", nil, now)
+		if len(ch) != 1 || ch[0].Kind != AlertNew || ch[0].Group != s.Alerts[a.ID].Group {
+			t.Fatalf("changes %+v", ch)
+		}
+		if err := s.Validate(now); err != nil {
+			t.Fatal(err)
+		}
+		return ch[0].Group
+	}
+
+	a := mkAlert(tAlert, AlertActive)
+	a.Start = time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
+	a.Generated = time.Date(2026, 12, 30, 23, 40, 0, 0, time.UTC)
+	g1, g2 := group(a, before), group(a, after)
+	if g1 != g2 || g1 != AlertGroupKey(tVM, tAlert, a.Generated) || !strings.HasSuffix(g1, "-20261230") {
+		t.Errorf("the rerun after midnight moved the group: %q then %q", g1, g2)
+	}
+	// No generated time: the start time.
+	a.Generated = time.Time{}
+	if g1, g2 = group(a, before), group(a, after); g1 != g2 || !strings.HasSuffix(g1, "-20261229") {
+		t.Errorf("with only a start time: %q then %q", g1, g2)
+	}
+	// Neither: the run's clock, as before.
+	a.Start = time.Time{}
+	if g := group(a, after); !strings.HasSuffix(g, "-20261231") {
+		t.Errorf("with no time on the alert: %q", g)
+	}
+
+	// An alert first seen already closed is keyed the same way.
+	done := mkAlert(tAlert, AlertResolved)
+	done.Generated = time.Date(2026, 12, 30, 23, 40, 0, 0, time.UTC)
+	_, s := DiffAlerts(NewAlertState(), []Alert{done}, "High", nil, after)
+	if g := s.Alerts[tAlert].Group; !strings.HasSuffix(g, "-20261230") {
+		t.Errorf("first seen closed: %q", g)
+	}
+
+	// A group already in state is kept as recorded, whatever the alert's time.
+	prev := NewAlertState()
+	old := AlertGroupKey(tVM, tAlert, after)
+	prev.Alerts[tAlert] = &AlertRecord{FirstSeen: before, LastSeen: before, Severity: "High", Status: AlertActive,
+		Title: "t", Host: "vm-sql-01", Resource: tVM, Group: old}
+	a.Generated = time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC)
+	if _, s := DiffAlerts(prev, []Alert{a}, "High", nil, after); s.Alerts[tAlert].Group != old {
+		t.Errorf("a recorded group changed: %q, was %q", s.Alerts[tAlert].Group, old)
 	}
 }

@@ -7,14 +7,15 @@
 # then only means "not seen yet". Every 4 hours this asks Falcon again about
 # every indicator triage looked up in the last TRIAGE_RECHECK_DAYS days
 # (default 30), through cti-falcon --recheck, which only reads Falcon. An
-# indicator now seen on more hosts than the last answer said is a new
-# sighting:
+# indicator that was on no host before and is on one now is a new sighting:
 #
 #   - the operator is told at once, through cti-alert (ESCALATION: mail and
 #     the board), with each indicator defanged;
 #   - the next daily brief lists it under FLEET ADVISORIES, SEEN SINCE TRIAGE;
-#   - it is recorded in state/ioc-recheck.json, so it is reported once, and
-#     only a further rise is reported again.
+#   - it is recorded in state/ioc-recheck.json, so it is reported once.
+#
+# A larger count of an indicator already on our hosts (a RISE: line) is
+# recorded and listed by the brief, and nobody is alerted.
 #
 # USAGE (one of the three is required; with none it prints usage and exits 2)
 #   run-iocrecheck --dry-run    look up and print; record nothing, send nothing
@@ -103,8 +104,8 @@ OUT="$OUTDIR/ioc-recheck-latest.json"
 # moves it into place once the alert has gone out: if cti-alert is missing
 # or refuses the call, this run fails (OnFailure fires) and the next one sees
 # the same rise and tries again, rather than finding it already recorded and
-# saying nothing. (cti-alert itself exits 0 when only the mail fails: the
-# message board always gets the post.)
+# saying nothing. cti-alert itself exits 0 when only the mail fails (the
+# message board always gets the post), so the email is checked for below.
 STATEFILE="$STATE/ioc-recheck.json"
 PENDING="$STATE/.ioc-recheck.pending.json"
 tmp="$(mktemp "$OUTDIR/.iocrecheck.XXXXXX")"
@@ -130,7 +131,7 @@ rc=0
   --state "$USE" ${SAVE[@]+"${SAVE[@]}"} > "$tmp" < /dev/null || rc=$?
 cat "$tmp"
 case "$rc" in
-  0) commit_state; log "nothing new on our hosts${DRY:+ (dry run: nothing recorded)}"; exit 0 ;;
+  0) commit_state; log "no new sighting on our hosts${DRY:+ (dry run: nothing recorded)}"; exit 0 ;;
   3) ;;
   *) fail "cti-falcon --recheck exited $rc - see its lines above (no Falcon credentials, every lookup refused, or a broken state file)" ;;
 esac
@@ -156,7 +157,16 @@ elif [ -n "$TODEV" ] && [ -z "$DRY" ]; then
 else
   MODE=--dry-run
 fi
-"$ALERT" --unit cti-agent-iocrecheck.service --kind ESCALATION "$MODE" --reason "$reason" \
-  || fail "cti-alert failed - $n sighting(s) NOT escalated and not recorded, so the next run tries again; they are in $OUT"
+said="$("$ALERT" --unit cti-agent-iocrecheck.service --kind ESCALATION "$MODE" --reason "$reason" 2>&1)" \
+  || { printf '%s\n' "$said" >&2; fail "cti-alert failed - $n sighting(s) NOT escalated and not recorded, so the next run tries again; they are in $OUT"; }
+printf '%s\n' "$said" >&2
+# cti-alert exits 0 when the email could not be sent (it has still posted to
+# the board). A sighting is recorded as reported only when the email went:
+# the check-in is told a NEW SIGHTING line has already reached the operator
+# and does not raise it again, so a failed email recorded here would be a
+# sighting nobody was ever told about.
+if [ -n "$REAL" ] && ! grep -q '^cti-alert: emailed ' <<<"$said"; then
+  fail "cti-alert could not email the operator - $n sighting(s) are on the board but NOT recorded, so the next run reports them again; they are in $OUT"
+fi
 commit_state
 exit 0

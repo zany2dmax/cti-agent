@@ -335,9 +335,14 @@ func doReport(ctx context.Context, o options) int {
 	if o.ticketsOut != "" {
 		tf := render.Tickets(in)
 		if err := ticket.Write(o.ticketsOut, tf); err != nil {
-			return die("could not write the tickets file: %s", safelog.Line(err.Error()))
+			// A ticket failure never stops the email. The list goes out as a
+			// preview, so the email does not promise tickets nobody files.
+			logf("WARNING: could not write the tickets file, so no ticket is filed this run and the email says so: %s", safelog.Line(err.Error()))
+			_ = os.Remove(o.ticketsOut) // nothing older for cti-jira to act on
+			in.Tickets = false
+		} else {
+			logf("tickets: %d action(s) for cti-jira", len(tf.Actions))
 		}
-		logf("tickets: %d action(s) for cti-jira", len(tf.Actions))
 	}
 	if o.reportOut != "" {
 		if err := statefile.Write(o.reportOut, in, statefile.Options{MaxBytes: maxReport}); err != nil {

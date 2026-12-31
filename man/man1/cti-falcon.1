@@ -126,7 +126,8 @@ of daily triage reports
 in
 .BR \-\-reports ),
 each of which keeps the indicators it looked up, and asks Falcon again how
-many hosts saw each one, newest advisories first, at most
+many hosts saw each one: indicators from authenticated threat\-intel senders
+first, then the newest advisories, at most
 .B \-\-max\-lookups
 of them. Every saved value is checked again for its exact shape (a domain,
 IPv4 or IPv6 address, MD5 or SHA\-256 hash) and the type it claims before it
@@ -135,17 +136,21 @@ is looked up; one that fails is counted and skipped.
 An indicator now seen on more hosts than the last answer said \(em at triage,
 or at an earlier re\-check recorded in
 .B \-\-state
-\(em is a new sighting. The result, every sighting noticed within the window
-included, goes to
+\(em is reported. The result, everything noticed within the window included,
+goes to
 .B \-\-out
 (schema
-.BR cti\-ioc\-recheck/1 ),
-and each new one is printed as a
+.BR cti\-ioc\-recheck/1 ).
+One that was on no host before is printed as a
 .B NEW SIGHTING:
-line. With
+line, which
+.BR run\-iocrecheck (1)
+alerts on. A larger count of one already on our hosts is printed as a
+.B RISE:
+line and is not alerted: the count of a busy domain rises every run, and
+anyone can mail the fleet one. With
 .BR \-\-save\-state ,
-what was noticed is recorded, so a sighting is reported once and only a
-further rise again; without it nothing but
+what was noticed is recorded, so each is reported once; without it nothing but
 .B \-\-out
 is written. It only reads Falcon: it never adds an indicator to a block list.
 .BR run\-iocrecheck (1)
@@ -282,11 +287,11 @@ the token and all four scopes work.
 .BR \-\-new\-apps :
 the lookup finished, whether or not anything matched.
 .BR \-\-recheck :
-it ran and nothing new was seen.
+it ran and saw no new sighting (it may have listed rises).
 .TP
 .B 3
 .BR \-\-recheck :
-it ran, and at least one indicator is now seen on more hosts than before.
+it ran, and at least one indicator that was on no host is now on one.
 .TP
 .B 1
 A setting is missing or refused, the token failed, a scope is denied or

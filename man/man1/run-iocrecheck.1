@@ -20,10 +20,12 @@ over every indicator triage looked up today and in the
 .B TRIAGE_RECHECK_DAYS
 days before, and asks Falcon again how many hosts saw each one.
 .PP
-An indicator now seen on more hosts than the most it was ever seen on (at
-triage or an earlier re\-check) is a new sighting. It compares counts, not
-which hosts: if old hosts age out of Falcon and new ones see it, that is
-reported only once the count passes the old most. On a real run:
+An indicator that was on no host (at triage or an earlier re\-check) and is on
+one now is a new sighting. A larger count of one already on our hosts is a
+rise: the next daily brief lists it, and nobody is alerted. It compares
+counts, not which hosts: if old hosts age out of Falcon and new ones see it,
+that is reported only once the count passes the old most. For a new sighting,
+on a real run:
 .IP \(bu 2
 the operator is told at once through
 .BR cti\-alert (1)

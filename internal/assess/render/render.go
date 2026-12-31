@@ -44,6 +44,8 @@ type Input struct {
 	Generated  time.Time
 	Credit     string // emailkit.Credit, HTML
 	CreditText string // emailkit.CreditText
+
+	names map[string]string // slugs(in), worked out once for a whole page
 }
 
 // maxChanges is the rows on each side of "What changed".
@@ -170,7 +172,8 @@ func Changes(d deck.Deck) (better, worse []Change) {
 			if len(a.Metrics) == 1 {
 				label = a.Name
 			}
-			r := row{Change{label, m.Previous, m.Current}, a.ID,
+			// The names in a trend table are the assessor's own words too.
+			r := row{Change{rank.Label(label), m.Previous, m.Current}, a.ID,
 				size / math.Sqrt(math.Max(float64(m.Previous), 1)), size / math.Max(float64(m.Previous), 1)}
 			if m.Delta() < 0 {
 				down = append(down, r)

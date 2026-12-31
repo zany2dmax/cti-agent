@@ -74,7 +74,6 @@ ImportCredential=JIRA_API_TOKEN
 ImportCredential=JIRA_BASE_URL
 ImportCredential=JIRA_CLOUD_ID
 ImportCredential=JIRA_EMAIL
-ImportCredential=NVD_API_KEY
 ImportCredential=POD_API_TOKEN
 ImportCredential=POD_CLUSTER_ID
 ImportCredential=PROTON_BRIDGE_PASSWORD

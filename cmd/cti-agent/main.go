@@ -698,22 +698,30 @@ func triagePick(msg graph.Message, text string, intel []string) (save, listed bo
 
 // lookupOrder sorts the CVEs into the order they are looked up, so that what
 // the budget cuts off is what matters least: the trusted feeds' CVEs and the
-// ones colleagues asked about; then CVEs on CISA KEV; then CVEs that mail from
-// an authenticated sender named; then the rest. Within each group the newest
-// year goes first. Outside mail used to be looked up oldest year first, so a
-// few messages of old CVE IDs from anyone used up the budget and vendor mail's
-// current CVEs were reported "not looked up" (Prime threat 15934914).
+// ones colleagues asked about; then CVEs that mail from an authenticated
+// sender named, those on CISA KEV first; then the rest, those on CISA KEV
+// first. Within each group the newest year goes first. Outside mail used to
+// be looked up oldest year first, so a few messages of old CVE IDs from
+// anyone used up the budget and vendor mail's current CVEs were reported "not
+// looked up" (Prime threat 15934914).
+//
+// KEV ranks a CVE only among those from the same kind of sender. It used to
+// rank above authenticated mail whoever named the CVE, and the KEV list is
+// public: a few unauthenticated messages of KEV IDs used up the budget the
+// same way.
 func lookupOrder(keep []string, trusted, asked, vouched, onKEV map[string]bool) {
 	group := func(c string) int {
 		switch {
 		case trusted[c] || asked[c]:
 			return 0
-		case onKEV[c]:
+		case vouched[c] && onKEV[c]:
 			return 1
 		case vouched[c]:
 			return 2
+		case onKEV[c]:
+			return 3
 		}
-		return 3
+		return 4
 	}
 	sort.SliceStable(keep, func(i, j int) bool {
 		if gi, gj := group(keep[i]), group(keep[j]); gi != gj {

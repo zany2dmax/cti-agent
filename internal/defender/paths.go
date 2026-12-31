@@ -167,7 +167,8 @@ type pathRow struct {
 }
 
 // ParsePaths reads attack path rows. A row that will not parse, or has no
-// GUID ID, is returned as a problem, not dropped silently.
+// GUID ID, is returned as a problem, not dropped silently. A row whose risk
+// level is not a known one is a problem too, and its path is kept.
 func ParsePaths(rows []json.RawMessage) ([]Path, []string) {
 	var out []Path
 	var problems []string
@@ -192,6 +193,12 @@ func ParsePaths(rows []json.RawMessage) ([]Path, []string) {
 			Risk:         normRisk(p.RiskLevel),
 			Subscription: strings.ToLower(strings.TrimSpace(r.SubscriptionID)),
 			Partial:      p.IsPartial,
+		}
+		if !RiskKnown(path.Risk) {
+			// Kept, and counted as at or above any minimum (RiskAtOrAbove): a
+			// level the lane does not know must not drop the path, and the
+			// problem keeps the run from closing anything by absence.
+			problems = append(problems, fmt.Sprintf("attack path row %d has an unknown risk level", i+1))
 		}
 		if !IsGUID(path.Subscription) {
 			path.Subscription = ""
@@ -518,6 +525,17 @@ func RiskRank(r string) int {
 		return 4
 	}
 	return 0
+}
+
+// RiskKnown reports whether r is one of the four levels the lane knows.
+func RiskKnown(r string) bool { return RiskRank(r) > 0 }
+
+// RiskAtOrAbove reports whether a path at risk is tracked at the minimum min.
+// A level the lane does not know counts as at or above any minimum: Microsoft
+// renaming or adding a level must not take a path out of the email and the
+// tickets, or have it read as closed.
+func RiskAtOrAbove(risk, min string) bool {
+	return !RiskKnown(risk) || RiskRank(risk) >= RiskRank(min)
 }
 
 func normRisk(r string) string {

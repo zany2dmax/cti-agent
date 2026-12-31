@@ -58,15 +58,24 @@ func runRecheck(ctx context.Context, src iocrecheck.Source, o recheckOpts, w io.
 	for _, e := range res.Errors {
 		p("  error: %s", safelog.LineMax(e, 200))
 	}
-	for _, s := range res.New {
+	// NEW SIGHTING is the line the runner escalates: an indicator on no host
+	// before, on one now. RISE is a larger count of one already on our
+	// hosts: it is in --out for the brief and is not escalated.
+	line := func(what string, s iocrecheck.Sighting) {
 		from := ""
 		if len(s.Advisories) > 0 {
 			a := s.Advisories[0]
 			from = fmt.Sprintf(" - from %q (%s)", safelog.LineMax(a.Subject, 100), a.Day)
 		}
-		p("NEW SIGHTING: %s (%s) now on %d host(s), was %d%s", safelog.LineMax(s.Value, 253), s.Type, s.Hosts, s.Before, from)
+		p("%s: %s (%s) now on %d host(s), was %d%s", what, safelog.LineMax(s.Value, 253), s.Type, s.Hosts, s.Before, from)
 	}
-	p("result : %d new, %d seen since triage in the window", len(res.New), len(res.Recent))
+	for _, s := range res.New {
+		line("NEW SIGHTING", s)
+	}
+	for _, s := range res.Rises {
+		line("RISE", s)
+	}
+	p("result : %d new, %d seen since triage in the window%s", len(res.New), len(res.Recent), risesNote(res))
 	if runErr != nil {
 		logf("error  : %v", runErr)
 		return exitErr
@@ -77,7 +86,7 @@ func runRecheck(ctx context.Context, src iocrecheck.Source, o recheckOpts, w io.
 			return exitErr
 		}
 	} else {
-		p("state  : not saved (no --save-state): the next run will report the same sightings")
+		p("state  : not saved (no --save-state): the next run will report the same sightings and rises")
 	}
 	if len(res.New) > 0 {
 		return exitNew
@@ -89,7 +98,14 @@ func overCapNote(r iocrecheck.Result) string {
 	if r.OverCap == 0 {
 		return ""
 	}
-	return fmt.Sprintf(" - %d NOT looked up (over --max-lookups; the oldest advisories wait)", r.OverCap)
+	return fmt.Sprintf(" - %d NOT looked up (over --max-lookups; threat-intel senders' indicators go first, then the newest advisories)", r.OverCap)
+}
+
+func risesNote(r iocrecheck.Result) string {
+	if len(r.Rises) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" - %d rise(s) on hosts that already saw the indicator, not escalated", len(r.Rises))
 }
 
 func failedNote(r iocrecheck.Result) string {

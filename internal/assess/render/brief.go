@@ -46,6 +46,7 @@ func frameOf(in Input) frame {
 // change, severity and score, the trend tables, and every problem. BriefPDF is
 // the same brief as a PDF.
 func Brief(in Input) string {
+	in.names = slugs(in)
 	var b strings.Builder
 	f := frameOf(in)
 	emailkit.Open(&b, f.title, in.Org, strings.ToUpper(f.title), f.sub)
@@ -134,9 +135,9 @@ func briefBody(b sheet, in Input) {
 		for i, m := range a.Metrics {
 			id, name := "", ""
 			if i == 0 {
-				id, name = a.ID, a.Name
+				id, name = a.ID, rank.Label(a.Name)
 			}
-			rows = append(rows, []string{esc(id), esc(name), esc(m.Name), esc(previous(m)), esc(deck.Itoa(m.Current)), esc(signed(m.Delta()))})
+			rows = append(rows, []string{esc(id), esc(name), esc(rank.Label(m.Name)), esc(previous(m)), esc(deck.Itoa(m.Current)), esc(signed(m.Delta()))})
 		}
 	}
 	b.table([]string{"#", "Area", "Metric", "Previous", "Current", "Change"}, rows)

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Severity levels as the deck tags them.
@@ -144,12 +145,14 @@ func isBoilerplate(t string) bool {
 func Parse(slides []Slide) Deck {
 	d := Deck{Slides: len(slides)}
 	areas := map[string]int{} // area ID -> index in d.Areas
+	left := maxDeckBytes
 	for _, s := range slides {
 		if s.Hidden {
 			// Kept in the file but not part of the report: an old finding
 			// parked at the back, with last spring's dates and counts.
 			continue
 		}
+		s.Lines = capLines(&d, s, &left)
 		readHeader(&d, s)
 		if isTrendSlide(s) {
 			readTrends(&d, areas, s)
@@ -194,6 +197,67 @@ func Parse(slides []Slide) Deck {
 	sort.SliceStable(d.Sections, func(i, j int) bool { return d.Sections[i].Slide < d.Sections[j].Slide })
 	sort.SliceStable(d.Areas, func(i, j int) bool { return idLess(d.Areas[i].ID, d.Areas[j].ID) })
 	return d
+}
+
+// Limits on the text that is read. A real paragraph is a few hundred bytes.
+// The zip's caps bound memory; these bound the time a crafted deck can take,
+// since the reading below and in the packages after it is slow for text made
+// to be slow, though no longer worse than in proportion to its length.
+const (
+	maxLineBytes = 4 << 10  // one paragraph or table cell
+	maxTextBytes = 16 << 10 // one item's text, its recommendation, or a section's plain text
+	maxDeckBytes = 4 << 20  // all the text of a deck; a real one has a few hundred KB
+)
+
+// cut is s within max bytes, ending on a whole character.
+func cut(s string, max int) (string, bool) {
+	if len(s) <= max {
+		return s, false
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max], true
+}
+
+// capLines is the slide's lines with none longer than maxLineBytes, and none
+// at all once the deck's text has passed maxDeckBytes; left is what remains
+// of that. What is cut is reported. The caller's slide is left as it is.
+func capLines(d *Deck, s Slide, left *int) []Line {
+	out := make([]Line, 0, len(s.Lines))
+	long := 0
+	for _, l := range s.Lines {
+		if l.Cells != nil {
+			cells := make([]string, len(l.Cells))
+			was := long
+			for j, c := range l.Cells {
+				var over bool
+				if cells[j], over = cut(c, maxLineBytes); over && long == was {
+					long++
+				}
+			}
+			l.Cells, l.Text = cells, strings.Join(cells, "\t")
+		} else {
+			var over bool
+			if l.Text, over = cut(l.Text, maxLineBytes); over {
+				long++
+			}
+		}
+		if *left < len(l.Text) {
+			if *left >= 0 {
+				d.Unread = append(d.Unread, Unread{Slide: s.N, Reason: fmt.Sprintf("the deck has more than %s bytes of text, so nothing from here on is read", Itoa(maxDeckBytes))})
+			}
+			*left = -1
+			break
+		}
+		*left -= len(l.Text)
+		out = append(out, l)
+	}
+	if long > 0 {
+		d.Unread = append(d.Unread, Unread{Slide: s.N, Reason: fmt.Sprintf("%d paragraph%s longer than %s bytes, so only the start is read",
+			long, map[bool]string{true: " is", false: "s are"}[long == 1], Itoa(maxLineBytes))})
+	}
+	return out
 }
 
 // readHeader picks up the report date, pull dates, risk level and the number
@@ -456,7 +520,11 @@ func headings(d *Deck, s Slide) []heading {
 			boxes[l.Box] = b
 			order = append(order, b)
 		}
-		b.text = strings.TrimSpace(b.text + " " + l.Text)
+		// Only a box of up to three paragraphs is looked at below; joining
+		// every paragraph of a long one took time with their number squared.
+		if b.lines < 4 {
+			b.text = strings.TrimSpace(b.text + " " + l.Text)
+		}
 		b.lines++
 	}
 	var all []heading
@@ -565,6 +633,25 @@ func readSection(d *Deck, slide int, id, name string, body []Line) (Section, boo
 	repeats := false
 	letters := map[string]bool{}
 	tagged, inTable := 0, 0
+	grew := false // the current item got more text after its first line
+	over := false // some text went past maxTextBytes and was left out
+	// room says whether add still fits after have.
+	room := func(have, add string) bool {
+		if len(have)+1+len(add) > maxTextBytes {
+			over = true
+			return false
+		}
+		return true
+	}
+	// The counts are read once the item's text is whole: reading them again
+	// for every line took time with the number of lines squared.
+	done := func() {
+		if cur != nil && grew {
+			fillCounts(cur)
+		}
+		grew = false
+	}
+	size, sharedSize := 0, 0 // of text and of shared
 	for _, l := range body {
 		t := l.Text
 		for _, c := range l.Cells {
@@ -580,6 +667,7 @@ func readSection(d *Deck, slide int, id, name string, body []Line) (Section, boo
 		}
 		if m := reItem.FindStringSubmatch(t); m != nil {
 			skipping = false
+			done()
 			sec.Items = append(sec.Items, newItem(m))
 			cur, auto = &sec.Items[len(sec.Items)-1], l.Auto
 			if letters[cur.Letter] {
@@ -598,20 +686,40 @@ func readSection(d *Deck, slide int, id, name string, body []Line) (Section, boo
 		case skipping && (!l.Plain || !auto):
 			continue
 		case cur == nil:
+			if size+1+len(t) > maxTextBytes {
+				over = true
+				continue
+			}
+			size += 1 + len(t)
 			text = append(text, t)
 		case auto && l.Plain:
 			// A plain paragraph after a lettered list is about the whole
 			// list ("... recommends remediating these misconfigurations").
+			if sharedSize+1+len(t) > maxTextBytes {
+				over = true
+				continue
+			}
+			sharedSize += 1 + len(t)
 			shared = append(shared, t)
 		case strings.HasPrefix(t, "❖"):
 			r := strings.TrimSpace(strings.TrimPrefix(t, "❖"))
-			cur.Recommendation = strings.TrimSpace(cur.Recommendation + " " + r)
+			if room(cur.Recommendation, r) {
+				cur.Recommendation = strings.TrimSpace(cur.Recommendation + " " + r)
+			}
 		case cur.Recommendation != "":
-			cur.Recommendation += " " + t
+			if room(cur.Recommendation, t) {
+				cur.Recommendation += " " + t
+			}
 		default:
-			cur.Text += " " + t
-			fillCounts(cur)
+			if room(cur.Text, t) {
+				cur.Text += " " + t
+				grew = true
+			}
 		}
+	}
+	done()
+	if over && sec.ID != "" {
+		d.Unread = append(d.Unread, Unread{Slide: slide, ID: sec.ID, Reason: fmt.Sprintf("a finding's text is longer than %s bytes, so the rest of it is not read", Itoa(maxTextBytes))})
 	}
 	if sec.ID == "" {
 		if tagged > 0 {

@@ -281,7 +281,9 @@ model, and run in their own unit:
 **A grant follows the code.** `scripts/settings-manifest` decides which
 secrets a unit imports by following which programs each runner starts. Shell
 and Python comment lines are not read, so a path named in a comment grants
-nothing.
+nothing. `NOT_NEEDED` in that script takes back a secret a runner cannot use:
+the Defender and assessment units, which read text an outsider can write, do
+not get the Qualys login that `cti-jira` needs for other tickets.
 
 **Limits.** The grants are generated as "could read", so wider than needed:
 a runner gets the secrets of every program it calls. A secret line left in
@@ -380,8 +382,14 @@ is how both triage agents run: `claude` with no tools, no MCP servers, no
 settings from the host, an empty home directory and none of the fleet's
 secrets in its environment: the supplier judge's lock-down, applied in Go
 (`internal/triage/model.go`; the supplier lane's is `share/model-lane.sh`). The Falcon token
-is held by Go and never by a model. And the one agent that sees our data, the
-judge, never sees the advisory.
+is held by Go and never by a model. The one agent that sees our data, the
+judge, is not given the advisory. It does see text from it: each item's title
+and name, and up to six short passages (300 characters each) that the reader
+quoted and code found word for word in the advisory. A passage written as an
+instruction can therefore reach it. What that could change is the wording of
+the checks, which are filtered and shown with no live address, and a verdict
+of "unlikely" where code holds no fact. It cannot lower what code knows:
+installed software and sightings are raised by code whatever the judge says.
 
 This is not hypothetical. The campaign that prompted this design documents the
 attackers running a purpose-written skill to strip their own harness's content
@@ -448,10 +456,13 @@ Where each control lives in the built lane:
    Code drops a passage that is not in the advisory or is under 10
    characters. It holds those passages, and every check the judge writes from
    them, to what a person can safely act on: a whole passage (not cut
-   mid-word, nor from a sentence that negates it), no link, domain or IP
-   address, nothing that switches off or gets past a defence ("disable the
-   sensor", "allow traffic from"), and no check that says whether we are
-   affected. A verdict carries at most five checks of 300 characters each.
+   mid-word, nor from a sentence that negates it), no link, mail address, IP
+   address or anything shaped like a domain, nothing that switches off or gets
+   past a defence ("disable the sensor", "allow traffic from", an exclusion,
+   detect-only mode, a `-Disable` switch), nothing that asks for a secret or a
+   configuration to be sent, and no check that says whether we are affected.
+   A filter on words can miss one, so the brief also defangs every check where
+   it prints it (`internal/brief/defang.go`). A verdict carries at most five checks of 300 characters each.
 3. **Schema-validated.** The reader's answer must parse as `cti-subjects/3` and
    the judge's as `cti-judgement/1`, strictly; anything else is a failure for that
    advisory, reported in the section, never an empty result.
@@ -1038,7 +1049,9 @@ email, are mode 0600 and are deleted when the run ends, however it ends.
 
 **A `.pptx` is a zip, and is treated as hostile.** The parser reads slide XML
 only, with a cap on the file, on each part and on the total unpacked, so a zip
-bomb is refused. Nothing in the deck is opened, run or followed.
+bomb is refused. The text is capped too (a paragraph, a finding, the whole
+deck), so a crafted deck cannot keep the lane busy; what is cut is reported
+as unread. Nothing in the deck is opened, run or followed.
 
 **Its text is only ever text.** It is escaped in the HTML. In the PDF, which
 the lane writes itself (`internal/pdf`), it is hex strings in a compressed
@@ -1046,8 +1059,12 @@ stream, and the file has no links, scripts, forms or attachments.
 
 **The model sees little and decides less.** It is off unless `ASSESS_MODEL` is
 set. It has no tools and none of the lane's secrets. To choose the top list it
-sees counts, severities and short summaries, never a host or user name, with
-the deck's text marked as data. To read a slide the parser could not, it sees
+sees counts, severities and short summaries with recognized names replaced,
+and the deck's text is marked as data. Recognized means quoted names, domain
+names, email, IPv4 and IPv6 addresses, `DOMAIN\user`, and host- or
+account-like tokens that hold a digit (`HQ-DC01`, `WEB01`). A plain name in
+letters only, unquoted, is not recognized: it can still reach the model, the
+email and the tickets. To read a slide the parser could not, it sees
 that finding's own text as it is on the slide, names included. Code then
 checks the answer:
 
@@ -1497,7 +1514,11 @@ deterministic Go only (`cti-triage`). No model is ever given the token.
 `run-iocrecheck` looks the indicators of the last `TRIAGE_RECHECK_DAYS` days
 of triage reports (default 30) up in Falcon again, with the same read-only
 client, at most 500 lookups a run. A new sighting goes to the operator
-through `cti-alert`, each indicator defanged. Its unit holds the Falcon and
+through `cti-alert`, each indicator defanged (new means on no host before;
+a larger count is only listed, so mail naming busy domains cannot raise an
+alert every run), and is recorded as reported only
+when that email was sent; otherwise the run fails and the next one reports it
+again. Its unit holds the Falcon and
 Graph credentials, never the model's, and it calls no model.
 
 Model usage is rationed by `cti-budget` — window and daily ceilings with
@@ -1596,8 +1617,10 @@ feed, a colleague or an authenticated sender.
 
 **Outside mail can't use up the digest's lookup budget.** The digest looks
 up at most 1,500 CVEs a run, in this order: trusted feeds and colleagues'
-asks; CVEs on CISA KEV; CVEs named by mail from an authenticated sender; then
-the rest, newest year first in each group. Before, the rest went oldest year
+asks; CVEs named by mail from an authenticated sender, those on CISA KEV
+first; then the rest, those on CISA KEV first; newest year first in each
+group. KEV never lifts a CVE above another kind of sender: the list is public,
+so anyone can name every ID on it. Before, the rest went oldest year
 first, so a few messages of old CVE IDs from anyone used the budget and
 current CVEs from vendor mail were reported "not looked up" (Prime threat
 15934914).
@@ -1807,7 +1830,11 @@ and every folder above it, is root's and writable by no one else (a sticky
 folder such as `/tmp` aside), and refuses otherwise. A user who could write
 to the checkout could otherwise replace `update-fedora.sh` and have the next
 update run it as root (PrimeSec 15934896). It checks on every run, because
-ownership can change after the install.
+ownership can change after the install. It refuses a kit with any symbolic
+link in it: the kit has none of its own, and a link's owner says nothing about
+where it leads. It then runs the updater by the resolved path it checked, not
+the path written at install time, which could be pointed elsewhere between
+the check and the run.
 
 **A purge says when the account is still there.** `install-fedora.sh --purge`
 used to swallow a failed `userdel` (for instance while the account still ran

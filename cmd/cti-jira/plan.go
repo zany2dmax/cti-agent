@@ -60,6 +60,14 @@ func planUpdate(issue jira.Issue, prev *jira.ExposureState, f jira.Finding, now 
 	return updatePlan{kind: planComment, drift: d}
 }
 
+// saysNoHostsLeft reports that the plan is a comment telling IT the ticket has
+// no hosts now: no detections remain, or none of its hosts are in scope any
+// more. Both end in "close this ticket" (see scopeLooksWrong).
+func (p updatePlan) saysNoHostsLeft() bool {
+	d := p.drift
+	return p.kind == planComment && d.CountAfter == 0 && d.CountBefore > 0 && (d.Resolved || d.Rescoped)
+}
+
 // describe says what the plan means for the people on the ticket, in the
 // words a preview needs: whether there will be a comment, and why.
 func (p updatePlan) describe(f jira.Finding) string {
@@ -154,7 +162,13 @@ func storedState(ctx context.Context, c *jira.Client, key, cve string) (*jira.Ex
 func previewUpdate(ctx context.Context, c *jira.Client, issue jira.Issue,
 	f jira.Finding, now time.Time) string {
 	prev, _ := storedState(ctx, c, issue.Key, f.CVE)
-	plan := planUpdate(issue, prev, f, now)
+	return previewPlan(ctx, c, issue, prev, planUpdate(issue, prev, f, now), f)
+}
+
+// previewPlan says what a plan already made would do. The follow-up plans
+// every ticket before it writes to any, and previews from those plans.
+func previewPlan(ctx context.Context, c *jira.Client, issue jira.Issue,
+	prev *jira.ExposureState, plan updatePlan, f jira.Finding) string {
 	s := plan.describe(f)
 	tier, why := jira.CVETier(f)
 	if r := raiseIfDue(ctx, c, prio, issue, tier, why, false); r != "" {

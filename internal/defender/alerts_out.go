@@ -87,6 +87,9 @@ const AlertTicketsSchema = "cti-defender-alert-tickets/1"
 
 const maxAlertGroups = 500
 
+// maxGroupAlerts is how many of one group's alerts the file lists.
+const maxGroupAlerts = 100
+
 // AlertTicketsFile is what cti-defender --alerts hands cti-jira.
 type AlertTicketsFile struct {
 	Schema    string       `json:"schema"`
@@ -105,6 +108,9 @@ type AlertGroup struct {
 	Hash      string        `json:"hash"`
 	Facts     [][2]string   `json:"facts"`
 	Alerts    []TicketAlert `json:"alerts"`
+	// More: alerts in the group past the maxGroupAlerts listed. Open,
+	// Dismissed and Hash count them too.
+	More int `json:"more,omitempty"`
 }
 
 // TicketAlert is one alert's ticket content.
@@ -136,7 +142,7 @@ func (t AlertTicketsFile) Validate() error {
 			return errors.New("a group has no valid, unique key")
 		}
 		seen[g.Key] = true
-		if len(g.Alerts) == 0 || len(g.Alerts) > 100 || len(g.Facts) > 20 {
+		if len(g.Alerts) == 0 || len(g.Alerts) > maxGroupAlerts || g.More < 0 || g.More > maxAlerts || len(g.Facts) > 20 {
 			return fmt.Errorf("group %s lists no alerts or too much", g.Key)
 		}
 		for _, a := range g.Alerts {
@@ -214,10 +220,10 @@ func AlertTickets(next AlertState, alerts []Alert, x AlertContext, window time.D
 		g := AlertGroup{Key: k, Dismissed: true}
 		h := sha256.New()
 		var resource, sub string
+		// Open, Dismissed and the hash cover EVERY alert in the group; only
+		// the listed alerts are capped. Stopping at the cap before reading
+		// the rest closed a ticket whose 101st alert was still open.
 		for _, id := range ids {
-			if len(g.Alerts) == 100 {
-				break
-			}
 			r := next.Alerts[id]
 			a, ok := byID[id]
 			if !ok {
@@ -233,6 +239,10 @@ func AlertTickets(next AlertState, alerts []Alert, x AlertContext, window time.D
 				g.Dismissed = false
 			}
 			_, _ = fmt.Fprintf(h, "%s=%s\n", id, a.Status)
+			if len(g.Alerts) == maxGroupAlerts {
+				g.More++
+				continue
+			}
 			ta := TicketAlert{
 				ID: id, Title: a.Title, Severity: a.Severity, Status: a.Status, Description: a.Description,
 				Intent: a.Intent, Remediation: a.Remediation, Entities: a.Entities, Portal: a.Portal,

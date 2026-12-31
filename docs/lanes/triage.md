@@ -366,21 +366,27 @@ indicator it looked up (`indicators_checked`), and `run-iocrecheck` asks
 Falcon about them again every 4 hours, at :45
 (`cti-agent-iocrecheck.timer`). It reads the last `TRIAGE_RECHECK_DAYS`
 days of reports (default 30, set in `fleet.d/digest.env`) and makes at most
-500 lookups a run, newest advisories first. It only reads Falcon.
+500 lookups a run: indicators from `TRIAGE_SENDERS` first, then the newest
+advisories. It only reads Falcon.
 
-An indicator now seen on more hosts than the most it was ever seen on, at
-triage or at an earlier re-check, is a new sighting. It compares counts, not
-which hosts: new hosts replacing ones that aged out of Falcon are reported
-only once the count passes the old most.
+An indicator that was on no host, at triage and at every earlier re-check,
+and is on one now is a new sighting. A larger count of one already on our
+hosts is a **rise**: the brief lists it as `More hosts since triage` and
+nobody is alerted. Anyone can mail the fleet a list of busy, harmless domains,
+and their counts rise every run. It compares counts, not which hosts: new
+hosts replacing ones that aged out of Falcon are reported only once the count
+passes the old most.
+
+For a new sighting:
 
 - **You're told at once** through `cti-alert`, as an `ESCALATION`, with the
   first three named and defanged (`c2[.]example`).
 - **The next daily brief** lists it at the top of FLEET ADVISORIES as
   `SEEN SINCE TRIAGE`, with the advisory it came from.
-- **It's recorded** in `state/ioc-recheck.json`, so it's reported once. Only
-  a further rise is reported again. It's recorded only after `cti-alert` has
-  run: if `cti-alert` is missing or refuses the call, the unit fails and the
-  next run reports it again.
+- **It's recorded** in `state/ioc-recheck.json`, so you're told once;
+  a further rise is only listed. It's recorded only after `cti-alert` has
+  emailed you: if the email fails, the unit fails and the next run reports it
+  again.
 
 Treat each one as an incident lead, like `SEEN ON OUR HOSTS`.
 
@@ -399,7 +405,7 @@ indicators already seen at triage, so the window fills up over its first
 
 | What you see | What it means |
 |---|---|
-| `lookups: N of M indicators - K NOT looked up` | More than 500 indicators in the window. The oldest advisories wait for a quieter run. The brief says so under FLEET ADVISORIES (`Indicator re-check: K not looked up again`). Lower `TRIAGE_RECHECK_DAYS` if it persists. |
+| `lookups: N of M indicators - K NOT looked up` | More than 500 indicators in the window. Other senders' oldest advisories wait for a quieter run. The brief says so under FLEET ADVISORIES (`Indicator re-check: K not looked up again`). Lower `TRIAGE_RECHECK_DAYS` if it persists. |
 | `K FAILED` on the `lookups:` line | Those lookups failed and read as not seen until a later run works. Every lookup failing fails the unit, and its own alert goes out. |
 | `WARNING: report not used` | That day's triage report couldn't be read. Its indicators weren't looked up again. |
 | The brief says the re-check `last ran at ...` | The timer stopped, or every run since has failed. Check `systemctl status cti-agent-iocrecheck`. |

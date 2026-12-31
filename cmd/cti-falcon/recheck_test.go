@@ -79,6 +79,38 @@ func TestRecheckReportsANewSightingSavesOnlyWhenToldAndExits3(t *testing.T) {
 	}
 }
 
+// A larger count of an indicator already on our hosts is printed as RISE,
+// never as the NEW SIGHTING line the runner escalates, and exits 0.
+func TestRecheckARiseFromSomeHostsIsNotANewSighting(t *testing.T) {
+	dir := t.TempDir()
+	rep := `{"schema":"cti-advisories/1","results":[{"message_id":"m1","subject":"flood",
+		"indicators_checked":[{"value":"busy.example","type":"domain","hosts_seen_on":480}]}]}`
+	if err := os.WriteFile(iocrecheck.ReportPath(dir, now().Format("2006-01-02")), []byte(rep), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, state := filepath.Join(dir, "out.json"), filepath.Join(dir, "state.json")
+	o := recheckOpts{reports: dir, out: out, state: state, days: 30, maxLookups: 500, save: true}
+	var w bytes.Buffer
+	if code := runRecheck(context.Background(), stubFalcon{"busy.example": 481}, o, &w, func(string, ...any) {}); code != exitOK {
+		t.Fatalf("exit %d, want %d; output:\n%s", code, exitOK, w.String())
+	}
+	if strings.Contains(w.String(), "NEW SIGHTING") ||
+		!strings.Contains(w.String(), `RISE: busy.example (domain) now on 481 host(s), was 480 - from "flood"`) ||
+		!strings.Contains(w.String(), "result : 0 new, 1 seen since triage in the window - 1 rise(s) on hosts that already saw the indicator, not escalated") {
+		t.Errorf("output:\n%s", w.String())
+	}
+	var res iocrecheck.Result
+	b, _ := os.ReadFile(out)
+	if err := json.Unmarshal(b, &res); err != nil || len(res.New) != 0 || len(res.Rises) != 1 || len(res.Recent) != 1 {
+		t.Fatalf("--out: %v, %+v", err, res)
+	}
+	// Recorded, so the same count is not listed again.
+	w.Reset()
+	if code := runRecheck(context.Background(), stubFalcon{"busy.example": 481}, o, &w, func(string, ...any) {}); code != exitOK || strings.Contains(w.String(), "RISE:") {
+		t.Errorf("second run: exit %d, output:\n%s", code, w.String())
+	}
+}
+
 func TestRecheckRefusesABrokenState(t *testing.T) {
 	dir := t.TempDir()
 	state := filepath.Join(dir, "state.json")

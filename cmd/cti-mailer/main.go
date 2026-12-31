@@ -579,8 +579,6 @@ var optional = [][2]string{
 	{"ASSESS_SUMMARY_ONLY_TO", "--lane assess_summary_only recipients; the same summary without the brief (leadership)"},
 	{"ASSESS_SUMMARY_ONLY_ALLOW_TO", "--lane assess_summary_only allowlist; NO fallback - unset means it will not send"},
 	{"WAS_OWNER_CC", "--lane owner: the security team, copied on every owner email; each address must be at an allowed domain"},
-	{"NVD_API_KEY", "without it NVD throttles to 5 requests/30s"},
-	{"CLAUDE_CODE_OAUTH_TOKEN", "heartbeat only; digests do not need it"},
 }
 
 // versionManifest is written by install-fedora.sh in the config directory, so a

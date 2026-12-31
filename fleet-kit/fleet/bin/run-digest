@@ -385,7 +385,22 @@ elif [ -z "$DRY" ] && [ -x "$JIRA" ]; then
   # it a ticket was compared only on a day its CVE was back in the news, and
   # "no detections remain" could never be said: a remediated CVE is not
   # PRESENT, and only PRESENT findings reach the ticketing step.
-  "$JIRA" --from-enriched "$ENRICHED" --for-real --follow-up || true
+  JRC=0
+  "$JIRA" --from-enriched "$ENRICHED" --for-real --follow-up || JRC=$?
+  # 3 is the follow-up refusing to write: the host scope matched no host on
+  # any ticket, which is a wrong QUALYS_TAG_IDS and not a day of fixes. The
+  # digest still goes out, so say it separately: in the log alone nobody
+  # would see that no ticket is being re-checked.
+  if [ "$JRC" -eq 3 ]; then
+    say "ticket: WARNING: the follow-up changed no ticket - the host scope matches no host; check QUALYS_TAG_IDS"
+    if [ -x "$FLEET_CODE/bin/cti-alert" ]; then
+      "$FLEET_CODE/bin/cti-alert" --unit cti-agent-digest.service --kind ESCALATION --for-real \
+        --reason "The Jira follow-up changed no ticket: the host scope matches no host on any ticket it re-checked, so it would have told IT to close all of them. Check QUALYS_TAG_IDS. The digest is still being sent." \
+        || say "warn: cti-alert failed - the scope problem is in this log only"
+    else
+      say "warn: cti-alert not found - the scope problem is in this log only"
+    fi
+  fi
 elif [ -n "$DRY" ] && [ -x "$JIRA" ]; then
   say "ticket: dry run, nothing will be filed or commented"
   "$JIRA" --from-enriched "$ENRICHED" --dry-run --follow-up || true

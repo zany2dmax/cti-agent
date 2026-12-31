@@ -70,3 +70,27 @@ func TestAChecksTotalThatDisagreesWithTheFindingsListed(t *testing.T) {
 		}
 	}
 }
+
+// The details go in the email: a name in a trend table must not.
+func TestNamesInAProblemsDetailAreRedacted(t *testing.T) {
+	d := deck.Deck{Areas: []deck.Area{
+		{ID: "4", Name: "Checks on WEB01", Metrics: []deck.Metric{{Name: "Total Number of Checks", Previous: 9, Current: 9, Change: "-"}}},
+		{ID: "5", Name: "Stale Hosts", Metrics: []deck.Metric{
+			{Name: "Hosts like dc01.corp.example.test", Previous: 4, Current: 6, Change: "see HQ-APP02"},
+			{Name: "Hosts at 2001:db8::15", Previous: 4, Current: 6, Change: "-"}}},
+	}, Sections: []deck.Section{{ID: "4a", Items: []deck.Item{{Letter: "a"}}}}}
+	ps := Check(d)
+	if len(ps) != 3 {
+		t.Fatalf("problems = %+v", ps)
+	}
+	for _, p := range ps {
+		for _, bad := range []string{"WEB01", "dc01", "example.test", "HQ-APP02", "2001:db8"} {
+			if strings.Contains(p.Detail, bad) {
+				t.Errorf("%q is in %q", bad, p.Detail)
+			}
+		}
+	}
+	if want := "Stale Hosts, Hosts at [address]: 4 -> 6 is shown as no change"; ps[2].Detail != want {
+		t.Errorf("got %q, want %q", ps[2].Detail, want)
+	}
+}

@@ -132,7 +132,7 @@ func Tickets(findings []Finding, changes []Change, minRisk string, kevUnavailabl
 	t := TicketsFile{Schema: TicketsSchema, Generated: now.UTC(), KEVUnavailable: kevUnavailable}
 	for i := range findings {
 		f := &findings[i]
-		if RiskRank(f.Path.Risk) < RiskRank(minRisk) {
+		if !RiskAtOrAbove(f.Path.Risk, minRisk) {
 			continue
 		}
 		c := Change{Kind: New, Finding: f, ID: f.Path.ID}

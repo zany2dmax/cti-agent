@@ -16,6 +16,17 @@ var words = map[string]int{
 	"seventy": 70, "eighty": 80, "ninety": 90,
 }
 
+// NumberWords are the words read as numbers, in order: "zero" to "nineteen"
+// and the tens. "Twenty-One" is two of them.
+func NumberWords() []string {
+	out := make([]string, 0, len(words))
+	for w := range words {
+		out = append(out, w)
+	}
+	sort.Slice(out, func(i, j int) bool { return words[out[i]] < words[out[j]] })
+	return out
+}
+
 // wordNumber reads "Six" or "Twenty-One".
 func wordNumber(s string) (int, bool) {
 	parts := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return r == '-' || r == '\u2011' || r == ' ' })
@@ -45,6 +56,23 @@ var (
 	reNotCount = regexp.MustCompile(`(?i)(?:\b(?:microsoft|office|windows|server|version|tls|ssl|smb|ios|android|macos)|\bports?(?:\s+\d+(?:\s*(?:,|/|and|or)\s*(?:and\s+|or\s+)?)?)*)\s*$`)
 )
 
+// lookBack is how much of the text before a number is read to tell what the
+// number is ("ports 22, 80 and", "fewer than"). Reading all of it for every
+// number took time with the text's length squared.
+const lookBack = 120
+
+// before is the end of s, from the start of a word, at most lookBack bytes.
+func before(s string) string {
+	if len(s) <= lookBack {
+		return s
+	}
+	s = s[len(s)-lookBack:]
+	if i := strings.IndexByte(s, ' '); i >= 0 {
+		return s[i:] // not from the middle of a word, which would read as a whole one
+	}
+	return s
+}
+
 // FirstCount is the count an item states first: the digits of "Six (6)" if
 // that comes first, else the first number that is followed by a word. Nil
 // when the item states none ("there is no Conditional Access Policy").
@@ -64,7 +92,7 @@ func FirstCount(text string) *int {
 		if m[2] > 0 && strings.ContainsAny(first[m[2]-1:m[2]], "(./") {
 			continue
 		}
-		if reNotCount.MatchString(first[:m[2]]) {
+		if reNotCount.MatchString(before(first[:m[2]])) {
 			continue
 		}
 		best = atoi(first[m[2]:m[3]])
@@ -108,11 +136,17 @@ func WordDigitMismatches(text string) []Mismatch {
 // reAbbrev ends in a full stop that does not end a sentence.
 var reAbbrev = regexp.MustCompile(`(?i)(?:^|[\s(])(?:inc|ltd|corp|co|llc|e\.g|i\.e|etc|vs|no|st|dr|mr|ms|mrs)$`)
 
+// abbrevTail is how much of the text before a full stop is looked at for an
+// abbreviation: more than the longest one and the space before it, so that
+// the start of the tail is never taken for the start of the text. Matching
+// the whole text at every full stop took time with its length squared.
+const abbrevTail = 8
+
 // FirstSentence is the text up to the first full stop that ends a sentence:
 // not one inside "0.0.0.0" or "1.2", or after "Inc" or "e.g".
 func FirstSentence(t string) string {
 	for i := 0; i+1 < len(t); i++ {
-		if t[i] == '.' && t[i+1] == ' ' && !reAbbrev.MatchString(t[:i]) {
+		if t[i] == '.' && t[i+1] == ' ' && !reAbbrev.MatchString(t[max(0, i-abbrevTail):i]) {
 			return t[:i]
 		}
 	}
@@ -172,15 +206,16 @@ func Counts(text string) []Count {
 	}
 	var found []at
 	for _, m := range reWordDigits.FindAllStringSubmatchIndex(text, -1) {
-		if _, ok := wordNumber(text[m[2]:m[3]]); ok && !reOutOf.MatchString(text[:m[2]]) {
+		if _, ok := wordNumber(text[m[2]:m[3]]); ok && !reOutOf.MatchString(before(text[:m[2]])) {
 			found = append(found, at{m[2], m[1], atoi(text[m[4]:m[5]]), false})
 		}
 	}
 	for _, m := range reDigitsWord.FindAllStringSubmatchIndex(text, -1) {
-		if m[2] > 0 && strings.ContainsAny(text[m[2]-1:m[2]], "(./") || reNotCount.MatchString(text[:m[2]]) {
+		pre := before(text[:m[2]])
+		if m[2] > 0 && strings.ContainsAny(text[m[2]-1:m[2]], "(./") || reNotCount.MatchString(pre) {
 			continue
 		}
-		if rest := text[m[3]:]; rePeriod.MatchString(rest) || reRangeAfter.MatchString(rest) || reRangeBefore.MatchString(text[:m[2]]) || reOutOf.MatchString(text[:m[2]]) {
+		if rest := text[m[3]:]; rePeriod.MatchString(rest) || reRangeAfter.MatchString(rest) || reRangeBefore.MatchString(pre) || reOutOf.MatchString(pre) {
 			continue
 		}
 		found = append(found, at{m[2], m[3], atoi(text[m[2]:m[3]]), true})
@@ -188,7 +223,7 @@ func Counts(text string) []Count {
 	sort.Slice(found, func(i, j int) bool { return found[i].start < found[j].start })
 	counts := found[:0]
 	for i, f := range found {
-		if i == 0 || !reLimit.MatchString(text[:f.start]) {
+		if i == 0 || !reLimit.MatchString(before(text[:f.start])) {
 			counts = append(counts, f)
 		}
 	}

@@ -625,7 +625,7 @@ func advRowHTML(a advResult, when string) string {
 				}
 			}
 			for _, c := range firstN(asList(or(x["suggested_checks"], []any{})), 5) {
-				detail = append(detail, "Check: "+esc(c))
+				detail = append(detail, "Check: "+esc(defangCheck(str(c))))
 			}
 			parts = append(parts, `<div style="margin-top:4px">`+label+`<br>`+
 				`<span style="color:#2d3748">`+strings.Join(detail, "<br>")+`</span></div>`)
@@ -735,7 +735,7 @@ func advRowText(a advResult, when string) []string {
 				}
 			}
 			for _, c := range firstN(asList(or(x["suggested_checks"], []any{})), 5) {
-				lines = append(lines, "      Check: "+str(c))
+				lines = append(lines, "      Check: "+defangCheck(str(c)))
 			}
 		}
 	}

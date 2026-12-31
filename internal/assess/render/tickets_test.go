@@ -121,3 +121,90 @@ func TestATicketShowsCrowdStrikesCount(t *testing.T) {
 		}
 	}
 }
+
+// slugOfText is the name the tickets file gives the action that holds text.
+func slugOfText(t *testing.T, f ticket.File, text string) string {
+	t.Helper()
+	for _, a := range f.Actions {
+		for _, x := range a.Findings {
+			if x.Text == text {
+				return a.Slug
+			}
+		}
+	}
+	t.Fatalf("no action lists %q", text)
+	return ""
+}
+
+// Two findings whose words differ only in their numbers had one name, the
+// tickets file was refused, and the run stopped before any email.
+func TestTwoFindingsWithTheSameWordsGetTwoTickets(t *testing.T) {
+	stale := func(key, text string) rank.Candidate {
+		return rank.Candidate{Key: key, Area: "Stale Accounts", Severity: "MEDIUM", Summary: text}
+	}
+	const six, seven = "Six (6) users have not signed in for 90 days", "Seven (7) users have not signed in for 180 days"
+	in := ticketInput(t)
+	in.Candidates = append(in.Candidates, stale("7a.b", six), stale("7a.c", seven))
+	f := Tickets(in)
+	if err := f.Validate(); err != nil {
+		t.Fatalf("the tickets file is refused: %v", err)
+	}
+	a, b := slugOfText(t, f, six), slugOfText(t, f, seven)
+	if a == b || !strings.HasPrefix(a, slug(stale("", six))+"-") || !strings.HasPrefix(b, slug(stale("", six))+"-") {
+		t.Fatalf("names %q and %q", a, b)
+	}
+	// The email finds each one's ticket under its own name.
+	in.Refs = map[string]ticketref.Ref{
+		a: {Key: "SEC-201", URL: "https://example.atlassian.net/browse/SEC-201", Action: "created"},
+		b: {Key: "SEC-202", URL: "https://example.atlassian.net/browse/SEC-202", Action: "created"},
+	}
+	if txt := Text(in); !strings.Contains(txt, "SEC-201") || !strings.Contains(txt, "SEC-202") {
+		t.Error("the email does not show both tickets")
+	}
+
+	// Next month: other counts, other letters, the other one first.
+	const nine, thirty = "Nine (9) users have not signed in for 90 days", "Thirty-One (31) users have not signed in for 180 days"
+	next := ticketInput(t)
+	next.Candidates = append(next.Candidates, stale("7a.a", thirty), stale("7a.e", nine))
+	g := Tickets(next)
+	if x, y := slugOfText(t, g, nine), slugOfText(t, g, thirty); x != a || y != b {
+		t.Errorf("the names moved: %q, %q; were %q, %q", x, y, a, b)
+	}
+
+	// The same finding on two slides: still two valid names.
+	twice := ticketInput(t)
+	twice.Candidates = append(twice.Candidates, stale("7a.b", six), stale("9.a", six))
+	h := Tickets(twice)
+	if err := h.Validate(); err != nil {
+		t.Errorf("a finding listed twice: %v", err)
+	}
+	if n := len(h.Actions); n != len(f.Actions) {
+		t.Errorf("%d actions, want %d", n, len(f.Actions))
+	}
+}
+
+// The name must not change with the count, whatever the count is. The names
+// below are the ones the release before gave, so open tickets are found.
+func TestTheNameOfALoneFindingIgnoresEveryCount(t *testing.T) {
+	widgets := func(n string) string {
+		return slug(rank.Candidate{Area: "Widgets", Summary: n + " widgets have no owner"})
+	}
+	for _, n := range []string{"Three (3)", "Fourteen (14)", "Fifteen (15)", "Twenty (20)", "Twenty-One (21)", "Twenty\u2011One (21)", "Ninety-Nine (99)", "140"} {
+		if got := widgets(n); got != "finding-19e4f621545d" {
+			t.Errorf("%s widgets: %s", n, got)
+		}
+	}
+	for want, c := range map[string]rank.Candidate{
+		"finding-dec0d7326bb1": {Area: "Mail", Summary: "12 mailboxes without auditing"},
+		"finding-80cdab9cbd67": {Area: "Stale Accounts", Summary: "Six (6) users have not signed in for 90 days"},
+		"finding-88b7671a740e": {Key: "7", Area: "Password Policy", Metric: "Duplicated Passwords", Summary: "Duplicated Passwords: 85"},
+	} {
+		if got := slug(c); got != want {
+			t.Errorf("%q is now %s, was %s", c.Summary, got, want)
+		}
+	}
+	// A word that only holds a number word is still a word.
+	if widgets("Ten (10)") == slug(rank.Candidate{Area: "Widgets", Summary: "Ten (10) tenants have no owner"}) {
+		t.Error("a word was taken for a number")
+	}
+}

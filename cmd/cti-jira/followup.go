@@ -157,6 +157,12 @@ func followUpVerdict(res vulnlookup.Result, err error) (ok bool, why string) {
 // is rendered, so a Jira or scanner problem must cost follow-up comments and
 // never the digest.
 //
+// THE TICKETS ARE PLANNED FIRST AND WRITTEN SECOND. A comment used to be
+// posted as each ticket was reached, so nothing saw the run as a whole, and a
+// QUALYS_TAG_IDS value that matched no host told IT to close every ticket, one
+// comment at a time. See scopeLooksWrong; a refused run leaves its reason in
+// followUpRefusal.
+//
 // It returns a reference for EVERY fleet ticket it found, checked or not, so
 // the digest can link a finding to its ticket on any day. The map used to hold
 // only the tickets the morning path filed or updated from that day's findings,
@@ -215,7 +221,8 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		}
 	}
 
-	var checked, already, other, unanswered, lockdown, sheet, supplier, defenderN, assessN int
+	var checked, already, other, unanswered, lockdown, sheet, supplier, defenderN, assessN, refused int
+	var planned []plannedUpdate
 	for _, issue := range issues {
 		// The domains lane's lock-down ticket carries the cti-agent label
 		// too. It is not about a CVE and is kept current by run-domains
@@ -321,7 +328,39 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 			}
 			continue
 		}
+		// Planned here, acted on below: whether one comment may be posted
+		// depends on what the whole run is about to say (scopeLooksWrong).
 		f := findingFromLookup(cve, res)
+		prev, _ := storedState(ctx, c, issue.Key, cve)
+		planned = append(planned, plannedUpdate{issue: issue, cve: cve, f: f, prev: prev,
+			plan: planUpdate(issue, prev, f, now)})
+	}
+
+	followUpRefusal = ""
+	if scope, zeroed, wrong := scopeLooksWrong(planned); wrong {
+		// Nothing is written for any re-checked ticket, not only the ones
+		// about to be told to close: a state recorded or re-based under a
+		// scope that matches no host would be wrong too.
+		followUpRefusal = fmt.Sprintf("the host scope (%s) matches no host on any of the %d "+
+			"re-checked ticket(s) that had hosts", safelog.Line(scope), zeroed)
+		mode := ""
+		if !forReal {
+			mode = "DRY RUN "
+		}
+		logf("ERROR: %sfollow-up: %s - that is a wrong scope, not %d fixes. No comment was "+
+			"posted and no re-checked ticket was changed. Check QUALYS_TAG_IDS: a tag ID "+
+			"that no host carries does exactly this", mode, followUpRefusal, zeroed)
+		for _, p := range planned {
+			if r, ok := refs[p.cve]; ok && r.Key == p.issue.Key {
+				r.Outcome = "not updated: the host scope matched no host on any ticket - check QUALYS_TAG_IDS"
+				refs[p.cve] = r
+			}
+		}
+		refused, planned = len(planned), nil
+	}
+
+	for _, p := range planned {
+		issue, cve, f := p.issue, p.cve, p.f
 		// Record what the scanner said and what this run did, on the ref the
 		// digest will render. With two tickets for one CVE the newer one's
 		// iteration runs later and overwrites, so it owns the line.
@@ -335,7 +374,7 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 		if !forReal {
 			// The same decision the real run acts on, read-only: whether IT
 			// gets a comment, and why - not just a host count to interpret.
-			preview := previewUpdate(ctx, c, issue, f, now)
+			preview := previewPlan(ctx, c, issue, p.prev, p.plan, f)
 			logf("DRY RUN follow-up: %s (%s): %s", issue.Key, cve, preview)
 			note(preview)
 			checked++
@@ -358,9 +397,60 @@ func followUp(ctx context.Context, c *jira.Client, cfg config.Config,
 	}
 	logf("follow-up: %d fleet ticket(s) found, %d re-checked, %d already handled "+
 		"this run, %d domains lock-down, %d spreadsheet, %d supplier, %d Defender path, %d assessment, %d other fleet ticket(s) listed, "+
-		"%d left alone because the scanner could not answer",
-		len(issues), checked, already, lockdown, sheet, supplier, defenderN, assessN, other, unanswered)
+		"%d left alone because the scanner could not answer, %d left alone because the host scope looks wrong",
+		len(issues), checked, already, lockdown, sheet, supplier, defenderN, assessN, other, unanswered, refused)
 	return refs
+}
+
+// plannedUpdate is one re-checked ticket: what the scanner said, what the
+// ticket was last told, and what the run would do about the difference.
+type plannedUpdate struct {
+	issue jira.Issue
+	cve   string
+	f     jira.Finding
+	prev  *jira.ExposureState
+	plan  updatePlan
+}
+
+// scopeGuardMin is how many tickets must all be going to zero at once before
+// the follow-up refuses to say so. Below it, a few tickets fixed on one day
+// is an ordinary morning.
+const scopeGuardMin = 5
+
+// followUpRefusal is why the last follow-up refused to write anything, ""
+// when it did not refuse. Set by followUp, for the caller that decides the
+// exit status.
+var followUpRefusal string
+
+// scopeLooksWrong reports that the run is about to tell IT that no host is
+// left on any ticket, under a host scope: scopeGuardMin or more re-checked
+// tickets would get a comment saying they have no hosts now, and they are
+// every re-checked ticket that had hosts. zeroed is how many, scope the scope
+// they were counted under.
+//
+// That is what a QUALYS_TAG_IDS value that no host carries looks like. The
+// value only has to be a number to be accepted, the scanner then answers "not
+// present" for every CVE, and each ticket is told either that none of its
+// hosts are in scope any more and to close it (the scope's name changed too)
+// or that no detections remain and it can be closed (the name did not). Every
+// ticket fixed on the same morning is far less likely than one mistyped ID.
+//
+// One ticket that still has hosts under the scope shows the scope matches
+// real machines, and the run goes ahead. So does a run with no scope: the
+// rule is about the setting, and without it there is nothing to mistype.
+func scopeLooksWrong(planned []plannedUpdate) (scope string, zeroed int, wrong bool) {
+	var hadHosts int
+	for _, p := range planned {
+		if p.prev == nil || p.prev.HostCount == 0 {
+			continue
+		}
+		hadHosts++
+		if p.f.Scope != "" && p.plan.saysNoHostsLeft() {
+			zeroed++
+			scope = p.f.Scope
+		}
+	}
+	return scope, zeroed, zeroed >= scopeGuardMin && zeroed == hadHosts
 }
 
 // lockdownRefKey is the domains lock-down ticket's key in the ticket map,
