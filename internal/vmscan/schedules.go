@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/zany2dmax/cti-agent/internal/qualysxml"
 )
 
 // # WHICH SCANS SHOULD HAVE RUN COMES FROM QUALYS'S SCHEDULES
@@ -39,6 +41,10 @@ type Schedule struct {
 	Next     time.Time // next launch, when Qualys gives it
 }
 
+// schedulesPath is the schedule list's API version 5.0. Qualys ended 2.0, 3.0
+// and 4.0 together in December 2026.
+const schedulesPath = "/api/5.0/fo/schedule/scan/"
+
 type xmlScheduleList struct {
 	XMLName xml.Name `xml:"SCHEDULE_SCAN_LIST_OUTPUT"`
 	Scans   []struct {
@@ -57,27 +63,20 @@ type xmlScheduleList struct {
 		} `xml:"SCHEDULE"`
 		Next string `xml:"NEXTLAUNCH_UTC"`
 	} `xml:"RESPONSE>SCHEDULE_SCAN_LIST>SCAN"`
-	Warning string `xml:"RESPONSE>WARNING>TEXT"`
-	Error   string `xml:"RESPONSE>TEXT"`
-	Code    string `xml:"RESPONSE>CODE"`
 }
 
 // ParseSchedules reads the scheduled scan list API's XML. A truncated list is
 // an error, as with the scan list.
 func ParseSchedules(body []byte) ([]Schedule, error) {
 	var x xmlScheduleList
-	if err := xml.Unmarshal(body, &x); err != nil {
-		return nil, fmt.Errorf("the scan schedule list did not parse: %w", err)
-	}
-	if x.Code != "" || x.Error != "" {
-		return nil, fmt.Errorf("qualys refused the scan schedule list (%s): %s", x.Code, strings.TrimSpace(x.Error))
-	}
-	if strings.TrimSpace(x.Warning) != "" {
-		return nil, fmt.Errorf("qualys truncated the scan schedule list (%s) - refusing to use a partial list",
-			strings.TrimSpace(x.Warning))
+	if err := qualysxml.Decode(body, &x, "scan schedule list"); err != nil {
+		return nil, err
 	}
 	var out []Schedule
+	readable := false
 	for _, s := range x.Scans {
+		a := strings.TrimSpace(s.Active)
+		readable = readable || (cleanName(s.Title) != "" && (a == "0" || a == "1"))
 		sc := Schedule{ID: strings.TrimSpace(s.ID), Title: cleanName(s.Title),
 			Active: strings.TrimSpace(s.Active) == "1",
 			Start:  qualysTime(s.Schedule.Start), Next: qualysTime(s.Next)}
@@ -88,6 +87,11 @@ func ParseSchedules(body []byte) ([]Schedule, error) {
 			sc.Interval = time.Duration(count(s.Schedule.Weekly.Weeks)) * 7 * 24 * time.Hour
 		}
 		out = append(out, sc)
+	}
+	// As with the scan list: blanks everywhere are a changed layout, not a
+	// tenant whose schedules are all switched off.
+	if len(out) > 0 && !readable {
+		return nil, fmt.Errorf("the scan schedule list has %d schedule(s) and none has a readable title and active flag - its layout has changed", len(out))
 	}
 	return out, nil
 }
@@ -178,7 +182,7 @@ func Inactive(schedules []Schedule) []string {
 func FetchSchedules(ctx context.Context, baseURL, username, password string) ([]Schedule, error) {
 	q := url.Values{}
 	q.Set("action", "list")
-	body, err := qualysGet(ctx, baseURL, username, password, "/api/2.0/fo/schedule/scan/", q, "scan schedule list")
+	body, err := qualysGet(ctx, baseURL, username, password, schedulesPath, q, "scan schedule list")
 	if err != nil {
 		return nil, err
 	}

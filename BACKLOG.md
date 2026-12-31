@@ -169,6 +169,12 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   Settle first whether a missing CAA record is a finding for every domain, and
   whether DNSSEC counts for a parked one. A security-ratings platform's API
   may beat building it, if one is already paid for.
+- **Move Host Detection to the Qualys API 6.0 before June 2027**, when 4.0
+  reaches end of life. Two callers: `internal/vulnlookup/qualys/client.go` and
+  `internal/vmscan/slaprobe.go`. Compare a 4.0 and a 6.0 response for the same
+  hosts first: a field that moved decodes as empty, not as an error. Have both,
+  and the KnowledgeBase calls, log a retirement notice through
+  `internal/qualysxml` at the same time.
 - Qualys severity bands beside the QDS number, once the thresholds are checked
   against Qualys' own documentation rather than guessed.
 

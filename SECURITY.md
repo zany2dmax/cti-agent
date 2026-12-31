@@ -2108,10 +2108,13 @@ worth trusting, since neither Graph nor the portal reports the effective scope.
   nothing is added to the deployment host), but bandit's `# nosec` annotations
   are not audited the way `scripts/nosec-audit.py` audits gosec's, and there is
   no type checker (the code has no annotations to check).
-- **The Qualys KnowledgeBase API version is a dependency with a clock.** The
-  calls use `/api/4.0/`; `/api/2.0/` reached End-of-Service in September 2026.
-  A future EOS is silent until it is not, so it is worth a calendar reminder
-  rather than discovering it in a digest.
+- **Each Qualys API version is a dependency with a clock.** Qualys retires
+  versions per endpoint, about a year after the next one ships. In December
+  2026 the scan list and scan schedules stopped working on 2.0 and moved to 3.0
+  and 5.0. The versions in use and their dates are in
+  `docs/guides/operations.md`. The scan list, schedule list and Asset Group
+  calls log a retirement notice when Qualys sends one; the KnowledgeBase and
+  detection calls do not, so check Qualys's API life cycle page twice a year.
 - **The Application Access Policy is the operator's job.** No code here can
   verify the app is confined to one mailbox. `cti-mailer --check` reports
   granted roles, not tenant scoping.

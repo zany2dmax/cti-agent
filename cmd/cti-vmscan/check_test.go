@@ -45,7 +45,7 @@ func TestCheck(t *testing.T) {
 			{Title: "Off", Active: false}}, nil
 	}
 	fetchScans = func(context.Context, string, string, string, time.Time) ([]vmscan.Scan, error) {
-		return []vmscan.Scan{{Title: "Secret Scan", LaunchType: "Scheduled"}, {Title: "By hand", LaunchType: "On-Demand"}}, nil
+		return []vmscan.Scan{{Title: "Secret Scan", LaunchType: "Scheduled", TargetGroups: []string{"Secret Group"}}, {Title: "By hand", LaunchType: "On-Demand"}}, nil
 	}
 
 	sheet := xlsxtest.Build(t, map[string][][]string{"Sites": {
@@ -67,7 +67,7 @@ func TestCheck(t *testing.T) {
 
 	code, out := checkOut(t, cfg)
 	if code != exitOK || !strings.Contains(out, "1 Asset Group(s)") || !strings.Contains(out, "2 row(s)") ||
-		!strings.Contains(out, "2 scan(s) launched in 7 days, 1 scheduled") ||
+		!strings.Contains(out, "2 scan(s) launched in 7 days, 1 scheduled, 1 with Asset Groups") ||
 		!strings.Contains(out, "network row(s) under") || strings.Contains(out, "site(s)") ||
 		!strings.Contains(out, "scan schedules, 2 in all, 1 due in the last 7 days, 1 switched off, 0 not judged") {
 		t.Fatalf("exit %d\n%s", code, out)

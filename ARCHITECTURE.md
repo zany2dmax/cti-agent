@@ -693,6 +693,7 @@ internal/appscan/              DAST boundary: scan results, auth state, the repo
                                optional scanner capabilities (scanner.go) the lane asks for
 internal/appscan/qualys/       Qualys WAS: notification parser, Findings API, report download
 internal/qualysrl/             header-driven Qualys API rate limiter (WAS client)
+internal/qualysxml/            Qualys list responses: refusals, truncation, retirement notices
 internal/domains/              inventory, probes, findings by role, week-over-week diff
 internal/vmscan/               Qualys VM scans, schedules and result notices; the weekly report
 internal/netmap/               network spreadsheet (.xlsx) against Qualys Asset Groups, by address; operator rules

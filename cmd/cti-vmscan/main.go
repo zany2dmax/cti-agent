@@ -350,13 +350,16 @@ func doCheck(cfg config.Config, scansFlag string) int {
 			logf("FAIL   : Qualys scan list: %s", safelog.Line(err.Error()))
 			failed++
 		} else {
-			sched := 0
+			sched, grouped := 0, 0
 			for _, sc := range list {
 				if sc.Scheduled() {
 					sched++
 				}
+				if len(sc.TargetGroups) > 0 {
+					grouped++
+				}
 			}
-			logf("OK     : Qualys scan list, %d scan(s) launched in 7 days, %d scheduled", len(list), sched)
+			logf("OK     : Qualys scan list, %d scan(s) launched in 7 days, %d scheduled, %d with Asset Groups", len(list), sched, grouped)
 		}
 		now := time.Now()
 		if sch, err := fetchSchedules(ctx, cfg.QualysBaseURL, cfg.QualysUsername, cfg.QualysPassword); err != nil {

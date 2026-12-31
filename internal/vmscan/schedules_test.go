@@ -109,7 +109,7 @@ func TestWithoutTheSchedulesTheReportSaysSo(t *testing.T) {
 func TestFetchSchedulesListsEverySchedule(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.URL.Path != "/api/2.0/fo/schedule/scan/" || q.Get("action") != "list" || q.Has("active") {
+		if r.URL.Path != "/api/5.0/fo/schedule/scan/" || q.Get("action") != "list" || q.Has("active") {
 			t.Errorf("unexpected request %s (an inactive schedule must be listed too)", r.URL)
 		}
 		_, _ = w.Write([]byte(scheduleXML))
@@ -118,6 +118,24 @@ func TestFetchSchedulesListsEverySchedule(t *testing.T) {
 	s, err := FetchSchedules(context.Background(), srv.URL, "u", "p")
 	if err != nil || len(s) != 6 {
 		t.Fatalf("%d schedules, err %v", len(s), err)
+	}
+}
+
+func TestAScheduleListWithNothingReadableIsAnError(t *testing.T) {
+	moved := strings.NewReplacer("ACTIVE>", "ENABLED>").Replace(scheduleXML)
+	if _, err := ParseSchedules([]byte(moved)); err == nil || !strings.Contains(err.Error(), "layout has changed") {
+		t.Errorf("err = %v", err)
+	}
+	allOff := strings.ReplaceAll(scheduleXML, "<ACTIVE>1<", "<ACTIVE>0<")
+	if s, err := ParseSchedules([]byte(allOff)); err != nil || len(s) != 6 {
+		t.Errorf("schedules all switched off are still a list: %d, %v", len(s), err)
+	}
+}
+
+func TestAScheduleRefusalSaysWhy(t *testing.T) {
+	refused := `<SIMPLE_RETURN><RESPONSE><CODE>1901</CODE><TEXT>Unrecognized version</TEXT></RESPONSE></SIMPLE_RETURN>`
+	if _, err := ParseSchedules([]byte(refused)); err == nil || !strings.Contains(err.Error(), "(1901): Unrecognized version") {
+		t.Errorf("err = %v", err)
 	}
 }
 

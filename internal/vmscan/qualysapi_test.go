@@ -60,8 +60,19 @@ func TestATruncatedOrRefusedScanListIsAnError(t *testing.T) {
 		t.Errorf("a truncated list must be refused: %v", err)
 	}
 	refused := `<SIMPLE_RETURN><RESPONSE><CODE>2000</CODE><TEXT>Bad Login/Password</TEXT></RESPONSE></SIMPLE_RETURN>`
-	if _, err := ParseScanList([]byte(refused)); err == nil {
-		t.Error("a login refusal must be an error, not an empty week")
+	if _, err := ParseScanList([]byte(refused)); err == nil || !strings.Contains(err.Error(), "(2000): Bad Login/Password") {
+		t.Errorf("a refusal must be an error that says why, not an empty week: %v", err)
+	}
+}
+
+func TestAScanListWithNothingReadableIsAnError(t *testing.T) {
+	moved := strings.NewReplacer("LAUNCH_DATETIME", "LAUNCHED").Replace(scanListXML)
+	if _, err := ParseScanList([]byte(moved)); err == nil || !strings.Contains(err.Error(), "layout has changed") {
+		t.Errorf("err = %v", err)
+	}
+	empty := `<SCAN_LIST_OUTPUT><RESPONSE></RESPONSE></SCAN_LIST_OUTPUT>`
+	if s, err := ParseScanList([]byte(empty)); err != nil || len(s) != 0 {
+		t.Errorf("a week with no scans is not an error: %v, %v", s, err)
 	}
 }
 
@@ -69,7 +80,7 @@ func TestFetchScansAsksForTheWindowAndTheAssetGroups(t *testing.T) {
 	since := time.Date(2026, 11, 9, 13, 0, 0, 0, time.UTC)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.URL.Path != "/api/2.0/fo/scan/" || q.Get("action") != "list" || q.Get("show_ags") != "1" ||
+		if r.URL.Path != "/api/3.0/fo/scan/" || q.Get("action") != "list" || q.Get("show_ags") != "1" ||
 			q.Get("launched_after_datetime") != "2026-11-09T13:00:00Z" {
 			t.Errorf("unexpected request %s", r.URL)
 		}

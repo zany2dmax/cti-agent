@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/zany2dmax/cti-agent/internal/httpx"
 	"github.com/zany2dmax/cti-agent/internal/qualysrl"
+	"github.com/zany2dmax/cti-agent/internal/qualysxml"
 )
 
 // # THE SCAN LIST COMES FROM QUALYS, THE NOTICES ARE DETAIL
@@ -32,6 +34,10 @@ import (
 // report says its notice did not arrive. If the list cannot be read, the lane
 // falls back to the notices alone and says so.
 
+// scanListPath is the scan list's API version 3.0. Qualys ended 2.0 in December
+// 2026: its API life cycle page says which version replaces which, and when.
+const scanListPath = "/api/3.0/fo/scan/"
+
 type xmlScanList struct {
 	XMLName xml.Name `xml:"SCAN_LIST_OUTPUT"`
 	Scans   []struct {
@@ -44,9 +50,6 @@ type xmlScanList struct {
 		State    string   `xml:"STATUS>STATE"`
 		Groups   []string `xml:"ASSET_GROUP_TITLE_LIST>ASSET_GROUP_TITLE"`
 	} `xml:"RESPONSE>SCAN_LIST>SCAN"`
-	Warning string `xml:"RESPONSE>WARNING>TEXT"`
-	Error   string `xml:"RESPONSE>TEXT"`
-	Code    string `xml:"RESPONSE>CODE"`
 }
 
 // ParseScanList reads the scan list API's XML. A truncation warning is an
@@ -54,15 +57,8 @@ type xmlScanList struct {
 // and report the rest as missing.
 func ParseScanList(body []byte) ([]Scan, error) {
 	var x xmlScanList
-	if err := xml.Unmarshal(body, &x); err != nil {
-		return nil, fmt.Errorf("the scan list did not parse: %w", err)
-	}
-	if x.Code != "" || x.Error != "" {
-		return nil, fmt.Errorf("qualys refused the scan list (%s): %s", x.Code, strings.TrimSpace(x.Error))
-	}
-	if strings.TrimSpace(x.Warning) != "" {
-		return nil, fmt.Errorf("qualys truncated the scan list (%s) - refusing to use a partial list",
-			strings.TrimSpace(x.Warning))
+	if err := qualysxml.Decode(body, &x, "scan list"); err != nil {
+		return nil, err
 	}
 	var out []Scan
 	for _, s := range x.Scans {
@@ -85,6 +81,12 @@ func ParseScanList(body []byte) ([]Scan, error) {
 		}
 		out = append(out, sc)
 	}
+	// A new API version that moved a field would decode as blanks and report a
+	// week of nameless, undated scans. No scan with a title and a launch time
+	// means the layout is not the one read here.
+	if len(out) > 0 && !slices.ContainsFunc(out, func(s Scan) bool { return s.Title != "" && !s.Start.IsZero() }) {
+		return nil, fmt.Errorf("the scan list has %d scan(s) and none has a readable title and launch time - its layout has changed", len(out))
+	}
 	return out, nil
 }
 
@@ -104,7 +106,7 @@ func FetchScans(ctx context.Context, baseURL, username, password string, since t
 	q.Set("show_ags", "1")
 	q.Set("show_op", "0")
 	q.Set("show_status", "1")
-	body, err := qualysGet(ctx, baseURL, username, password, "/api/2.0/fo/scan/", q, "scan list")
+	body, err := qualysGet(ctx, baseURL, username, password, scanListPath, q, "scan list")
 	if err != nil {
 		return nil, err
 	}

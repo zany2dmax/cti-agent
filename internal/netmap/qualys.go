@@ -12,6 +12,7 @@ import (
 
 	"github.com/zany2dmax/cti-agent/internal/httpx"
 	"github.com/zany2dmax/cti-agent/internal/qualysrl"
+	"github.com/zany2dmax/cti-agent/internal/qualysxml"
 )
 
 type xmlGroupList struct {
@@ -22,9 +23,6 @@ type xmlGroupList struct {
 		IPs   []string `xml:"IP_SET>IP"`
 		Rng   []string `xml:"IP_SET>IP_RANGE"`
 	} `xml:"RESPONSE>ASSET_GROUP_LIST>ASSET_GROUP"`
-	Warning string `xml:"RESPONSE>WARNING>TEXT"`
-	Error   string `xml:"RESPONSE>TEXT"`
-	Code    string `xml:"RESPONSE>CODE"`
 }
 
 // ParseGroups reads the asset-group list API's XML into Groups. A truncation
@@ -33,15 +31,8 @@ type xmlGroupList struct {
 // returned.
 func ParseGroups(body []byte) ([]Group, error) {
 	var x xmlGroupList
-	if err := xml.Unmarshal(body, &x); err != nil {
-		return nil, fmt.Errorf("the asset group list did not parse: %w", err)
-	}
-	if x.Code != "" || x.Error != "" {
-		return nil, fmt.Errorf("qualys refused the asset group list (%s): %s", x.Code, strings.TrimSpace(x.Error))
-	}
-	if strings.TrimSpace(x.Warning) != "" {
-		return nil, fmt.Errorf("qualys truncated the asset group list (%s) - refusing to use a partial list",
-			strings.TrimSpace(x.Warning))
+	if err := qualysxml.Decode(body, &x, "asset group list"); err != nil {
+		return nil, err
 	}
 	var out []Group
 	for _, g := range x.Groups {

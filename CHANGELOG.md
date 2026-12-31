@@ -74,6 +74,28 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **The VM scan report reads Qualys's scan list and scan schedules again.**
+  Qualys refused both calls on 2026-12-31. Its API life cycle page gives
+  December 2026 as end of life for the versions the lane used, so the scan
+  list moves from 2.0 to 3.0 and the schedules from 2.0 to 5.0. Without them
+  the report fell back to the results emails alone and could not tell which
+  scheduled scans never ran.
+- **A Qualys refusal says why.** Qualys sends some refusals with HTTP 200 and a
+  different root element, and the scan list, scan schedule and Asset Group
+  calls reported those as "did not parse", hiding the code and message. They
+  now print both.
+- **A retirement notice is not a truncated list.** Those three calls rejected a
+  list carrying any warning. A notice that the API version is being retired is
+  now logged and the list is used; any other warning is still refused.
+- **A changed layout is an error, not a blank report.** If no scan in the list
+  has a readable title and launch time, or no schedule a readable title and
+  active flag, the call fails and says so. `cti-vmscan --check` also counts the
+  scans that name their Asset Groups.
+
 ## 2.3.0 — 2026-12-30
 
 ### Added

@@ -683,7 +683,26 @@ download and takes a few minutes.
 the ticket's How to fix section. If that read fails, the ticket says the fix
 records could not be read and is filed anyway, with its hosts and counts.
 
-### The API version, and the guard around it
+### The API versions in use
+
+Qualys retires API versions one endpoint at a time. From its [API life cycle
+page](https://docs.qualys.com/en/vm/qweb-all-api/get_started/api_versioning_standards.htm),
+read 2026-12-31:
+
+| Call | Version used | End of life |
+|---|---|---|
+| Scan list (`/fo/scan/`) | 3.0 | none listed (2.0: December 2026) |
+| Scan schedules (`/fo/schedule/scan/`) | 5.0 | none listed (2.0 to 4.0: December 2026) |
+| Host Detection (`/fo/asset/host/vm/detection/`) | 4.0 | June 2027; 6.0 replaces it |
+| KnowledgeBase (`/fo/knowledge_base/vuln/`) | 4.0 | none listed |
+| Asset Groups (`/fo/asset/group/`) | 2.0 | not on the page |
+
+A retired version answers with a refusal. `cti-vmscan --check` tests the scan
+list, the schedules and the Asset Groups, and prints the code and message
+Qualys gave. If Qualys announces a retirement in one of those three responses,
+the run logs it as `[qualys] notice on the ...` and carries on.
+
+### The KnowledgeBase version, and the guard around it
 
 The KnowledgeBase calls use `/api/4.0/`. The `/api/2.0/` path reached
 End-of-Service in September 2026 with EOL 91 days out; Host Detection was
