@@ -354,7 +354,7 @@ func appscanOne(ctx context.Context, c *jira.Client, cfg config.Config, t appsca
 			IssueType:   cfg.JiraIssueType,
 			Summary:     appscanSummary(t),
 			Description: appscanBody(t, now) + priorNote(prior) + reportNote(hasRep, repName),
-			Labels:      []string{"cti-agent", appscanLabel, label},
+			Labels:      []string{"cti-agent", appscanLabel, label, jira.RemediationLabel},
 		}
 		tier, _ := appscanTier(t)
 		req.Priority = prio.Name(tier)

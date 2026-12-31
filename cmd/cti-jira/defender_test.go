@@ -214,7 +214,8 @@ func TestDefenderTicketLifecycle(t *testing.T) {
 		t.Fatal("the KEV path was not filed URGENT")
 	}
 	labels := urgent["labels"].([]any)
-	if !containsAny(labels, defenderUrgentLabel) || !containsAny(labels, "cti-defender-"+defPathA) || !containsAny(labels, "cti-agent") {
+	if !containsAny(labels, defenderUrgentLabel) || !containsAny(labels, "cti-defender-"+defPathA) || !containsAny(labels, "cti-agent") ||
+		!containsAny(labels, jira.RemediationLabel) {
 		t.Errorf("labels %v", labels)
 	}
 	desc := urgent["description"].(string)

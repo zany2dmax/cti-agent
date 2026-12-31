@@ -153,7 +153,7 @@ func doDomainsActions(ctx context.Context, c *jira.Client, cfg config.Config,
 			IssueType:   cfg.DomainsIssueType(),
 			Summary:     domainsSummary(af, now),
 			Description: domainsBody(af, now),
-			Labels:      []string{"cti-agent", domainsLabel},
+			Labels:      []string{"cti-agent", domainsLabel, jira.RemediationLabel},
 			Priority:    prio.Name(domainsTier),
 		})
 		var cont *jira.ContinuationError

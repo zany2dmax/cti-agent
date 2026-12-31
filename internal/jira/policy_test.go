@@ -279,6 +279,8 @@ func TestLabelsCarryTheFiltersAHumanWants(t *testing.T) {
 	want := map[string]bool{
 		"cti-cve-2026-85880": false, "cti-agent": false,
 		"cisa-kev": false, "sev5": false,
+		// Spelled out: IT's queue filters on this exact text.
+		"Security-Remediation": false,
 	}
 	for _, l := range got {
 		if _, ok := want[l]; ok {

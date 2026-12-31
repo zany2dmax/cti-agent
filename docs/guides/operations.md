@@ -295,6 +295,14 @@ The list comes from the `held` array in the `-tickets.json` beside the enriched
 file, which only a `--for-real` run writes. A CVE is listed every day until
 someone approves it or the scanner stops finding it.
 
+### Which queue the help desk sees them in
+
+Every new ticket that asks someone to fix a security weakness carries the label
+`Security-Remediation`: CVE, AppSec, Defender and domains lock-down tickets. The
+help desk filters a queue on it, so those tickets skip triage. Supplier reviews,
+the network spreadsheet ticket and test tickets do not carry it. The fleet sets
+the label only when it files a ticket, so removing it by hand sticks.
+
 ### What happens on the runs after the first
 
 The ticket is found by its `cti-<cve>` label and **updated in place** — the

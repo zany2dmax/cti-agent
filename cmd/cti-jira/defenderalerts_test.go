@@ -100,7 +100,8 @@ func TestDefenderAlertLifecycle(t *testing.T) {
 		t.Errorf("summary %q", s)
 	}
 	labels := f["labels"].([]any)
-	if !containsAny(labels, "cti-defender-alert-"+defGroup) || !containsAny(labels, defenderUrgentLabel) {
+	if !containsAny(labels, "cti-defender-alert-"+defGroup) || !containsAny(labels, defenderUrgentLabel) ||
+		!containsAny(labels, jira.RemediationLabel) {
 		t.Errorf("labels %v", labels)
 	}
 	if d := f["description"].(string); !strings.Contains(d, "Use parameterized queries.") || !strings.Contains(d, `\*possible\*`) {

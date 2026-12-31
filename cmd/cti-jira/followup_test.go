@@ -606,6 +606,9 @@ func TestATestTicketDoesNotCarryTheLabelTheFollowUpSelectsOn(t *testing.T) {
 		if l == "cti-agent" {
 			t.Fatal("a new test ticket would be picked up by the follow-up as a real one")
 		}
+		if l == jira.RemediationLabel {
+			t.Fatal("a test ticket would land in the help desk's remediation queue")
+		}
 	}
 }
 

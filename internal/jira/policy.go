@@ -110,6 +110,13 @@ type Finding struct {
 // UnverifiedSourceLabel marks a ticket whose CVE no trusted sender mentioned.
 const UnverifiedSourceLabel = "cti-unverified-source"
 
+// RemediationLabel puts a ticket in the help desk's security remediation
+// queue, past their triage. IT chose the name and their queue filters on it,
+// so the case matters. It goes on every ticket that asks someone to fix a
+// security weakness: CVE, AppSec, Defender and domains lock-down. It does not
+// go on supplier reviews, the network spreadsheet corrections or test tickets.
+const RemediationLabel = "Security-Remediation"
+
 // Count is the number to print. Always this, never len(f.Hosts).
 func (f Finding) Count() int {
 	if f.HostCount > 0 {
@@ -162,7 +169,7 @@ func Labels(f Finding) []string {
 	if f.UnverifiedSource {
 		out = append(out, UnverifiedSourceLabel)
 	}
-	return out
+	return append(out, RemediationLabel)
 }
 
 // WHICH TICKETS ARE THE FLEET'S

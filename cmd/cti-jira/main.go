@@ -415,11 +415,12 @@ func doCheck(ctx context.Context, c *jira.Client, cfg config.Config) int {
 const testCVE = "CVE-1900-00000"
 
 // testLabels marks a test ticket WITHOUT the cti-agent label the follow-up
-// selects on, so it is never mistaken for one of the fleet's real tickets.
+// selects on, so it is never mistaken for one of the fleet's real tickets, and
+// without the label that puts a ticket in the help desk's remediation queue.
 func testLabels(f jira.Finding) []string {
 	out := []string{"cti-agent-test"}
 	for _, l := range jira.Labels(f) {
-		if l != "cti-agent" {
+		if l != "cti-agent" && l != jira.RemediationLabel {
 			out = append(out, l)
 		}
 	}
@@ -465,7 +466,7 @@ func doTestTicket(ctx context.Context, c *jira.Client, cfg config.Config, forRea
 			"issue_type":  cfg.JiraIssueType,
 			"priority":    prio.Name(tier),
 			"summary":     summary,
-			"labels":      jira.Labels(f),
+			"labels":      testLabels(f),
 			"find_jql":    jira.FindJQL(cfg.JiraProjectKey, f.CVE),
 			"attachment":  csvName,
 			"description": desc,

@@ -232,7 +232,7 @@ func TestAnApplicationTicketIsFiledAssignedAndCarriesTheFix(t *testing.T) {
 			t.Errorf("description missing %q:\n%s", want, desc)
 		}
 	}
-	if !strings.Contains(f["labels"].([]any)[2].(string), "cti-appscan-101") {
+	if l := f["labels"].([]any); !containsAny(l, "cti-appscan-101") || !containsAny(l, jira.RemediationLabel) {
 		t.Errorf("labels %v", f["labels"])
 	}
 }

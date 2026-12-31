@@ -88,13 +88,20 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
   the standard library, and `cti-mailer` sends a `.pdf` as `application/pdf`.
   A PDF that cannot be made, or would make the email too large, is left out
   with a warning in the log; the email still goes.
+- **Remediation tickets carry the label `Security-Remediation`.** The help desk
+  filters a queue on it, so these tickets skip triage. It goes on every new CVE,
+  AppSec, Defender (attack path and alert) and domains lock-down ticket. It does
+  not go on supplier reviews, the network spreadsheet ticket or test tickets.
+  The labels already on those tickets are unchanged.
 
 ### Fixed
 
 - **Apostrophes in the assessment email's notes on the top list.** The lines
   under the list were escaped twice, so "It's" could show as `It&#39;s`.
 
-**Upgrade:** rerun the installer. There is no setting to change.
+**Upgrade:** rerun the installer. There is no setting to change. Tickets already
+open do not get `Security-Remediation` from the fleet: add it to them once with
+a bulk change in Jira.
 
 ## 2.3.1 — 2026-12-31
 

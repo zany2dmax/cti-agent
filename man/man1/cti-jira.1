@@ -127,6 +127,14 @@ Every fleet ticket carries the label
 and the search for it is scoped to the project but not to status, so a
 closed ticket still counts as filed and is never duplicated.
 .TP
+.B Remediation tickets skip help desk triage
+Every new CVE, AppSec, Defender and domains lock-down ticket also carries the
+label
+.BR Security\-Remediation ,
+which the help desk's security remediation queue filters on. Supplier reviews,
+the network spreadsheet ticket and test tickets do not carry it. The fleet
+sets it when it files a ticket and never adds it to one already open.
+.TP
 .B An unverified source is labelled, not held
 A CVE that no trusted sender mentioned (only mail from other senders did)
 is still filed when the scanner confirms it, but its ticket carries the label

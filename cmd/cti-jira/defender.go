@@ -188,7 +188,7 @@ func doDefenderPaths(ctx context.Context, c *jira.Client, cfg config.Config,
 		st := defenderTicketState{Hash: hash, PostedAt: now.UTC()}
 		switch plan {
 		case defCreate:
-			labels := []string{"cti-agent", defenderLabel, label}
+			labels := []string{"cti-agent", defenderLabel, label, jira.RemediationLabel}
 			if tp.Urgent {
 				labels = append(labels, defenderUrgentLabel)
 			}

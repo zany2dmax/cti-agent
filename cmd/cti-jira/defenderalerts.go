@@ -208,7 +208,8 @@ func doDefenderAlerts(ctx context.Context, c *jira.Client, cfg config.Config,
 			res, err := c.CreateIssue(ctx, jira.IssueRequest{
 				ProjectKey: project, IssueType: cfg.DefenderIssueType(),
 				Summary: defenderAlertSummary(*g), Description: defenderAlertBody(*g, now),
-				Labels:   []string{"cti-agent", defenderLabel, defenderUrgentLabel, defenderAlertLabel, label},
+				Labels: []string{"cti-agent", defenderLabel, defenderUrgentLabel, defenderAlertLabel, label,
+					jira.RemediationLabel},
 				Priority: prio.Name(jira.TierCritical),
 			})
 			var cont *jira.ContinuationError
