@@ -190,7 +190,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **15** lane manifests, plus advisory triage | **32** purpose-built Go commands |
 | **43** releases in **13 weeks** (1.0 on 2 October 2026) | **~2,750** automated tests |
 | **0** third-party dependencies | **59** man pages |
-| **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
+| **13** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
 
 ---
@@ -219,7 +219,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.2.0** | 22 Dec | **Cloud attack paths and fix steps:** the Defender for Cloud lane; indicators re-checked every 4 hours; CVE tickets name only detected QIDs and say how to fix them; Jira priority follows the finding; four PrimeSec fixes |
 | **2.3.0** | 30 Dec | **The assessment on one page, and cloud alerts:** the compromise-assessment lane, checked against CrowdStrike, with a top 10 chosen by AI and checked by code; Defender for Cloud security alerts every 15 minutes; a secret scan on every push |
 | **2.3.1** | 31 Dec | The VM scan report moved to Qualys's current scan APIs after the old versions were retired; a Qualys refusal now says why |
-| **2.4.0** | 1 Jan 2027 | **The assessment becomes tickets:** one Jira ticket per action on its top 10, and the brief as a PDF; remediation tickets go straight to the help desk's own queue; a TLS grade for every website; fixes from a security review of everything since 2.0 |
+| **2.4.0** | 1 Jan 2027 | **The assessment becomes tickets:** one Jira ticket per action on its top 10, and the brief as a PDF; remediation tickets go straight to the help desk's own queue; a TLS grade for every website; indicator sightings that say what they are; fixes from a security review of everything since 2.0 |
 
 ---
 

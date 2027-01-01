@@ -74,54 +74,13 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
-## Unreleased
-
-**Don't rely on "not seen" in any advisory report before 2026-12-30.** Falcon
-indicator lookups read zero hosts for everything until then (below).
-
-To do after the upgrade: set `TRIAGE_CANARY` in `fleet.d/digest.env` to a domain
-your computers contact every day, such as `login.microsoftonline.com`.
-
-### Added
-
-- **A known-positive check on every Falcon indicator run.** Triage and
-  `run-iocrecheck` first look up `TRIAGE_CANARY`. If Falcon says nobody
-  contacted it, the re-check fails and alerts, and triage reports its
-  lookups as failed instead of "not seen". Unset, each run warns that it can't
-  tell. `cti-falcon --recheck --canary DOMAIN` is the flag behind it.
-- **A sighting says what the advisory calls it.** The alert email and the
-  brief show the advisory's own words for the indicator, such as the heading
-  over the list it was in. The judge still never sees the advisory's text.
-- **The judge also asks whether our people could meet the threat**, not only
-  whether we run the software. A hacked shop checkout is `possible` even
-  though no inventory will ever list it.
-- A check-in eval scenario, `sighting-not-noise`.
-
-### Changed
-
-- **The re-check sorts its sightings.** Our own addresses and very busy sites
-  (100 hosts or more at the first look) are listed once in the brief and not
-  alerted. Everything else is alerted, and each one is named for as long as the
-  email has room, not only the first three.
-- **The orchestrator may not dismiss sightings as a batch.** It says what each
-  one is, or "not explained", and leaves it open until the operator answers.
-  In December it called a mixed batch noise; five of the fourteen were card
-  skimmers on shopping sites employees had used.
-- A count at Falcon's limit reads "100 or more", not "100".
-- The re-check also looks up indicators that triage couldn't (a failed lookup,
-  or over its limit).
-
-### Fixed
-
-- **Falcon indicator lookups read zero hosts for every indicator.** The answer
-  lists the hosts and gives no total, and the code read only the total. The fix
-  shipped in 2.3.0, without a note, as part of another change. It is now
-  tested on its own.
-
 ## 2.4.0 — 2027-01-01
 
-A minor release: new settings and flags, all off or unchanged until you set
-them, and the fixes from a security review of everything added since 2.0.
+A minor release: new settings and flags, off until you set them; indicator
+sightings sorted and explained; and the fixes from a security review of everything added since 2.0.
+
+**Don't rely on "not seen" in any advisory report before 2026-12-30.** Falcon
+indicator lookups read zero hosts for everything until then (see Fixed).
 
 ### Added
 
@@ -174,6 +133,32 @@ them, and the fixes from a security review of everything added since 2.0.
   `cti-appscan --ssllabs-grade`, `--ssllabs-register` (with `--ssllabs-first`,
   `--ssllabs-last`, `--ssllabs-org`), `--ssllabs-check`, and `--dry-run` /
   `--for-real` for the first two. New package `internal/ssllabs`.
+- **A known-positive check on every Falcon indicator run.** Triage and
+  `run-iocrecheck` first look up `TRIAGE_CANARY`. If Falcon says nobody
+  contacted it, the re-check fails and alerts, and triage reports its
+  lookups as failed instead of "not seen". Unset, each run warns that it can't
+  tell. `cti-falcon --recheck --canary DOMAIN` is the flag behind it.
+- **A sighting says what the advisory calls it.** The alert email and the
+  brief show the advisory's own words for the indicator, such as the heading
+  over the list it was in. The judge still never sees the advisory's text.
+- **The judge also asks whether our people could meet the threat**, not only
+  whether we run the software. A hacked shop checkout is `possible` even
+  though no inventory will ever list it.
+- A check-in eval scenario, `sighting-not-noise`.
+
+### Changed
+
+- **The re-check sorts its sightings.** Our own addresses and very busy sites
+  (100 hosts or more at the first look) are listed once in the brief and not
+  alerted. Everything else is alerted, and each one is named for as long as the
+  email has room, not only the first three.
+- **The orchestrator may not dismiss sightings as a batch.** It says what each
+  one is, or "not explained", and leaves it open until the operator answers.
+  In December it called a mixed batch noise; five of the fourteen were card
+  skimmers on shopping sites employees had used.
+- A count at Falcon's limit reads "100 or more", not "100".
+- The re-check also looks up indicators that triage couldn't (a failed lookup,
+  or over its limit).
 
 ### Security
 
@@ -214,6 +199,10 @@ From a security review of everything added since 2.0.
 
 ### Fixed
 
+- **Falcon indicator lookups read zero hosts for every indicator.** The answer
+  lists the hosts and gives no total, and the code read only the total. The fix
+  shipped in 2.3.0, without a note, as part of another change. It is now
+  tested on its own.
 - **A wrong `QUALYS_TAG_IDS` no longer tells IT to close every ticket.** When five
   or more re-checked tickets had hosts and none has any under the tag scope,
   the follow-up changes no ticket, `cti-jira` exits 3 and `run-digest` emails
@@ -237,7 +226,12 @@ From a security review of everything added since 2.0.
 - **Apostrophes in the assessment email's notes on the top list.** The lines
   under the list were escaped twice, so "It's" could show as `It&#39;s`.
 
-**Upgrade:** rerun the installer. Assessment tickets are off until you turn them
+**Upgrade:** rerun the installer. Then, if you use advisory triage, set
+`TRIAGE_CANARY` in `/etc/cti-agent/fleet.d/digest.env` to a domain your computers
+contact every day, such as `login.microsoftonline.com`, and try
+`sudo cti-agent run-iocrecheck --dry-run`.
+
+Assessment tickets are off until you turn them
 on: read the tickets in `sudo cti-agent run-assess --to-dev` with
 `ASSESS_TICKETS=1` in `/etc/cti-agent/fleet.d/assess.env`, which files nothing.
 The next real run then files them. A deck already mailed gets no tickets until

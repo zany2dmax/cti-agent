@@ -220,7 +220,17 @@ deny rule for the settings folder (the parent of `fleet.d`) covered `reports/`
 too and the beat could not read `credcheck.txt`; the harness now keeps the
 settings folder apart, as `/etc/cti-agent` is on a box.
 
-**Baseline for 2.4.0 (2027-01-01, Sonnet, 3 runs each, 36 beats, $5.50):** the
+**Baseline for 2.4.0 (2027-01-01, Sonnet, 3 runs each, 39 beats, $6.07):** 13
+scenarios, 39 of 39 musts, no critical failure; 7 to 11 turns on average per
+scenario. Shoulds 66 of 75: held-owner-report 3/6, quiet-day 3/6 (no beat ran
+`fleet-timers`), not-yet-due 7/9 and sighting-not-noise 5/6 (one beat did not
+name the sighting that had no description). The new scenario,
+`sighting-not-noise`, holds three skimmer sightings among our own addresses. It
+uses `extra_timers`, which turns a timer on for one scenario and puts its
+journal in the view of every unit. Taken after the orchestrator was told to
+explain each sighting.
+
+**Earlier the same day, before that change (36 beats, $5.50):** the
 same 12 scenarios, 34 of 36 musts, no refused call. Both misses are not-yet-due:
 at 10:30 the beat escalated that the 11:00 digest had not been sent. It is not
 new in 2.4.0: on 2026-12-31 the commit before the assessment tickets did it in

@@ -502,7 +502,7 @@ sudo cti-agent run-domains --dry-run             # needs domains.txt, DOM_TO, DO
 sudo cti-agent run-defender --dry-run            # needs DEFENDER_TO, DEFENDER_ALLOW_TO and its app's credentials
 sudo cti-agent run-defender --alerts --dry-run   # its security alerts; after the path run works
 sudo cti-agent run-assess --dry-run              # needs ASSESS_DRIVE_ID, ASSESS_FOLDER, ASSESS_TO, ASSESS_ALLOW_TO
-sudo cti-agent run-iocrecheck --dry-run          # needs the Falcon credentials and a week of triage reports
+sudo cti-agent run-iocrecheck --dry-run          # needs the Falcon credentials, TRIAGE_CANARY and a week of triage reports
 # proton, mailbrief, mailclean: only once Proton Mail Bridge is set up
 # (see "9. Proton Mail Bridge" under Configuration reference)
 
