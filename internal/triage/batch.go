@@ -54,6 +54,9 @@ type Advisory struct {
 	Why       string    `json:"why"`            // why ingest picked it: the sender, or what it holds
 	Body      string    `json:"body"`
 	Truncated bool      `json:"body_truncated,omitempty"`
+	// Notes is what ingest could not read of it (an attachment), for the
+	// brief to print with the result.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // AdvisoryInput is what ingest hands triage.
@@ -102,6 +105,8 @@ const (
 	maxAdvisorySubjectLen = 1000
 	maxAdvisorySenderLen  = 255
 	maxAdvisoryWhyLen     = 500
+	maxAdvisoryNotes      = 10
+	maxAdvisoryNoteLen    = 400
 	maxResultFieldLen     = 2000
 )
 
@@ -132,6 +137,11 @@ func checkAdvisory(a Advisory, now time.Time) (Advisory, error) {
 	a.Subject = cleanLine(a.Subject, maxAdvisorySubjectLen)
 	a.Sender = cleanLine(a.Sender, maxAdvisorySenderLen)
 	a.Why = cleanLine(a.Why, maxAdvisoryWhyLen)
+	var notes []string
+	for _, n := range a.Notes[:min(len(a.Notes), maxAdvisoryNotes)] {
+		notes = append(notes, cleanLine(n, maxAdvisoryNoteLen))
+	}
+	a.Notes = notes
 	if strings.ContainsRune(a.Body, 0) {
 		a.Body = strings.ReplaceAll(a.Body, "\x00", "")
 	}

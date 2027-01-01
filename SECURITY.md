@@ -1518,6 +1518,22 @@ response body, which on a token call could echo the request. `--check` prints
 counts at most and revokes its token on exit. Advisory triage calls this from
 deterministic Go only (`cti-triage`). No model is ever given the token.
 
+**PDFs on advisory mail** (`cmd/cti-agent/attachments.go`,
+`internal/pdftext`). The digest's ingest opens a PDF only when the message is
+from a `TRIAGE_SENDERS` sender the receiving server authenticated, and never
+for the scanner's mail. Nobody else's attachments are listed or fetched,
+because the same mailbox gets tax forms, bank details and invoices. The reader
+is our own, in Go with the standard library: it takes text out and does nothing
+else, so no script runs, no link is followed, no embedded file or font program
+is opened. It refuses encrypted files, and bounds the file (10 MB), what it
+unpacks to (64 MB), objects, nesting, pages and text (128 KB), so a small file
+can't become a large one. It's fuzzed, and a parser bug costs that one
+attachment, not the digest. Invisible and direction-changing characters are
+dropped. The text then goes the way of the mail's own: inside the untrusted
+fences, to a model with no tools, with every claim checked. A PDF can still
+hold text a person wouldn't see, as an email can; what it can gain is a wrong
+line in the brief.
+
 `cti-falcon --recheck` is the indicator re-check: every 4 hours
 `run-iocrecheck` looks the indicators of the last `TRIAGE_RECHECK_DAYS` days
 of triage reports (default 30) up in Falcon again, with the same read-only

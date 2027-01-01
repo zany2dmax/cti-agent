@@ -329,6 +329,14 @@ What the daily does with it:
    results), though it's full of host names and IPs: ingest logs how many
    it left out. A Qualys address listed on `TRIAGE_SENDERS` by name is the
    one exception.
+
+   **PDF attachments** are read too, but only on mail from an authenticated
+   `TRIAGE_SENDERS` sender: some of them put the whole report in the PDF. The
+   text joins the message, so its CVEs reach the CVE report as well. At most 3
+   PDFs of 10 MB a message and 40 a run. A file that wasn't read (not a PDF,
+   encrypted, a scanned picture of text) is named in a `Note:` under the
+   advisory: open that one yourself. To see what the fleet reads in a PDF:
+   `sudo cti-agent cti-triage --show-input --message report.pdf`.
 2. **Step 2c** runs `cti-triage --batch` on it. The reader lists each
    message's items and their CVEs. Items naming a CVE are left to the CVE
    report and listed as such. The rest go through Falcon and the judge. A message where the reader finds

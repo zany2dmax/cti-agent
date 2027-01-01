@@ -58,6 +58,7 @@ import (
 	"github.com/zany2dmax/cti-agent/internal/falcon"
 	"github.com/zany2dmax/cti-agent/internal/fleetenv"
 	"github.com/zany2dmax/cti-agent/internal/layout"
+	"github.com/zany2dmax/cti-agent/internal/pdftext"
 	"github.com/zany2dmax/cti-agent/internal/safelog"
 	"github.com/zany2dmax/cti-agent/internal/triage"
 )
@@ -98,7 +99,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	showInput := fs.Bool("show-input", false, "print what the reader would be shown; no model call, no lookups")
 	read := fs.Bool("read", false, "run the reader and print its answer, checked against the advisory")
 	facts := fs.Bool("facts", false, "run the reader, then look its answer up in Falcon: the fact sheet")
-	message := fs.String("message", "", "the advisory: a text file holding its body")
+	message := fs.String("message", "", "the advisory: a text file holding its body, or a PDF report")
 	subject := fs.String("subject", "", "the advisory's subject line, if known")
 	sender := fs.String("sender", "", "the advisory's sender, if known")
 	judge := fs.Bool("judge", false, "run the reader, the lookups and then the judge: checked verdicts")
@@ -145,7 +146,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	body, err := readCapped(*message, maxMessage)
+	body, err := readMessage(*message)
 	if err != nil {
 		logf("error  : --message: %v", err)
 		return exitErr
@@ -429,6 +430,22 @@ func readBytesCapped(path string, max int64) ([]byte, error) {
 		return nil, fmt.Errorf("larger than %d bytes", max)
 	}
 	return b, nil
+}
+
+// readMessage reads the advisory: text, or a PDF, read as ingest reads one.
+func readMessage(path string) (string, error) {
+	b, err := readBytesCapped(path, pdftext.MaxFile)
+	if err != nil {
+		return "", err
+	}
+	if !pdftext.IsPDF(b) {
+		return readCapped(path, maxMessage)
+	}
+	res, err := pdftext.Text(b)
+	if err != nil {
+		return "", err
+	}
+	return res.Text, nil
 }
 
 func readCapped(path string, max int64) (string, error) {

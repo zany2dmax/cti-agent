@@ -65,13 +65,17 @@ func TestCompareVersions(t *testing.T) {
 
 func TestIndicatorsAreRefangedAndLinksOnlyWhenDefanged(t *testing.T) {
 	body := "C2 at evil[.]example and 203.0.113.9; payload sha256 " + strings.Repeat("a", 64) +
-		". See hxxps://drop[.]example/x and https://www.microsoft.com/advisory"
+		". See hxxps://drop[.]example/x and https://www.microsoft.com/advisory" +
+		"\nIt fetches b[.]php and run[.]ps1"
 	ex := Extract(body)
 	got := strings.Join(indicators(body, ex), " ")
 	for _, want := range []string{"evil.example", "203.0.113.9", strings.Repeat("a", 64), "drop.example"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("indicators %q missing %q", got, want)
 		}
+	}
+	if strings.Contains(got, "b.php") || strings.Contains(got, "run.ps1") {
+		t.Errorf("a file name was treated as a domain: %q", got)
 	}
 	if strings.Contains(got, "microsoft.com") {
 		t.Errorf("an ordinary reference link was treated as an indicator: %q", got)

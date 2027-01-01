@@ -48,7 +48,7 @@ func runBatch(inPath, outPath string, perItem, whole time.Duration, logf func(st
 		Gaps: refusedGap(in.Refused)}
 	msgs := triage.Order(in.Messages)
 	result := func(a triage.Advisory) triage.AdvisoryResult {
-		return triage.AdvisoryResult{MessageID: a.ID, Subject: a.Subject, Sender: a.Sender, Received: a.Received, Trusted: a.Trusted, Why: a.Why}
+		return triage.AdvisoryResult{MessageID: a.ID, Subject: a.Subject, Sender: a.Sender, Received: a.Received, Trusted: a.Trusted, Why: a.Why, Problems: a.Notes}
 	}
 	finish := func(code int) int {
 		if err := triage.WriteAdvisoryReport(outPath, rep); err != nil {
@@ -103,6 +103,8 @@ func runBatch(inPath, outPath string, perItem, whole time.Duration, logf func(st
 		ctx, cancel := context.WithTimeout(batchCtx, perItem)
 		v, problems, cveItems, notIntel, checked, u := triageOne(ctx, src, a, readerInstr, logf)
 		cancel()
+		// What ingest could not read comes first: the brief prints the first few.
+		problems = append(append([]string(nil), a.Notes...), problems...)
 		r.Verdicts, r.Problems, r.CVEItems, r.NotIntel, r.Checked = &v, problems, cveItems, notIntel, checked
 		rep.Triaged++
 		rep.CostUSD += u.CostUSD

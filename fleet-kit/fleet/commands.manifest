@@ -260,7 +260,7 @@ flag: --facts-file STRING | with --judge or --show-judge-input: a saved fact she
 flag: --json | print the result as JSON
 flag: --judge | run the reader, the lookups and then the judge: checked verdicts
 flag: --judgement-file STRING | with --judge: a saved judge answer to check instead of a model call
-flag: --message STRING | the advisory: a text file holding its body
+flag: --message STRING | the advisory: a text file holding its body, or a PDF report
 flag: --out STRING | with --batch: where to write the report (cti-advisories/1)
 flag: --read | run the reader and print its answer, checked against the advisory
 flag: --sender STRING | the advisory's sender, if known

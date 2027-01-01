@@ -136,6 +136,9 @@ func main() {
 	unverifiedIntel := 0
 	scannerMail := 0 // Qualys notices kept out of triage, logged below
 	intel := triageSenders(cfg.MailboxFeedSenders)
+	pdfs := &attachmentReader{src: graphClient, mailbox: cfg.GraphMailbox, intel: intel}
+	attCtx, attCancel := context.WithTimeout(ctx, attachmentBudget)
+	defer attCancel()
 	for _, msg := range messages {
 		// Never read our own report back in.
 		//
@@ -167,6 +170,20 @@ func main() {
 		if _, skip := cfg.SkipsSubject(msg.Subject); skip {
 			skippedSubjects = append(skippedSubjects, safelog.Line(msg.Subject))
 			continue
+		}
+
+		// The report may be in a PDF. Its text joins the message here, before
+		// anything is extracted: triage leaves CVEs to the digest, so a CVE
+		// only the PDF names has to be found by both.
+		var attNotes []string
+		if pdfs.wants(msg) {
+			var att string
+			att, attNotes = pdfs.read(attCtx, msg)
+			msg.BodyText += att
+			log.Printf("attachments: %d characters of PDF text read from: %s", len(att), safelog.Line(msg.Subject))
+			for _, n := range attNotes {
+				log.Printf("attachments: %s", safelog.Line(n))
+			}
 		}
 
 		text := msg.Subject + "\n" + msg.BodyText
@@ -216,8 +233,10 @@ func main() {
 		if *advisoriesOut != "" {
 			switch save, listed, skip := triagePick(msg, text, intel); {
 			case save:
-				advisories = append(advisories, triage.NewAdvisory(msg.ID, msg.ReceivedDateTime,
-					msg.From, msg.Subject, listed, msg.BodyText))
+				a := triage.NewAdvisory(msg.ID, msg.ReceivedDateTime,
+					msg.From, msg.Subject, listed, msg.BodyText)
+				a.Notes = attNotes
+				advisories = append(advisories, a)
 			case skip == skipScanner:
 				scannerMail++
 			case skip == skipUnverified:

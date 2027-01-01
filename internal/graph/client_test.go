@@ -74,6 +74,7 @@ func TestMessagesURLQueryDecodesCorrectly(t *testing.T) {
 		"receivedDateTime": "the lookback window and the report ordering",
 		"from":             "shown in the report",
 		"body":             "where most CVEs actually are",
+		"hasAttachments":   "whether a threat-intel message has a PDF to read",
 		"internetMessageHeaders": "Auto-Submitted and X-Auto-Response-Suppress. " +
 			"Without these every message looks like a human wrote it, so mailbox " +
 			"cleanup would archive out-of-office replies instead of deleting them " +

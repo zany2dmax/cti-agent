@@ -336,6 +336,11 @@ func HasLookups(body string, ex Extraction) bool {
 
 var hashRE = regexp.MustCompile(`(?i)\b(?:[a-f0-9]{64}|[a-f0-9]{32})\b`)
 
+// fileNameRE is a defanged file name or the end of a defanged path
+// (b[.]php), which has the shape of a domain. None of these endings is a
+// top-level domain, so nothing that could be one is left out.
+var fileNameRE = regexp.MustCompile(`(?i)\.(?:php|aspx?|jspx?|html?|js|css|json|xml|txt|log|exe|dll|sys|msi|ps1|psm1|vbs|vbe|bat|cmd|hta|lnk|jar|docx?|xlsx?|pdf|png|jpe?g|gif|rar|7z|iso)$`)
+
 // indicators is the lookup list: code's extracted indicators refanged, the
 // hashes in the body, and the hosts of defanged links (hxxp://), which are
 // written that way because they are indicators. Ordinary links are not
@@ -351,7 +356,9 @@ func indicators(body string, ex Extraction) []string {
 		}
 	}
 	for _, i := range ex.Indicators {
-		add(Refang(i))
+		if v := Refang(i); !fileNameRE.MatchString(v) {
+			add(v)
+		}
 	}
 	for _, h := range hashRE.FindAllString(body, 200) {
 		add(h)

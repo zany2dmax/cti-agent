@@ -106,6 +106,10 @@ type Message struct {
 	// The mailbox cleanup leaves a flagged message where it is even when a
 	// lane has claimed it: the flag is a person saying "I am dealing with this".
 	Flagged bool
+
+	// HasAttachments is Graph's own flag. It is false when every attachment
+	// is inline (a signature's logo).
+	HasAttachments bool
 }
 
 // Internal reports that Exchange Online took the message from an
@@ -169,6 +173,7 @@ type messagesResponse struct {
 		Flag struct {
 			FlagStatus string `json:"flagStatus"`
 		} `json:"flag"`
+		HasAttachments bool `json:"hasAttachments"`
 	} `json:"value"`
 	NextLink string `json:"@odata.nextLink"`
 }
@@ -263,7 +268,7 @@ func messagesURLBase(base, mailbox, folder string, since time.Time) string {
 	// an out-of-office auto-reply from a real advisory by what the sending
 	// system declared, rather than by guessing from the subject. Graph returns
 	// the full header set for a $select that names it.
-	selectFields := "id,subject,receivedDateTime,from,body,internetMessageHeaders,flag"
+	selectFields := "id,subject,receivedDateTime,from,body,internetMessageHeaders,flag,hasAttachments"
 
 	params := []string{
 		"$top=50",
@@ -405,6 +410,7 @@ func (c *Client) recentMessages(ctx context.Context, mailbox, folder string, sin
 				ReceivedDateTime: m.ReceivedDateTime,
 				From:             from,
 				Flagged:          st != "" && !strings.EqualFold(st, "notFlagged"),
+				HasAttachments:   m.HasAttachments,
 			}
 			// By what was asked for, not by the contentType Graph reports:
 			// a text reader must never be handed an empty body.

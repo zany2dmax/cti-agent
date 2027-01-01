@@ -310,6 +310,52 @@ func TestBatch(t *testing.T) {
 	}
 }
 
+// What ingest could not read of an advisory (an attachment) is in its result,
+// first, whether or not it was triaged.
+func TestBatchCarriesIngestsNotes(t *testing.T) {
+	isolate(t)
+	t.Setenv("TRIAGE_READER_INSTRUCTIONS", write(t, "r.md", "reader"))
+	t.Setenv("TRIAGE_MAX_PER_RUN", "1")
+	factSource = func() (triage.FactSource, func(), error) { return stubSource{}, func() {}, nil }
+	callModel = func(context.Context, triage.ModelCall, string) (string, triage.Usage, error) {
+		return "garbage", triage.Usage{}, nil
+	}
+	var msgs []triage.Advisory
+	for _, id := range []string{"a", "b"} {
+		m := triage.NewAdvisory(id, time.Unix(1000, 0), "feed@example.com", id, true, "see attached")
+		m.Notes = []string{"attachment \"x.docx\" was not read:\n only PDFs are read"}
+		msgs = append(msgs, m)
+	}
+	in, out := filepath.Join(t.TempDir(), "in.json"), filepath.Join(t.TempDir(), "adv.json")
+	if _, err := triage.WriteAdvisoryInput(in, msgs, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	var o, e bytes.Buffer
+	if code := run([]string{"--batch", in, "--out", out}, &o, &e); code != exitOK {
+		t.Fatalf("exit %d: %s", code, e.String())
+	}
+	for _, r := range readReport(t, out).Results {
+		if len(r.Problems) == 0 || r.Problems[0] != `attachment "x.docx" was not read: only PDFs are read` {
+			t.Errorf("%s: problems = %q", r.Subject, r.Problems)
+		}
+	}
+}
+
+// --message takes a PDF as well as text; one that can't be read is an error.
+func TestMessageMayBeAPDF(t *testing.T) {
+	isolate(t)
+	pdf := "%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Kids[3 0 R]>>endobj 3 0 obj<</Contents 4 0 R" +
+		"/Resources<</Font<</F 5 0 R>>>>>>endobj 4 0 obj<<>>stream\nBT /F 9 Tf (C2 at evil[.]example) Tj ET\nendstream endobj " +
+		"5 0 obj<</Subtype/Type1>>endobj trailer<</Root 1 0 R>>"
+	var o, e bytes.Buffer
+	if code := run([]string{"--show-input", "--message", write(t, "r.pdf", pdf)}, &o, &e); code != exitOK || !strings.Contains(o.String(), "evil[.]example") {
+		t.Fatalf("exit %d: %s%s", code, o.String(), e.String())
+	}
+	if code := run([]string{"--show-input", "--message", write(t, "bad.pdf", "%PDF-1.7 junk")}, &o, &e); code != exitErr {
+		t.Fatalf("an unreadable PDF: exit %d", code)
+	}
+}
+
 func TestBatchWithoutFalconListsEveryAdvisory(t *testing.T) {
 	isolate(t)
 	t.Setenv("TRIAGE_READER_INSTRUCTIONS", write(t, "r.md", "reader"))

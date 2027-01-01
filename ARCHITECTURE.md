@@ -691,6 +691,7 @@ internal/assess/judge/         the top list chosen by a no-tools model from the 
 internal/assess/airead/        the model fallback for slides the parser could not read, checked against the slide's text
 internal/assess/ticket/        the file the top list goes to cti-jira in, and what happened to each ticket
 internal/assess/render/        the assessment email: executive summary body and the full brief attachment (HTML and PDF)
+internal/pdftext/              reads the text of a PDF a threat-intel sender attached, standard library only, bounded and fuzzed
 internal/pdf/                  writes a report (headings, text, tables) as a PDF with the standard library only
 internal/ticketref/            what a Jira step tells a report: ticket key, action, link (validated)
 internal/safelink/             Proofpoint/redirector unwrapping with a host allowlist

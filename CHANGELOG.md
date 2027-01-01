@@ -74,6 +74,29 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
+## Unreleased
+
+### Added
+
+- **Advisory triage reads PDF attachments.** Some threat-intel senders put the
+  report, and every indicator in it, in a PDF and only a summary in the mail,
+  so the fleet never looked those indicators up. Ingest now adds the text of
+  the PDFs to the message: its CVEs go to the brief, and its indicators and
+  products through Falcon, the same as the mail's own text.
+  - **Only mail from an authenticated sender on `TRIAGE_SENDERS`** (default
+    `MAILBOX_FEED_SENDERS`) has its PDFs opened, never the scanner's. Nobody
+    else's attachments are fetched.
+  - **Only PDFs are read**, up to 10 MB each, 3 per message and 40 per run.
+    Any other file, and any PDF that can't be read (encrypted, a scan), is
+    named in a `Note:` under that advisory.
+  - A hash that a narrow table column wrapped is put back together.
+  - There is nothing to set. `cti-triage --message` takes a PDF too.
+
+### Fixed
+
+- **A defanged file name is no longer looked up as a domain.** `b[.]php` in an
+  advisory used up one of its 25 indicator lookups.
+
 ## 2.4.0 — 2027-01-01
 
 A minor release: new settings and flags, off until you set them; indicator
