@@ -627,7 +627,7 @@ specifically need to see hosts, and remember what that file then contains.
   read it.
 - Outbound HTTPS to: `login.microsoftonline.com`, `graph.microsoft.com`, your
   scanner's API endpoint, `services.nvd.nist.gov`, `api.first.org`,
-  `www.cisa.gov`, and whichever advisory feeds you keep in `feeds.txt`.
+  `www.cisa.gov`, `api.ssllabs.com` when `APPSCAN_SSLLABS_EMAIL` is set, and whichever advisory feeds you keep in `feeds.txt`.
 
 ### Steps
 
@@ -1885,6 +1885,13 @@ it by hand first, in the order in RUNBOOK 11f.
 Tickets also list the scanner's **unconfirmed** Critical and Urgent findings in
 their own "POTENTIAL - please verify" section; potential Serious and below stay
 out.
+
+### TLS grades
+
+Off until `APPSCAN_SSLLABS_EMAIL` is set. Before the report, `run-appscan` has
+Qualys SSL Labs grade each web app's host and each live website, within
+`APPSCAN_SSLLABS_MINUTES` (30). Turning it on:
+[TLS grades from Qualys SSL Labs](../docs/lanes/appscan.md#tls-grades-from-qualys-ssl-labs).
 
 ### Two weeks instead of one
 

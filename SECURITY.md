@@ -861,6 +861,14 @@ call itself is a control, not a detail.
   client wraps a refused request's error with the full URL, so no fleet client
   may put a secret in a URL's path or query.
 
+**One call sends our website names to a third party.** With
+`APPSCAN_SSLLABS_EMAIL` set, the AppSec lane asks Qualys SSL Labs
+(`api.ssllabs.com`, fixed in code) to test each web app's host and each live
+website. It sends the name and the registered address, nothing else. A name
+that resolves only to private addresses is never sent, and results are never
+published: `publish` is not set, and a result listed publicly anyway is
+reported as a fault. Unset, no call is made.
+
 ## Personal mail (the mailbrief and mailclean lanes)
 
 The personal mail lanes make the fleet an assistant for one person's own

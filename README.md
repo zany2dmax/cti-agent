@@ -164,8 +164,9 @@ application code, not the people who patch servers, and the split is enforced
 in code. Built from the DAST scanner's own scan-completion mail (Qualys WAS
 today, any scanner behind `internal/appscan`) plus its API for per-finding
 detail. Open counts per application, what is new since the last scan, and a
-label on every count saying whether that scan logged in. A scanner credential
-that stops working alerts the operator rather than the developers. It files
+label on every count saying whether that scan logged in. With
+`APPSCAN_SSLLABS_EMAIL` set, each site also gets a TLS grade from Qualys SSL
+Labs, here and in its owner's email. A scanner credential that stops working alerts the operator rather than the developers. It files
 no Jira tickets: the owners get their results by email (below). Per-application
 tickets still exist for a site that wants them (`WAS_TICKETS=1`, off by
 default): one per application, assigned to its owner, with the scanner's fix

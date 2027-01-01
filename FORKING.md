@@ -286,7 +286,7 @@ Merge the release tag, not `main`, unless you want unreleased work. For
 example:
 
 ```bash
-git merge 2.3.1
+git merge 2.4.0
 ```
 
 Conflicts can only come from core files your fork changed: the selection lines

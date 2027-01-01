@@ -425,6 +425,12 @@ so on the board with the month. Do not delete a manifest to "resync".
 `NEW SIGHTING:` line in its journal has **already** gone to the operator as an
 `ESCALATION` through `cti-alert`, and the next daily lists it under FLEET
 ADVISORIES, SEEN SINCE TRIAGE: track it on the board, don't re-escalate.
+A `RISE:` line is a larger count of an indicator already on our hosts: the
+brief lists it, nothing to do. A run that failed because it could not email the
+operator has told nobody: escalate that sighting. When the digest's journal says
+the Jira follow-up changed no ticket because the host scope matches no host,
+`QUALYS_TAG_IDS` is wrong and the operator has been emailed: track it, and never
+read it as tickets fixed.
 
 **Patch Tuesday** (`@patchtuesday`). Run by the operator by hand for now
 (both article sites block the box, so the articles are saved in a browser into
@@ -457,6 +463,10 @@ look.
   journal). Track it until a later run authenticates, and never describe that
   week's lower counts as an improvement.
 - Quote open (Active) counts, never lifecycle totals.
+- With `APPSCAN_SSLLABS_EMAIL` set it also shows a TLS grade per website from
+  Qualys SSL Labs. Any A is fine. A site that could not be graded, or keeps an
+  older grade, is not a finding; the `appscan` health report says when grading
+  itself stopped (`ssllabs_unavailable`, `ssllabs_stale`).
 - Zero scans in a week is a question, not good news.
 
 **The owner emails** (`@appowners`). For each application scan finished since

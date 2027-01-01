@@ -74,7 +74,10 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 
 ---
 
-## Unreleased
+## 2.4.0 — 2027-01-01
+
+A minor release: new settings and flags, all off or unchanged until you set
+them, and the fixes from a security review of everything added since 2.0.
 
 ### Added
 
@@ -110,8 +113,8 @@ the tag" stops being a true statement until it is rebuilt from a clean tree.
 - **Remediation tickets carry the label `Security-Remediation`.** The help desk
   filters a queue on it, so these tickets skip triage. It goes on every new CVE,
   AppSec, Defender (attack path and alert), compromise assessment and domains
-  lock-down ticket. It does
-  not go on supplier reviews, the network spreadsheet ticket or test tickets.
+  lock-down ticket. It does not go on supplier reviews, the network spreadsheet
+  ticket or test tickets.
   The labels already on those tickets are unchanged.
 - **A TLS grade for every website, from Qualys SSL Labs.** With
   `APPSCAN_SSLLABS_EMAIL` set, the Friday AppSec run grades every web app's host
@@ -194,9 +197,8 @@ From a security review of everything added since 2.0.
 on: read the tickets in `sudo cti-agent run-assess --to-dev` with
 `ASSESS_TICKETS=1` in `/etc/cti-agent/fleet.d/assess.env`, which files nothing.
 The next real run then files them. A deck already mailed gets no tickets until
-the next one. Tickets already
-open do not get `Security-Remediation` from the fleet: add it to them once with
-a bulk change in Jira.
+the next one. Tickets already open do not get `Security-Remediation` from the
+fleet: add it to them once with a bulk change in Jira.
 
 The installer rewrites the units and `cti-agent-update`; there is no setting to
 change. If `sudo cti-agent-update --dry-run` then refuses the kit over a

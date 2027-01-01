@@ -4,7 +4,7 @@ For anyone who needs to SSH to the fleet box and answer: is it up, is it working
 when does it run next, and what would it send? Everything here is read-only or a
 `--dry-run` unless it is marked **SENDS MAIL** or **WRITES**.
 
-**This copy is for release 2.3.1 (2026-12-31).** Compare it with the installed
+**This copy is for release 2.4.0 (2027-01-01).** Compare it with the installed
 version (section 3). If the box reports a newer release, this sheet is out of
 date: pull and re-read it.
 
@@ -207,6 +207,8 @@ board line. Safe after the real send has gone.
 sudo cti-agent run-digest daily --to-dev
 sudo cti-agent run-digest weekly --to-dev
 sudo cti-agent run-appscan --to-dev            # auth-failure alert comes to you too; previews each app's Jira ticket
+sudo cti-agent cti-appscan --ssllabs-check            # is the SSL Labs address registered and working
+sudo cti-agent cti-appscan --ssllabs-grade --dry-run  # the sites it would grade, in order; tests nothing
 sudo cti-agent cti-appscan --list-apps > /tmp/app-owners.txt   # owners file from Qualys, plus site: lines for live sites nothing scans
 sudo cti-agent cti-appscan --audit       # every web app: owner, last scan, last owner report, and what needs a look (! first)
 # application owners live in owners.db (RUNBOOK 11f); edit them with fleet-owners, as root:

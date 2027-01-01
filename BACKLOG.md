@@ -135,6 +135,10 @@ The order and reasoning are in [HARNESS.md](HARNESS.md).
   purpose), what counts as reviewed, the audience, and a read-only Prime token
   stored with the other secrets. Issue keys and titles can name internal
   projects, so the report goes only to its configured audience.
+- **The check-in calls a digest late before it is due.** In the eval's
+  not-yet-due scenario (10:30, digest at 11:00) some beats, 8 of 27,
+  escalate that today's digest was not sent. Give the beat each lane's next run
+  time as a fact instead of leaving it to work that out.
 - **The assess lane, the rest of it.** 2.3.0 mails the monthly
   compromise-assessment deck and checks its numbers against CrowdStrike, and
   the next release files its top 10. Next: tell a ticket whose action left the

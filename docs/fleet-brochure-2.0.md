@@ -86,12 +86,12 @@ The fleet started as one security team's junior analyst, and those lanes are the
 | **Weekly Brief** | Weekly | The week rolled up, including the low-priority items and every day triage didn't report |
 | **Patch Tuesday** | Monthly | What Microsoft's release actually landed on your estate, from Microsoft's own data |
 | **Application owner reports** | Daily | Each web application's owner gets the scanner's own report by email, no Jira login needed |
-| **AppSec report** | Friday | Open findings per application for the developers, what's new, whether each scan logged in, and which applications weren't scanned |
+| **AppSec report** | Friday | Open findings per application for the developers, what's new, whether each scan logged in, which applications weren't scanned, and a TLS grade for every website |
 | **VM scan report** | Monday | Every scheduled scan ran, what it covered, and which of the network team's subnets no scan reaches |
 | **Domains check** | Tuesday | Registration, websites, certificates and mail security; the exact DNS changes IT must make, as one ticket |
 | **Supplier requests** | Daily | Will this supplier touch our data or systems? Unsure is treated as critical until a person decides |
 | **Defender for Cloud** | Every 4 hours | Attack paths to your Azure VMs, read-only: the open port, the VM and its vulnerable software, mailed when a path is new, reopened, worse or closed, and one Jira ticket per path. High security alerts every 15 minutes, with one urgent ticket per resource per day |
-| **Compromise assessment** | Monthly | The outside assessor's 60-slide deck on one page: what changed, each number checked against CrowdStrike, and the ten things to do first, chosen by AI and checked by code |
+| **Compromise assessment** | Monthly | The outside assessor's 60-slide deck on one page: what changed, each number checked against CrowdStrike, and the ten things to do first, chosen by AI, checked by code and ticketed |
 | **Mailbox cleanup** | Daily | Archives what's handled; leaves everything a person should see |
 
 **NEW in 2.0: a second job, personal mail.** The same fleet runs as a personal mail assistant, to show the shape fits more than security. `run-mailbrief` reads a personal Proton Mail mailbox through Bridge every morning, sorts each new message into Needs you, Needs a reply, Worth a look, Routine or Junk, and mails its owner one rollup. The model reads one message at a time with no tools, through Claude or a local Ollama model so mail never leaves the box; code checks every answer and can only make it more careful. `cti-mailclean` moves what a rollup called Junk into one folder, and never deletes. Both lanes are off until named.
@@ -168,11 +168,12 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | Platform | What the lanes use it for |
 |----|----------|
 | **Qualys VMDR and WAS** | Vulnerability presence, scan schedules and history; web application findings and reports |
+| **Qualys SSL Labs** | A TLS grade for each website |
 | **CrowdStrike Falcon** | Installed software, indicator sightings, alerts; cloud, SaaS and vulnerability counts to check an outside assessment |
 | **Microsoft 365** | The shared mailbox, sending reports, the network team's spreadsheet, the assessor's monthly deck |
 | **Proton Mail Bridge** | A second mailbox for the brief; the personal mail lanes, read-only except one move-to-folder path |
 | **Microsoft Azure** | Defender for Cloud attack paths and security alerts, read-only, through Resource Graph |
-| **Jira Cloud** | Vulnerability, DNS, network, attack-path and security-alert tickets; the supplier Kanban |
+| **Jira Cloud** | Vulnerability, DNS, network, attack-path, security-alert and assessment tickets; the supplier Kanban |
 | **GoDaddy, Proofpoint** | Domain registrations; which domains really send mail |
 | **CISA KEV, NVD, FIRST EPSS, MSRC** | Exploitation status, severity, exploit likelihood, Patch Tuesday data |
 | **Anthropic Claude, Ollama** | The analyst on duty, the supplier judge, advisory triage, the assessment's top 10; the mail rollup, on Claude or a local model |
@@ -187,7 +188,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | | |
 |---|---|
 | **15** lane manifests, plus advisory triage | **32** purpose-built Go commands |
-| **42** releases in **13 weeks** (1.0 on 2 October 2026) | **~2,650** automated tests |
+| **43** releases in **13 weeks** (1.0 on 2 October 2026) | **~2,750** automated tests |
 | **0** third-party dependencies | **59** man pages |
 | **12** analyst eval scenarios, **53** supplier eval cases | **6** architecture diagrams |
 | **1** manual, built from the docs | **1** box to run it all |
@@ -218,6 +219,7 @@ Most "AI tools" put a model in the path and hope. Agent Fleet puts the model whe
 | **2.2.0** | 22 Dec | **Cloud attack paths and fix steps:** the Defender for Cloud lane; indicators re-checked every 4 hours; CVE tickets name only detected QIDs and say how to fix them; Jira priority follows the finding; four PrimeSec fixes |
 | **2.3.0** | 30 Dec | **The assessment on one page, and cloud alerts:** the compromise-assessment lane, checked against CrowdStrike, with a top 10 chosen by AI and checked by code; Defender for Cloud security alerts every 15 minutes; a secret scan on every push |
 | **2.3.1** | 31 Dec | The VM scan report moved to Qualys's current scan APIs after the old versions were retired; a Qualys refusal now says why |
+| **2.4.0** | 1 Jan 2027 | **The assessment becomes tickets:** one Jira ticket per action on its top 10, and the brief as a PDF; remediation tickets go straight to the help desk's own queue; a TLS grade for every website; fixes from a security review of everything since 2.0 |
 
 ---
 

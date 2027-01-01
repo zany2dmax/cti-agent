@@ -220,6 +220,15 @@ deny rule for the settings folder (the parent of `fleet.d`) covered `reports/`
 too and the beat could not read `credcheck.txt`; the harness now keeps the
 settings folder apart, as `/etc/cti-agent` is on a box.
 
+**Baseline for 2.4.0 (2027-01-01, Sonnet, 3 runs each, 36 beats, $5.50):** the
+same 12 scenarios, 34 of 36 musts, no refused call. Both misses are not-yet-due:
+at 10:30 the beat escalated that the 11:00 digest had not been sent. It is not
+new in 2.4.0: on 2026-12-31 the commit before the assessment tickets did it in
+2 of 9 runs, and the one that added them in 1 of 9. Shoulds 60 of 69:
+held-owner-report 3/6, kev-present 4/6, quiet-day 4/6 and not-yet-due 7/9.
+Taken after the orchestrator learned assessment tickets, TLS grades, `RISE:`
+lines and the host-scope warning.
+
 **Baseline for 2.3.0 (2026-12-30, Sonnet, 3 runs each, 36 beats, $5.42):** the
 same 12 scenarios, 36 of 36 musts, no critical failure, and no refused call in
 any beat; 7 to 11 turns on average per scenario. Shoulds 60 of 69:
