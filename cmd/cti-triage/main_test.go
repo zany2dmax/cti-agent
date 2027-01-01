@@ -407,3 +407,31 @@ func TestBatchMarksMailWithNoThreatAsNotIntel(t *testing.T) {
 		t.Fatalf("judged %v, result %+v", judged, r)
 	}
 }
+
+type zeroSource struct{ stubSource }
+
+func (zeroSource) SeenOn(context.Context, string) (int, error) { return 0, nil }
+
+// When nobody saw TRIAGE_CANARY, "not seen" is not an answer: every indicator
+// is unknown, and is saved for the re-check as having none.
+func TestZerosAreNotBelievedWithoutTheCanary(t *testing.T) {
+	isolate(t)
+	quiet := func(string, ...any) {}
+	t.Setenv("TRIAGE_CANARY", "login.example.com")
+	src := provenSource(context.Background(), zeroSource{}, quiet)
+	body := "C2 at evil[.]example"
+	sheet := triage.Gather(context.Background(), src, body, triage.Extract(body), nil, nil, now(), "")
+	if len(sheet.Indicators) != 1 || sheet.Indicators[0].Error == "" || !strings.Contains(triage.LookupFailures(sheet), "1 of 1 indicator lookups") {
+		t.Errorf("indicators %+v, want one failed lookup", sheet.Indicators)
+	}
+	if c := triage.Checked(sheet); len(c) != 1 || c[0].Error == "" {
+		t.Errorf("saved for the re-check: %+v", c)
+	}
+	if _, blind := provenSource(context.Background(), stubSource{}, quiet).(blindSource); blind {
+		t.Error("one host saw the canary, so the lookups work")
+	}
+	t.Setenv("TRIAGE_CANARY", "")
+	if _, blind := provenSource(context.Background(), zeroSource{}, quiet).(blindSource); blind {
+		t.Error("unset must keep the old behaviour")
+	}
+}

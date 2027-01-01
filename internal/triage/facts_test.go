@@ -139,8 +139,8 @@ func TestIndicatorLookupsAreCapped(t *testing.T) {
 
 // The indicator cap counts lookups made: a link or junk value that is not an
 // indicator must not use up a place. What the cap leaves out is said in a
-// note, and Checked lists every answered lookup, seen or not, for the
-// re-check (2026-12-16).
+// note, and Checked lists every indicator, looked up or not, for the
+// re-check: one the cap left out is looked up there instead.
 func TestIndicatorCapCountsLookupsAndIsReported(t *testing.T) {
 	var b strings.Builder
 	for i := 0; i < 30; i++ { // defanged, so extracted, but neither an IP nor a domain
@@ -169,15 +169,15 @@ func TestIndicatorCapCountsLookupsAndIsReported(t *testing.T) {
 		t.Errorf("cap notes = %q, want one line counting the 3 left out", notes)
 	}
 	checked := Checked(sheet)
-	if len(checked) != maxIndicatorLookups {
-		t.Fatalf("Checked has %d, want every one of the %d answered lookups", len(checked), maxIndicatorLookups)
+	if len(checked) != maxIndicatorLookups+3 {
+		t.Fatalf("Checked has %d, want the %d looked up and the 3 over the cap", len(checked), maxIndicatorLookups)
 	}
 	if checked[0].Value != "c2-a.example" || checked[0].Hosts != 2 || checked[0].Type != falcon.IOCDomain {
 		t.Errorf("first checked = %+v, want c2-a.example, domain, 2 hosts", checked[0])
 	}
 }
 
-func TestCheckedLeavesOutFailedAndSkippedLookups(t *testing.T) {
+func TestCheckedKeepsUnansweredLookupsAndMarksThem(t *testing.T) {
 	sheet := FactSheet{Indicators: []IndicatorFact{
 		{Value: "ok.example", Type: falcon.IOCDomain},
 		{Value: "boom.example", Type: falcon.IOCDomain, Error: "falcon down"},
@@ -185,8 +185,8 @@ func TestCheckedLeavesOutFailedAndSkippedLookups(t *testing.T) {
 		{Value: "not one", Skipped: "not a domain, IP or hash Falcon can look up"},
 	}}
 	got := Checked(sheet)
-	if len(got) != 1 || got[0].Value != "ok.example" {
-		t.Errorf("Checked = %+v, want only ok.example", got)
+	if len(got) != 3 || got[0].Error+got[0].Skipped != "" || got[1].Error == "" || got[2].Skipped == "" {
+		t.Errorf("Checked = %+v, want the three indicators, the last two marked unanswered", got)
 	}
 	if n := CapNotes(FactSheet{}); n != nil {
 		t.Errorf("an uncapped sheet has notes %q", n)

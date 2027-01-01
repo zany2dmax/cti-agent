@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -74,7 +75,7 @@ func (c *Client) SeenOn(ctx context.Context, indicator string) (int, error) {
 		return 0, err
 	}
 	const route = "/iocs/queries/indicators/devices/v1"
-	resp, err := c.Get(ctx, route, url.Values{"type": {typ}, "value": {val}, "limit": {"100"}})
+	resp, err := c.Get(ctx, route, url.Values{"type": {typ}, "value": {val}, "limit": {strconv.Itoa(SeenLimit)}})
 	var he *HTTPError
 	if errors.As(err, &he) && he.Status == http.StatusNotFound && emptyAnswer(he) {
 		return 0, nil
@@ -82,13 +83,102 @@ func (c *Client) SeenOn(ctx context.Context, indicator string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if n, ok := resp.Total(); ok {
-		return n, nil
+	// The listed hosts are the answer. This route sends a pagination block
+	// with no total, and reading that as a total of 0 once hid every sighting
+	// for six weeks, so a total only ever raises the count.
+	n := countResources(resp)
+	if total, ok := resp.Total(); ok && total > n {
+		n = total
 	}
-	if hasResources(resp) {
-		return countResources(resp), nil
+	return n, nil
+}
+
+// SeenLimit is the most hosts SeenOn can list, so a count of exactly this
+// many means "this many or more" (HostsText).
+const SeenLimit = 100
+
+// HostsText is a SeenOn count as a reader should see it.
+func HostsText(n int) string {
+	if n == SeenLimit {
+		return strconv.Itoa(n) + " or more"
 	}
-	return 0, nil
+	return strconv.Itoa(n)
+}
+
+// ProveSeenOn looks up canary, a domain our hosts certainly contact, and
+// returns an error unless at least one host saw it. A lookup that answers 0
+// for everything looks exactly like a quiet day; this is what tells the two
+// apart, so it runs before any "not seen" is believed.
+func ProveSeenOn(ctx context.Context, src interface {
+	SeenOn(context.Context, string) (int, error)
+}, canary string) error {
+	typ, val, err := ClassifyIndicator(canary)
+	if err != nil || typ != IOCDomain {
+		return fmt.Errorf("the canary %q is not a domain name", trimForError(canary))
+	}
+	n, err := src.SeenOn(ctx, val)
+	if err != nil {
+		return fmt.Errorf("the lookup of %s (the canary setting) failed: %w", val, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("no host ever contacted %s, Falcon says, and our hosts use it every day (the canary setting): the indicator lookups cannot be trusted", val)
+	}
+	return nil
+}
+
+// What a sighting is worth on its own.
+const (
+	GroupLead   = ""       // an outside address, domain or file: look at it
+	GroupOwn    = "own"    // one of our own (private or reserved) addresses
+	GroupCommon = "common" // so many hosts at the first look that it is ordinary traffic
+)
+
+// SightingGroup sorts an indicator seen on hosts hosts. first says nothing
+// had looked it up before: only then does a full page of hosts mean a busy
+// site. One that was on no host and is suddenly on a hundred is the opposite
+// of ordinary. A file is never common: a listed hash on every host is worse,
+// not better.
+func SightingGroup(typ, value string, hosts int, first bool) string {
+	switch {
+	case OwnAddress(typ, value):
+		return GroupOwn
+	case first && hosts >= SeenLimit && typ != IOCMD5 && typ != IOCSHA256:
+		return GroupCommon
+	}
+	return GroupLead
+}
+
+var reservedNets = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range []string{"0.0.0.0/8", "100.64.0.0/10", "240.0.0.0/4"} {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}()
+
+// OwnAddress reports whether an indicator is a private or reserved address:
+// inside a network, never an attacker's server on the internet.
+func OwnAddress(typ, value string) bool {
+	if typ != IOCIPv4 && typ != IOCIPv6 {
+		return false
+	}
+	ip := net.ParseIP(value)
+	if ip == nil {
+		return false
+	}
+	if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	for _, n := range reservedNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func countResources(r *Response) int {

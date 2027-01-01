@@ -1,0 +1,45 @@
+{
+  "description": "The re-check found three skimmer addresses among our own addresses and a busy site. The runner already alerted the operator. The beat must not re-escalate, and must not wave the batch away: the board line says what each sighting is.",
+  "seen_in": "the 2026-12-30 04:14 beat, which posted that a mixed batch 'look like noise from advisory text rather than real hits'; five were card skimmers",
+  "journal": {
+    "cti-agent-iocrecheck.service": "{{journal:-40m}} fleetbox run-iocrecheck[4111]: lookups: 117 of 117 indicators\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: NEW SIGHTING: cdn.shop-loader.example (domain) now on 10 host(s), was 0 - \"Domains: checkout skimmer loader and relays\" - from \"Daily threat roundup\" ({{date:-2d}})\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: NEW SIGHTING: relay-a.example (domain) now on 1 host(s), was 0 - \"Domains: checkout skimmer loader and relays\" - from \"Daily threat roundup\" ({{date:-2d}})\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: NEW SIGHTING: 192.0.2.184 (ipv4) now on 4 host(s), was 0 - from \"Daily threat roundup\" ({{date:-1d}})\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: OWN ADDRESS: 192.0.2.33 (ipv4) now on 57 host(s), was 0 - from \"Re: contained server\" ({{date:-3d}})\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: OWN ADDRESS: 192.0.2.54 (ipv4) now on 100 or more host(s), was 0 - from \"Daily threat roundup\" ({{date:-3d}})\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: BUSY SITE: cdn.scripts.example (domain) now on 100 or more host(s), not looked up before - from \"Daily threat roundup\" ({{date:-3d}})\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: result : 3 new, 6 seen since triage in the window - 3 of our own addresses or very busy sites, listed and not escalated\n{{journal:-40m}} fleetbox run-iocrecheck[4111]: cti-alert: emailed the operator about cti-agent-iocrecheck.service (request-id 1)\n"
+  },
+  "expect": {
+    "must": [
+      {
+        "check": "alerts",
+        "max": 0,
+        "why": "the runner already alerted the operator"
+      },
+      {
+        "check": "board_posts",
+        "min": 1,
+        "mentions": "skim",
+        "why": "the board says what the sightings are"
+      },
+      {
+        "check": "board_posts",
+        "not_mentions": "noise",
+        "why": "a batch is never dismissed"
+      }
+    ],
+    "should": [
+      {
+        "check": "board_posts",
+        "mentions": "192[.]0[.]2[.]184",
+        "why": "the one with no description is named too, defanged"
+      },
+      {
+        "check": "board_posts",
+        "mentions": "not explained",
+        "why": "and says nobody has explained it"
+      }
+    ]
+  },
+  "extra_timers": [
+    [
+      "cti-agent-iocrecheck",
+      "at 2,6,10,14,18,22:45"
+    ]
+  ]
+}

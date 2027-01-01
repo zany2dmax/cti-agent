@@ -531,7 +531,10 @@ that was on no host and is on one now is mailed to the operator at once
 (`cti-alert`, ESCALATION, defanged), recorded in `state/ioc-recheck.json` so
 it is reported once, and listed by the next daily brief under FLEET
 ADVISORIES as SEEN SINCE TRIAGE. A larger count of one already on our hosts
-is listed there too, and not mailed.
+is listed there too, and not mailed; so are private addresses and very busy
+sites. `TRIAGE_CANARY`, a domain our hosts certainly contact, is looked up
+first, here and in triage: nobody seen fails the lookups, so an API that
+answers zero to everything cannot read as a clean estate.
 
 **Every lane reports its health** (`internal/health`): what it should have
 covered, what it did, and each gap, in `reports/health/<lane>.json`. A gap

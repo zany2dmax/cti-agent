@@ -231,6 +231,7 @@ command: cti-falcon
 about: CrowdStrike Falcon: check the API client, find installed apps, list apps new to the estate, look recent advisories' indicators up again
 runs: local
 flag: --check | get a token and run one read per scope; prints counts only
+flag: --canary STRING | with --recheck: a domain our hosts certainly contact; fail unless Falcon says at least one did
 flag: --days INT | with --recheck: how many days of reports, up to today (1-90) (default 30)
 flag: --exact | with --find-app: name and vendor must match exactly, not contain
 flag: --fields | print the field names of one Discover record (no values)

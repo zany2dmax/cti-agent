@@ -227,6 +227,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitErr
 	}
 	defer done()
+	src = provenSource(ctx, src, logf)
 	sheet := triage.Gather(ctx, src, body, ex, subj, removed, now(), os.Getenv("TRIAGE_BLIND_SPOTS"))
 	if ctx.Err() != nil {
 		logf("error  : gave up after %s; the sheet below is incomplete", *timeout)
@@ -251,6 +252,31 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	return exitOK
 }
+
+// provenSource checks, once per run, that the indicator lookups can see
+// anything at all (TRIAGE_CANARY, falcon.ProveSeenOn). When they can't, every
+// indicator lookup fails with the reason, so the report says "unknown" where
+// it would have said "not seen", and the re-check looks them up again.
+func provenSource(ctx context.Context, src triage.FactSource, logf func(string, ...any)) triage.FactSource {
+	canary := strings.TrimSpace(os.Getenv("TRIAGE_CANARY"))
+	if canary == "" {
+		logf("warn   : TRIAGE_CANARY is not set, so \"not seen on any host\" is not proven to mean it")
+		return src
+	}
+	if err := falcon.ProveSeenOn(ctx, src, canary); err != nil {
+		logf("error  : %s", s(err.Error()))
+		return blindSource{src, err}
+	}
+	return src
+}
+
+// blindSource is a source whose indicator lookups are known not to work.
+type blindSource struct {
+	triage.FactSource
+	err error
+}
+
+func (b blindSource) SeenOn(context.Context, string) (int, error) { return 0, b.err }
 
 func instructionsPath() string { return agentFile("TRIAGE_READER_INSTRUCTIONS", "triage-reader") }
 
@@ -329,12 +355,26 @@ func askJudge(ctx context.Context, in triage.JudgeInput, saved string, logf func
 	return j, "", usage
 }
 
+func contextNote(c string) string {
+	if c == "" {
+		return ""
+	}
+	return fmt.Sprintf(" - the advisory: %q", s(c))
+}
+
 func printVerdicts(w io.Writer, v triage.Verdicts) {
 	p := func(format string, a ...any) { _, _ = fmt.Fprintf(w, format+"\n", a...) }
 	if len(v.Sightings) > 0 {
 		p("SIGHTINGS (code, whatever the judge says)")
 		for _, i := range v.Sightings {
-			p("  >>> %s (%s) seen on %d of our host(s)", s(i.Value), s(i.Type), i.Hosts)
+			p("  >>> %s (%s) seen on %s of our host(s)%s", s(i.Value), s(i.Type), falcon.HostsText(i.Hosts), contextNote(i.Context))
+		}
+		p("")
+	}
+	if len(v.AlsoSeen) > 0 {
+		p("ALSO SEEN (our own addresses and very busy sites: no lead by themselves)")
+		for _, i := range v.AlsoSeen {
+			p("  %s (%s) on %s host(s)", s(i.Value), s(i.Type), falcon.HostsText(i.Hosts))
 		}
 		p("")
 	}

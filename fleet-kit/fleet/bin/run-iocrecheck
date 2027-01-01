@@ -14,6 +14,15 @@
 #   - the next daily brief lists it under FLEET ADVISORIES, SEEN SINCE TRIAGE;
 #   - it is recorded in state/ioc-recheck.json, so it is reported once.
 #
+# The alert names every one it has room for, with what the advisory calls it.
+# One of our own (private) addresses, or a site so busy that nearly every host
+# contacts it, is an OWN ADDRESS: or BUSY SITE: line: the brief lists it once
+# and nobody is alerted.
+#
+# TRIAGE_CANARY names a domain our hosts certainly contact. Each run looks it
+# up first, and fails when Falcon says nobody did: a lookup that answers 0 to
+# everything would otherwise read as a quiet day.
+#
 # A larger count of an indicator already on our hosts (a RISE: line) is
 # recorded and listed by the brief, and nobody is alerted.
 #
@@ -28,8 +37,8 @@
 # never state/: the brief reads only the real run's.
 #
 # It fails (and the unit's OnFailure alert fires) when cti-falcon cannot run
-# the re-check: no Falcon credentials, every lookup refused, or a broken
-# state file - which must not read as a quiet day.
+# the re-check: no Falcon credentials, every lookup refused, TRIAGE_CANARY
+# seen by nobody, or a broken state file - which must not read as a quiet day.
 set -euo pipefail
 # shellcheck source=../share/fleet-mode.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../share/fleet-mode.sh"
@@ -126,26 +135,34 @@ commit_state() {
   [ -f "$PENDING" ] || return 0
   mv -f "$PENDING" "$STATEFILE" || fail "could not record what was seen in $STATEFILE - the next run reports it again"
 }
+CANARY=()
+[ -n "${TRIAGE_CANARY:-}" ] && CANARY=(--canary "$TRIAGE_CANARY")
 rc=0
 "$FALCON" --recheck --reports "$STATE" --days "$DAYS" --out "$OUT" \
-  --state "$USE" ${SAVE[@]+"${SAVE[@]}"} > "$tmp" < /dev/null || rc=$?
+  --state "$USE" ${CANARY[@]+"${CANARY[@]}"} ${SAVE[@]+"${SAVE[@]}"} > "$tmp" < /dev/null || rc=$?
 cat "$tmp"
 case "$rc" in
   0) commit_state; log "no new sighting on our hosts${DRY:+ (dry run: nothing recorded)}"; exit 0 ;;
   3) ;;
-  *) fail "cti-falcon --recheck exited $rc - see its lines above (no Falcon credentials, every lookup refused, or a broken state file)" ;;
+  *) fail "cti-falcon --recheck exited $rc - see its lines above (no Falcon credentials, every lookup refused, TRIAGE_CANARY seen by nobody, or a broken state file)" ;;
 esac
 
-# What to tell the operator: the count, and the first three sightings with
-# each line defanged (a dot becomes [.]), so no mail client makes a live link
-# of an attacker's domain. cti-falcon already cleaned the lines of control
-# characters.
+# What to tell the operator: the count, and each sighting with what the
+# advisory calls it, defanged (a dot becomes [.]) so no mail client makes a
+# live link of an attacker's domain. cti-falcon already cleaned the lines of
+# control characters. cti-alert keeps 600 characters of a reason, so the
+# count, what to do and where the list is come first, whole sightings follow
+# while they fit, and what did not fit is counted, never silently cut.
 n="$(grep -c '^NEW SIGHTING: ' "$tmp" || true)"
-first="$(grep '^NEW SIGHTING: ' "$tmp" | head -3 | sed -e 's/^NEW SIGHTING: //' -e 's/\./[.]/g' | tr '\n' ';' | sed 's/;$//' || true)"
-# The count, what to do and where the list is come first: cti-alert keeps
-# 600 characters of a reason, so the sightings are what gets cut.
-reason="$n indicator(s) from recent advisories now seen on our hosts after triage - treat each as an incident lead. Full list: $OUT. First: ${first}"
-reason="$(printf '%s' "$reason" | tr -cd '[:print:]' | cut -c1-560)"
+reason="$n indicator(s) from threat reports now seen on our hosts. Find out what each one is and who met it. Full list: $OUT."
+named=0
+while IFS= read -r line; do
+  line="$(printf '%s' "${line#ALERT: }" | sed -e 's/\[\.\]/./g' -e 's/\./[.]/g' | tr -cd '[:print:]')"
+  [ $((${#reason} + ${#line} + 3)) -le 540 ] || break
+  reason="$reason | $line"
+  named=$((named + 1))
+done < <(grep '^ALERT: ' "$tmp" || true)
+[ "$named" -ge "$n" ] || reason="$reason | and $((n - named)) more"
 
 if [ ! -x "$ALERT" ]; then
   fail "cti-alert not found at $ALERT - $n sighting(s) NOT escalated and not recorded, so the next run tries again; they are in $OUT"

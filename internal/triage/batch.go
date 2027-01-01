@@ -222,8 +222,8 @@ type AdvisoryResult struct {
 	NotIntel bool     `json:"not_threat_intel,omitempty"`
 	Problems []string `json:"problems,omitempty"` // a stage that failed; the verdicts say what survived
 	Skipped  string   `json:"not_triaged,omitempty"`
-	// Checked is every indicator looked up for this advisory, seen or not,
-	// with what Falcon said then (Checked). cti-falcon --recheck reads it to
+	// Checked is every indicator of this advisory that can be looked up, seen
+	// or not, with what Falcon said then, if it answered (Checked). cti-falcon --recheck reads it to
 	// look them up again later. Code only; the brief does not print it.
 	Checked []IndicatorFact `json:"indicators_checked,omitempty"`
 }
@@ -301,7 +301,9 @@ func cleanChecked(in []IndicatorFact) []IndicatorFact {
 		if err != nil || typ != i.Type || i.Hosts < 0 {
 			continue
 		}
-		out = append(out, IndicatorFact{Value: val, Type: typ, Hosts: i.Hosts})
+		c := IndicatorFact{Value: val, Type: typ, Hosts: i.Hosts, Context: safeField(i.Context, maxContextRunes),
+			Skipped: cleanLine(i.Skipped, 200), Error: cleanLine(i.Error, 200)}
+		out = append(out, c)
 	}
 	return out
 }

@@ -228,6 +228,10 @@ The reader's instructions. Default:
 .B TRIAGE_BLIND_SPOTS
 What Falcon cannot see, repeated on every fact sheet.
 .TP
+.B TRIAGE_CANARY
+A domain our hosts certainly contact. When Falcon says none did, the
+indicator lookups are reported as failed instead of "not seen".
+.TP
 .B TRIAGE_JUDGE_MODEL
 The judge's model. Default:
 .BR TRIAGE_MODEL .

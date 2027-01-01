@@ -50,6 +50,7 @@ Fact kinds:
 | `absent` | looked up and not found |
 | `sighting` | one of our hosts saw one of the advisory's indicators |
 | `alerts` | Falcon alerted on one of the advisory's techniques in the last 30 days |
+| `ordinary` | our hosts contacted something the advisory names, but it is a private address or a site nearly everyone uses: no evidence on its own |
 | `gap` | something that could not be looked up, or that the tools cannot see |
 
 A fact marked `advisory` applies to every subject; one marked `S2` is about
@@ -75,6 +76,14 @@ Only this JSON object, with no other text:
 }
 ```
 
+Ask two questions of every subject:
+
+1. **Do we run it?** The inventory facts answer that.
+2. **Could our people meet it?** Some threats never touch software we run:
+   card-stealing code on a shop's checkout, a fake download or login page,
+   a hacked site or a web widget many sites load. An employee meets those in
+   a browser, at work, and the inventory can't show it.
+
 Rules:
 
 - **One item for every subject**, S1 first. Never leave one out. If you
@@ -84,7 +93,13 @@ Rules:
     vulnerable, or saw its indicators. You must cite that fact.
   - `possible`: worth a look. The product is installed but the version can't
     be compared, or only the technique alerts point at it, or the vendor
-    matches loosely.
+    matches loosely. Also when the answer to question 2 is yes: the subject is
+    a threat on websites or online services that employees of any company
+    could use, as its title, `mitigation` or `detection` lines say. Then say
+    that in the reason, and make the first check about people ("find which
+    hosts contacted the sites it names, and ask those users whether they
+    entered a card"). Phishing in general, with nothing more specific, is not
+    enough.
   - `unlikely`: the inventory was looked up and found nothing, or every
     installed host is at or above the fixed version, and nothing else points
     at it.

@@ -35,6 +35,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/zany2dmax/cti-agent/internal/falcon"
 )
 
 // JudgementSchema is the only judge output this code parses.
@@ -57,6 +59,7 @@ const (
 	FactSighting  = "sighting"  // one of our hosts saw an indicator
 	FactAlerts    = "alerts"    // Falcon alerts on a technique, last 30 days
 	FactGap       = "gap"       // what could not be looked up or is not visible
+	FactOrdinary  = "ordinary"  // seen, but our own address or a very busy site: no evidence on its own
 )
 
 // Fact is one line of the judge's input, with the ID it cites it by.
@@ -167,6 +170,10 @@ func BuildJudgeInput(m Message, sheet FactSheet) JudgeInput {
 		case i.Error != "":
 			// Said once, with the other failed lookups, by Gaps below.
 		case i.Skipped != "":
+		case i.Hosts > 0 && i.group() == falcon.GroupOwn:
+			add(FactOrdinary, "", fmt.Sprintf("the advisory names %s, a private or reserved address; %s of our host(s) contacted it", q(i.Value), falcon.HostsText(i.Hosts)), i.Hosts, nil)
+		case i.Hosts > 0 && i.group() == falcon.GroupCommon:
+			add(FactOrdinary, "", fmt.Sprintf("the advisory names %s, which %s of our host(s) contacted: a busy site", q(i.Value), falcon.HostsText(i.Hosts)), i.Hosts, nil)
 		case i.Hosts > 0:
 			add(FactSighting, "", fmt.Sprintf("indicator %s (%s) was seen on %d of our host(s)", q(i.Value), i.Type, i.Hosts), i.Hosts, nil)
 		default:
@@ -367,17 +374,33 @@ type Verdicts struct {
 	Schema    string          `json:"schema"`
 	MessageID string          `json:"message_id"`
 	Sightings []IndicatorFact `json:"sightings"`
+	// AlsoSeen is what our hosts contacted that is no lead by itself: our own
+	// addresses, and sites so busy that nearly everything contacts them.
+	AlsoSeen  []IndicatorFact `json:"also_seen,omitempty"`
 	Gaps      []string        `json:"gaps"`
 	Verdicts  []Verdict       `json:"verdicts"`
 	JudgeDown string          `json:"judge_unavailable,omitempty"`
 	Removed   []string        `json:"judge_claims_removed,omitempty"`
 }
 
-// Sightings is every indicator one of our hosts saw. Code only.
+// Sightings is every outside indicator one of our hosts saw. Code only.
+// What it leaves out (falcon.SightingGroup) is in AlsoSeen, never dropped.
 func Sightings(sheet FactSheet) []IndicatorFact {
 	out := []IndicatorFact{}
 	for _, i := range sheet.Indicators {
-		if i.Error == "" && i.Skipped == "" && i.Hosts > 0 {
+		if i.Error == "" && i.Skipped == "" && i.Hosts > 0 && i.group() == falcon.GroupLead {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// AlsoSeen is the indicators our hosts contacted that are no lead by
+// themselves.
+func AlsoSeen(sheet FactSheet) []IndicatorFact {
+	var out []IndicatorFact
+	for _, i := range sheet.Indicators {
+		if i.Error == "" && i.Skipped == "" && i.Hosts > 0 && i.group() != falcon.GroupLead {
 			out = append(out, i)
 		}
 	}
@@ -399,7 +422,7 @@ var (
 // judged by code alone, as unknown unless code knows better, and down says
 // why.
 func VerifyJudgement(j *Judgement, in JudgeInput, sheet FactSheet, messageID, down string) Verdicts {
-	out := Verdicts{Schema: VerdictsSchema, MessageID: messageID, Sightings: Sightings(sheet), Gaps: Gaps(sheet), JudgeDown: down}
+	out := Verdicts{Schema: VerdictsSchema, MessageID: messageID, Sightings: Sightings(sheet), AlsoSeen: AlsoSeen(sheet), Gaps: Gaps(sheet), JudgeDown: down}
 	removed := func(format string, a ...any) { out.Removed = append(out.Removed, fmt.Sprintf(format, a...)) }
 
 	facts := map[string]Fact{}

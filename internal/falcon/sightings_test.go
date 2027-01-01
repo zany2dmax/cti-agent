@@ -89,3 +89,70 @@ func TestSensorsCountsOnlyRecentHosts(t *testing.T) {
 		t.Fatalf("filter = %q", filter)
 	}
 }
+
+// The live route sends a pagination block with no total. Reading that as a
+// total of 0 hid every sighting from November 20 to December 29, 2026.
+func TestSeenOnBelievesTheListedHostsNotAMissingOrSmallTotal(t *testing.T) {
+	f, c := newFake(t)
+	for body, want := range map[string]int{
+		`{"meta":{"pagination":{"limit":100,"offset":"x"}},"resources":["a","b"]}`: 2,
+		`{"meta":{"pagination":{"total":0}},"resources":["a","b"]}`:                2,
+		`{"meta":{},"resources":["a"]}`:                                            1,
+		`{"meta":{"pagination":{"total":480}},"resources":["a"]}`:                  480,
+		`{"meta":{"pagination":{"limit":100}},"resources":[]}`:                     0,
+	} {
+		f.routes["/iocs/queries/indicators/devices/v1"] = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }
+		if n, err := c.SeenOn(context.Background(), "a.example"); err != nil || n != want {
+			t.Errorf("%s: %d, %v; want %d", body, n, err, want)
+		}
+	}
+}
+
+type canned struct {
+	n   int
+	err error
+}
+
+func (c canned) SeenOn(context.Context, string) (int, error) { return c.n, c.err }
+
+func TestProveSeenOnFailsOnZeroOnErrorAndOnAValueThatIsNoDomain(t *testing.T) {
+	ctx := context.Background()
+	if err := ProveSeenOn(ctx, canned{n: 1}, "login.example.com"); err != nil {
+		t.Errorf("one host is proof: %v", err)
+	}
+	for _, x := range []struct {
+		c      canned
+		canary string
+	}{{canned{}, "login.example.com"}, {canned{err: context.DeadlineExceeded}, "login.example.com"}, {canned{n: 5}, "203.0.113.9"}, {canned{n: 5}, "nope"}} {
+		if err := ProveSeenOn(ctx, x.c, x.canary); err == nil {
+			t.Errorf("%+v: want an error", x)
+		}
+	}
+}
+
+func TestSightingGroups(t *testing.T) {
+	for _, x := range []struct {
+		typ, val string
+		hosts    int
+		first    bool
+		want     string
+	}{
+		{IOCIPv4, "172.16.4.9", 57, true, GroupOwn},
+		{IOCIPv4, "169.254.169.254", 100, false, GroupOwn},
+		{IOCIPv4, "100.64.1.1", 1, true, GroupOwn},
+		{IOCIPv6, "fd00::1", 1, true, GroupOwn},
+		{IOCIPv4, "172.32.0.1", 1, true, GroupLead},
+		{IOCDomain, "cdn.example", 100, true, GroupCommon},
+		// From nobody to a hundred is news, and so is a file on that many.
+		{IOCDomain, "cdn.example", 100, false, GroupLead},
+		{IOCSHA256, strings.Repeat("a", 64), 100, true, GroupLead},
+		{IOCDomain, "skimmer.example", 10, true, GroupLead},
+	} {
+		if got := SightingGroup(x.typ, x.val, x.hosts, x.first); got != x.want {
+			t.Errorf("%+v: %q", x, got)
+		}
+	}
+	if HostsText(100) != "100 or more" || HostsText(99) != "99" || HostsText(480) != "480" {
+		t.Error("HostsText")
+	}
+}

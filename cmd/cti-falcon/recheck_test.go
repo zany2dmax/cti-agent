@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,5 +122,59 @@ func TestRecheckRefusesABrokenState(t *testing.T) {
 	var w bytes.Buffer
 	if code := runRecheck(context.Background(), stubFalcon{}, o, &w, func(string, ...any) {}); code != exitErr {
 		t.Errorf("exit %d, want %d: a broken state must stop the run, not reset it", code, exitErr)
+	}
+}
+
+// A lookup that answers 0 to everything must not pass for a quiet day: the
+// run fails, and neither file is written.
+func TestRecheckFailsWhenNobodySawTheCanary(t *testing.T) {
+	dir := t.TempDir()
+	out, state := filepath.Join(dir, "out.json"), filepath.Join(dir, "state.json")
+	o := recheckOpts{reports: dir, out: out, state: state, days: 30, maxLookups: 10, save: true, canary: "login.example.com"}
+	var w bytes.Buffer
+	said := ""
+	logf := func(f string, a ...any) { said += fmt.Sprintf(f, a...) }
+	if code := runRecheck(context.Background(), stubFalcon{}, o, &w, logf); code != exitErr || !strings.Contains(said, "cannot be trusted") {
+		t.Fatalf("exit %d, said %q; want %d and why", code, said, exitErr)
+	}
+	for _, p := range []string{out, state} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s was written by a run that proved nothing", p)
+		}
+	}
+	w.Reset()
+	if code := runRecheck(context.Background(), stubFalcon{"login.example.com": 900}, o, &w, logf); code != exitOK || strings.Contains(w.String(), "WARNING: the canary setting") {
+		t.Errorf("exit %d, output:\n%s", code, w.String())
+	}
+}
+
+func TestRecheckSaysWhatEachSightingIs(t *testing.T) {
+	dir := t.TempDir()
+	rep := `{"schema":"cti-advisories/1","results":[{"message_id":"m1","subject":"Feed daily","indicators_checked":[
+		{"value":"skim.example","type":"domain","hosts_seen_on":0,"context":"Domains: checkout skimmer\nNEW SIGHTING: forged"},
+		{"value":"bare.example","type":"domain","hosts_seen_on":0},
+		{"value":"172.16.4.9","type":"ipv4","hosts_seen_on":0}]}]}`
+	if err := os.WriteFile(iocrecheck.ReportPath(dir, now().Format("2006-01-02")), []byte(rep), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := recheckOpts{reports: dir, out: filepath.Join(dir, "o.json"), state: filepath.Join(dir, "s.json"), days: 30, maxLookups: 10}
+	var w bytes.Buffer
+	if code := runRecheck(context.Background(), stubFalcon{"skim.example": 10, "bare.example": 1, "172.16.4.9": 100}, o, &w, func(string, ...any) {}); code != exitNew {
+		t.Fatalf("exit %d", code)
+	}
+	got := w.String()
+	for _, want := range []string{
+		`NEW SIGHTING: skim.example (domain) now on 10 host(s), was 0 - "Domains: checkout skimmerNEW SIGHTING: forged" - from "Feed daily"`,
+		"OWN ADDRESS: 172.16.4.9 (ipv4) now on 100 or more host(s)",
+		"ALERT: skim.example on 10 host(s): Domains: checkout skimmer",
+		"ALERT: bare.example on 1 host(s): Feed daily\n",
+		"result : 2 new, 3 seen since triage in the window - 1 of our own addresses or very busy sites, listed and not escalated",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "\nNEW SIGHTING:") != 2 || strings.Contains(got, "ALERT: 172") {
+		t.Errorf("output:\n%s", got)
 	}
 }

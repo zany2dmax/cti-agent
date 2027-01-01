@@ -597,8 +597,11 @@ func advRowHTML(a advResult, when string) string {
 		parts = append(parts,
 			`<div style="background:`+red.Bg+`;color:`+red.Fg+`;border-left:3px solid `+red.Fg+`;`+
 				`padding:4px 8px;margin:4px 0;font-weight:700">SEEN ON OUR HOSTS: `+
-				esc(x["value"])+` (`+esc(x["type"])+`) on `+esc(x["hosts_seen_on"])+` `+
-				`host(s). Treat it as an incident lead.</div>`)
+				esc(x["value"])+` (`+esc(x["type"])+`) on `+htmlEscape(hostsText(x["hosts_seen_on"]))+` `+
+				`host(s).`+htmlEscape(recheckIs(x))+` Treat it as an incident lead.</div>`)
+	}
+	if l := advAlsoSeen(r); l != "" {
+		parts = append(parts, `<div style="color:#4a5568">`+htmlEscape(l)+`</div>`)
 	}
 	if truthy(r["not_triaged"]) {
 		parts = append(parts, `<div style="color:#718096">Not triaged: `+esc(r["not_triaged"])+`</div>`)
@@ -701,6 +704,20 @@ func advisoriesSection(data obj) string {
   </td></tr>`
 }
 
+// advAlsoSeen names what the advisory lists that our hosts contact anyway:
+// our own addresses and very busy sites.
+func advAlsoSeen(r obj) string {
+	var parts []string
+	for _, x := range objs(asList(or(asObj(r["verdicts"])["also_seen"], []any{}))) {
+		parts = append(parts, strings.ReplaceAll(str(x["value"]), ".", "[.]")+" on "+hostsText(x["hosts_seen_on"])+" host(s)")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Our own addresses or very busy sites it names, no lead by themselves: " +
+		strings.Join(firstS(parts, 8), "; ") + moreN(len(parts), 8) + "."
+}
+
 // advRowText is advRowHTML for the text part.
 func advRowText(a advResult, when string) []string {
 	var lines []string
@@ -708,7 +725,10 @@ func advRowText(a advResult, when string) []string {
 	lines = append(lines, "  "+str(or(r["subject"], "(no subject)")), "    "+advWhenText(when)+"from "+advSender(r))
 	for _, x := range a.sightings {
 		lines = append(lines, "    >>> SEEN ON OUR HOSTS: "+str(x["value"])+" ("+str(x["type"])+") on "+
-			str(x["hosts_seen_on"])+" host(s). Treat it as an incident lead.")
+			hostsText(x["hosts_seen_on"])+" host(s)."+recheckIs(x)+" Treat it as an incident lead.")
+	}
+	if l := advAlsoSeen(r); l != "" {
+		lines = append(lines, "    "+l)
 	}
 	if truthy(r["not_triaged"]) {
 		lines = append(lines, "    Not triaged: "+str(r["not_triaged"]))

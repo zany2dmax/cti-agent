@@ -369,6 +369,15 @@ days of reports (default 30, set in `fleet.d/digest.env`) and makes at most
 500 lookups a run: indicators from `TRIAGE_SENDERS` first, then the newest
 advisories. It only reads Falcon.
 
+**Prove the lookups work.** Set `TRIAGE_CANARY` in `fleet.d/digest.env` to a
+domain your computers contact every day, such as
+`login.microsoftonline.com`. Triage and the re-check ask Falcon about it
+first. If Falcon says nobody contacted it, the lookups are broken, so "not
+seen" means nothing: the re-check fails and its alert goes out, and triage
+reports the lookups as failed. We learned this the hard way. Until
+2026-12-30 every lookup came back as zero hosts, and for weeks that read as
+good news. **Don't rely on a "not seen" in any report before that date.**
+
 An indicator that was on no host, at triage and at every earlier re-check,
 and is on one now is a new sighting. A larger count of one already on our
 hosts is a **rise**: the brief lists it as `More hosts since triage` and
@@ -377,10 +386,23 @@ and their counts rise every run. It compares counts, not which hosts: new
 hosts replacing ones that aged out of Falcon are reported only once the count
 passes the old most.
 
+Two kinds of sighting are ordinary, and are listed once in the brief without
+an alert:
+
+- **Your own addresses** (private and reserved ranges). Advisories and incident
+  mail often name them.
+- **Very busy sites**: 100 or more hosts already used it the first time it was
+  looked up. That's usually a service everyone uses which the advisory also
+  mentions. A file hash never counts as one.
+
+Falcon lists at most 100 hosts for one indicator, so a count that reaches
+that reads "100 or more".
+
 For a new sighting:
 
 - **You're told at once** through `cti-alert`, as an `ESCALATION`, with the
-  first three named and defanged (`c2[.]example`).
+  each one named, defanged (`c2[.]example`), and described in the advisory's
+  own words, for as many as fit. The rest are counted.
 - **The next daily brief** lists it at the top of FLEET ADVISORIES as
   `SEEN SINCE TRIAGE`, with the advisory it came from.
 - **It's recorded** in `state/ioc-recheck.json`, so you're told once;
@@ -388,7 +410,10 @@ For a new sighting:
   emailed you: if the email fails, the unit fails and the next run reports it
   again.
 
-Treat each one as an incident lead, like `SEEN ON OUR HOSTS`.
+Treat each one as an incident lead, like `SEEN ON OUR HOSTS`. It isn't always
+malware: our first real batch was card skimmers on shopping sites that
+employees had used. The orchestrator may not call a batch noise. It says what
+each one is, or "not explained", and leaves it open until you answer.
 
 To turn it on, after triage has run for a week:
 
@@ -407,5 +432,6 @@ indicators already seen at triage, so the window fills up over its first
 |---|---|
 | `lookups: N of M indicators - K NOT looked up` | More than 500 indicators in the window. Other senders' oldest advisories wait for a quieter run. The brief says so under FLEET ADVISORIES (`Indicator re-check: K not looked up again`). Lower `TRIAGE_RECHECK_DAYS` if it persists. |
 | `K FAILED` on the `lookups:` line | Those lookups failed and read as not seen until a later run works. Every lookup failing fails the unit, and its own alert goes out. |
+| `no host ever contacted ...`, and the unit failed | Falcon's answers can't be trusted. Nothing was recorded. Run `sudo cti-agent cti-falcon --check`, and check that the domain in `TRIAGE_CANARY` is still one you use. |
 | `WARNING: report not used` | That day's triage report couldn't be read. Its indicators weren't looked up again. |
 | The brief says the re-check `last ran at ...` | The timer stopped, or every run since has failed. Check `systemctl status cti-agent-iocrecheck`. |

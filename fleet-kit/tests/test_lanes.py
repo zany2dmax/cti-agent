@@ -3536,14 +3536,15 @@ class RunnersToDev(unittest.TestCase):
         self.assertFalse((state / ".ioc-recheck.pending.json").exists())
 
         sighting = 'NEW SIGHTING: c2.evil.example (domain) now on 2 host(s), was 0 - from "Vendor flash" (2026-12-15)'
-        self._fake_falcon(3, [sighting])
+        self._fake_falcon(3, [sighting, "ALERT: c2.evil.example on 2 host(s): Domains[.] skimmer relays"])
         self.log.write_text("")
         r, calls = self.run_lane("run-iocrecheck", "--for-real")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         alerts = [c for c in calls if c.startswith("cti-alert ")]
         self.assertEqual(len(alerts), 1, calls)
         self.assertIn("--unit cti-agent-iocrecheck.service --kind ESCALATION --for-real", alerts[0])
-        self.assertIn("c2[.]evil[.]example (domain) now on 2 host(s)", alerts[0])
+        self.assertIn("| c2[.]evil[.]example on 2 host(s): Domains[.] skimmer relays", alerts[0])
+        self.assertNotIn("more", alerts[0].split("Full list:")[1])
         self.assertNotIn("c2.evil.example", alerts[0], "the indicator must reach mail defanged")
         reason = alerts[0].split("--reason ", 1)[1]
         self.assertLessEqual(len(reason), 560, "cti-alert keeps 600 characters")
@@ -3565,6 +3566,29 @@ class RunnersToDev(unittest.TestCase):
                 r, calls = self.run_lane("run-iocrecheck", mode)
                 self.assertEqual(pending.read_text(), "a real run's", "a rehearsal removed a real run's pending state")
                 pending.unlink()
+
+    def test_iocrecheck_alert_counts_what_it_has_no_room_to_name(self):
+        """The first alert of this kind named 3 of 14 and said nothing of the
+        rest, which were the ones that mattered."""
+        lines = []
+        for i in range(9):
+            lines += [f'NEW SIGHTING: c{i}.evil.example (domain) now on 1 host(s), was 0']
+        lines += [f"ALERT: c{i}.evil.example on 1 host(s): {'skimmer relay ' * 4}" for i in range(9)]
+        self._fake_falcon(3, lines)
+        self._fake_alert()
+        r, calls = self.run_lane("run-iocrecheck", "--for-real")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        reason = [c for c in calls if c.startswith("cti-alert ")][0].split("--reason ", 1)[1]
+        named = reason.count("[.]evil[.]example")
+        self.assertTrue(0 < named < 9, reason)
+        self.assertTrue(reason.endswith(f"| and {9 - named} more"), reason)
+        self.assertLessEqual(len(reason), 560)
+
+    def test_iocrecheck_passes_the_canary(self):
+        self._fake_falcon()
+        r, calls = self.run_lane("run-iocrecheck", "--for-real", env="TRIAGE_CANARY=login.example.com\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("--canary login.example.com --save-state", calls[0])
 
     def test_iocrecheck_records_nothing_when_the_alert_cannot_go_out(self):
         state = self.home / "state"

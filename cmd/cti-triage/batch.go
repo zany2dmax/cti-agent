@@ -86,6 +86,7 @@ func runBatch(inPath, outPath string, perItem, whole time.Duration, logf func(st
 	// still goes out; what it does not reach is listed, not lost.
 	batchCtx, cancelBatch := context.WithTimeout(context.Background(), whole)
 	defer cancelBatch()
+	src = provenSource(batchCtx, src, logf)
 	max := maxPerRun()
 	for i, a := range msgs {
 		r := result(a)
@@ -176,7 +177,7 @@ func triageOne(ctx context.Context, src triage.FactSource, a triage.Advisory, re
 	problems = append(problems, triage.CapNotes(sheet)...)
 	checked := triage.Checked(sheet)
 	if nothingFound {
-		return triage.Verdicts{Schema: triage.VerdictsSchema, MessageID: a.ID, Sightings: triage.Sightings(sheet),
+		return triage.Verdicts{Schema: triage.VerdictsSchema, MessageID: a.ID, Sightings: triage.Sightings(sheet), AlsoSeen: triage.AlsoSeen(sheet),
 			Gaps: triage.Gaps(sheet), Verdicts: []triage.Verdict{}}, problems, cveItems, false, checked, total
 	}
 	in := triage.BuildJudgeInput(msg, sheet)

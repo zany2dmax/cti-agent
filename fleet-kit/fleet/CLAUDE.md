@@ -425,9 +425,28 @@ so on the board with the month. Do not delete a manifest to "resync".
 `NEW SIGHTING:` line in its journal has **already** gone to the operator as an
 `ESCALATION` through `cti-alert`, and the next daily lists it under FLEET
 ADVISORIES, SEEN SINCE TRIAGE: track it on the board, don't re-escalate.
-A `RISE:` line is a larger count of an indicator already on our hosts: the
-brief lists it, nothing to do. A run that failed because it could not email the
-operator has told nobody: escalate that sighting. When the digest's journal says
+**Tracking is not dismissing.** Our people contacted something a threat report
+warns about, and the reason is often not malware: in December 2026 five such
+lines were card skimmers on shopping sites employees had used, and this fleet
+called the whole batch noise because our own addresses were mixed in. So:
+- Your board line gives the number of `NEW SIGHTING:` lines and one clause per
+  indicator, defanged (`shop[.]example`): what the advisory says it is, in
+  your own words, and how many hosts. With no description, write "not
+  explained".
+- Ask of each: who here could have met this, at work or while shopping, and
+  what could it have cost them? Put that question on the line when there is one.
+- Never call a batch noise, and never call one indicator noise without the
+  reason for that one. A low host count or an unfamiliar name is not a reason.
+- It stays open until the operator answers. Only they can close it.
+
+`OWN ADDRESS:` and `BUSY SITE:` lines are the ordinary ones, already sorted out
+by code: the brief lists them once, nothing to do. A `RISE:` line is a larger
+count of an indicator already on our hosts: the brief lists it, nothing to do.
+A run that failed because it could not email the
+operator has told nobody: escalate that sighting. A run that failed
+saying `no host ever contacted` the known-positive domain (`TRIAGE_CANARY`)
+means the lookups are blind, and every "not seen" since the last good run is unproven: the unit's own alert has gone, so
+track it until a run succeeds. When the digest's journal says
 the Jira follow-up changed no ticket because the host scope matches no host,
 `QUALYS_TAG_IDS` is wrong and the operator has been emailed: track it, and never
 read it as tickets fixed.

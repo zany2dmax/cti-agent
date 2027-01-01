@@ -1267,3 +1267,27 @@ func TestSightingsSinceTriageHeadTheDaily(t *testing.T) {
 	SetIOCRecheck(d, filepath.Join(t.TempDir(), "absent.json"), now)
 	mustNotContain(t, strings.Join(advisoriesText(d), "\n"), "re-check")
 }
+
+// Our own addresses and very busy sites are one plain line, not leads; a lead
+// says what the advisory calls it, with nothing a mail client would link.
+func TestTheDailySaysWhatASightingIsAndKeepsOrdinaryOnesApart(t *testing.T) {
+	now := time.Date(2026, 12, 16, 6, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "r.json")
+	if err := os.WriteFile(path, []byte(`{"schema":"cti-ioc-recheck/1","ran":"2026-12-16T02:45:00Z","since_triage":[
+		{"value":"skim.example","type":"domain","hosts_seen_on":10,"hosts_before":0,"lead":true,"first_look":true,
+		 "context":"Loaded from skim.example. <b>","noticed":"2026-12-16T02:45:00Z"},
+		{"value":"172.16.4.9","type":"ipv4","hosts_seen_on":57,"hosts_before":0,"lead":false,"group":"own","noticed":"2026-12-16T02:45:00Z",
+		 "advisories":[{"day":"2026-12-15","subject":"Re: contained server"}]},
+		{"value":"cdn.example","type":"domain","hosts_seen_on":100,"hosts_before":0,"lead":false,"group":"common","noticed":"2026-12-16T02:45:00Z"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := advData(t, true, true, "daily")
+	SetIOCRecheck(d, path, now)
+	txt := strings.Join(advisoriesText(d), "\n")
+	mustContain(t, txt, ", 1 seen on our hosts since triage")
+	mustContain(t, txt, `SEEN SINCE TRIAGE: skim[.]example (domain) now on 10 host(s), not looked up before; noticed 2026-12-16 02:45 UTC. The advisory: "Loaded from skim[.]example. <b>".`)
+	mustContain(t, txt, `Also named in advisories and contacted, no lead by itself and no alert sent: 172[.]16[.]4[.]9 (our own address, 57 host(s), from "Re: contained server"); cdn[.]example (a very busy site, 100 or more host(s)).`)
+	html := advisoriesSection(d)
+	mustContain(t, html, "Loaded from skim[.]example. &lt;b&gt;")
+	mustContain(t, html, "172[.]16[.]4[.]9 (our own address")
+}

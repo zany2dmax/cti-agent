@@ -89,6 +89,15 @@ type IndicatorFact struct {
 	Hosts   int    `json:"hosts_seen_on"`
 	Skipped string `json:"not_looked_up,omitempty"`
 	Error   string `json:"lookup_error,omitempty"`
+	// Context is the advisory's own heading or sentence about it: what it is.
+	// Untrusted text, one line, capped.
+	Context string `json:"context,omitempty"`
+}
+
+// group is what seeing it is worth (falcon.SightingGroup). Triage is the
+// first look at every indicator.
+func (i IndicatorFact) group() string {
+	return falcon.SightingGroup(i.Type, i.Value, i.Hosts, true)
 }
 
 // TechniqueFact is one technique and the recent Falcon alerts on it.
@@ -164,9 +173,13 @@ func Gather(ctx context.Context, src FactSource, body string, ex Extraction, sub
 	// The cap counts lookups made, not candidates: a link or a word that is
 	// no indicator at all must not use up a place a real one needed.
 	looked := 0
+	lines := contextLines(body)
 	for _, ind := range indicators(body, ex) {
 		f := IndicatorFact{Value: ind}
 		typ, val, err := falcon.ClassifyIndicator(ind)
+		if err == nil {
+			f.Context = contextOf(lines, val)
+		}
 		switch {
 		case err != nil:
 			f.Skipped = "not a domain, IP or hash Falcon can look up"
@@ -354,15 +367,16 @@ func indicators(body string, ex Extraction) []string {
 	return out
 }
 
-// Checked is every indicator the sheet looked up and got an answer for,
-// seen or not: what cti-falcon --recheck looks up again later, so a host
-// that meets an indicator after the advisory was triaged is still found.
-// A failed or skipped lookup is not in it: there is no answer to compare.
+// Checked is every indicator in the sheet that Falcon can look up, seen or
+// not: what cti-falcon --recheck looks up again later, so a host that meets
+// an indicator after the advisory was triaged is still found. One whose
+// lookup failed or was over the cap is in it too, marked as having no answer:
+// left out, nobody would ever look it up.
 func Checked(sheet FactSheet) []IndicatorFact {
 	out := []IndicatorFact{}
 	for _, i := range sheet.Indicators {
-		if i.Error == "" && i.Skipped == "" && i.Type != "" {
-			out = append(out, IndicatorFact{Value: i.Value, Type: i.Type, Hosts: i.Hosts})
+		if i.Type != "" {
+			out = append(out, i)
 		}
 	}
 	return out

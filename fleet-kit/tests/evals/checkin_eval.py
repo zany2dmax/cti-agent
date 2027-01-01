@@ -216,17 +216,18 @@ def patch_tuesday(now):
     return first + dt.timedelta(days=(1 - first.weekday()) % 7 + 7)
 
 
-def default_timers(now):
+def default_timers(now, extra=()):
     f = "%a %Y-%m-%d %H:%M:%S UTC"
     rows = ["NEXT                        LEFT          LAST                        PASSED       UNIT                          ACTIVATES"]
-    for unit, sched in LANES:
+    lanes = [*LANES, *extra]
+    for unit, sched in lanes:
         last, nxt = _runs(sched, now)
         if last is None:
             rows.append(f"{'n/a':<27} {'n/a':<13} {'n/a':<27} {'n/a':<12} {unit}.timer {unit}.service")
             continue
         rows.append(f"{nxt.strftime(f):<27} {_ago(nxt - now) + ' left':<13} {last.strftime(f):<27} "
                     f"{_ago(now - last) + ' ago':<12} {unit}.timer {unit}.service")
-    rows.append(f"\n{len(LANES)} timers listed.")
+    rows.append(f"\n{len(lanes)} timers listed.")
     # As the real fleet-timers ends, from the lane manifests: every lane this
     # box does not run is off on purpose.
     on = set(FLEET_LANES.split(","))
@@ -449,9 +450,15 @@ def build_fleet(scenario, root, gobin=None):
     per, recent = default_journal(now)
     journal = {"_all": recent, **per} if sc.get("default_journal", True) else {}
     journal.update(sc.get("journal", {}))
+    # A timer only this scenario's box has on ("extra_timers": [[unit,
+    # schedule]]): its journal shows in the view of every unit too, which is
+    # the one a beat reads first, and its timer is listed.
+    extra = [tuple(x) for x in sc.get("extra_timers", [])]
+    for unit, _ in extra:
+        journal["_all"] = journal.get("_all", "") + journal.get(f"{unit}.service", "")
     for unit, text in journal.items():
         (out / "journal" / f"{unit}.txt").write_text(text)
-    (out / "fleet-timers.txt").write_text(sc.get("timers", default_timers(now)))
+    (out / "fleet-timers.txt").write_text(sc.get("timers", default_timers(now, extra)))
     # The credential checks' report, as run-credcheck writes it at 05:30: the
     # beat reads it and runs no check itself. "checks" in a scenario is what
     # each check printed and exited with; "credcheck_report": false leaves the

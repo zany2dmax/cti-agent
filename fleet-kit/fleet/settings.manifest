@@ -1230,6 +1230,11 @@ section: not in fleet.d.example
 readers: cti-triage
 file: digest
 
+key: TRIAGE_CANARY
+section: 4. RECIPIENTS AND THE SEND GATE - required
+readers: cti-triage run-iocrecheck
+file: digest
+
 key: TRIAGE_ENABLED
 section: 4. RECIPIENTS AND THE SEND GATE - required
 readers: cti-agent cti-brief cti-triage run-digest

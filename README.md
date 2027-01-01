@@ -145,8 +145,12 @@ supplier requests opened for TPRM evaluation.
 **The indicator re-check.** Advisory triage looks each indicator (a domain, IP
 or hash) up in Falcon once, when the advisory arrives. Every 4 hours the
 re-check looks the last 30 days of them up again (`TRIAGE_RECHECK_DAYS`). An
-indicator now seen on more hosts is mailed to the operator at once and heads
-the next brief's FLEET ADVISORIES as SEEN SINCE TRIAGE. It only reads Falcon.
+indicator now seen on a host for the first time is mailed to the operator at
+once, with what the advisory calls it, and heads the next brief's FLEET
+ADVISORIES as SEEN SINCE TRIAGE. Our own addresses and very busy sites are only
+listed. Each run first looks up a domain our computers certainly use
+(`TRIAGE_CANARY`), so a broken lookup fails instead of reading as "not seen".
+It only reads Falcon.
 Off until you enable its timer.
 
 **A monthly Patch Tuesday synopsis.** Reads Microsoft's own release data,

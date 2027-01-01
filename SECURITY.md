@@ -1526,7 +1526,12 @@ through `cti-alert`, each indicator defanged (new means on no host before;
 a larger count is only listed, so mail naming busy domains cannot raise an
 alert every run), and is recorded as reported only
 when that email was sent; otherwise the run fails and the next one reports it
-again. Its unit holds the Falcon and
+again. Private addresses and very busy sites are listed and not alerted, so
+mail that names them cannot bury a real one. The words an advisory uses for an
+indicator are shown to people, cut to 200 characters and defanged, and are
+never given to the judge. A known-positive lookup (`TRIAGE_CANARY`) runs
+first: nobody seen means the lookups are blind, and the run fails. Its unit
+holds the Falcon and
 Graph credentials, never the model's, and it calls no model.
 
 Model usage is rationed by `cti-budget` — window and daily ceilings with

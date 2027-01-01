@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -33,12 +34,17 @@ const (
 	// maxRecheckRises is kept apart from the rows, so a flood of rises
 	// cannot push a sighting out of the brief.
 	maxRecheckRises = 5
+	// fullHostCount and groupCommon are falcon.SeenLimit and
+	// falcon.GroupCommon.
+	fullHostCount = 100
+	groupCommon   = "common"
 )
 
 // recheckData is what the daily shows: the sightings noticed in the window,
 // and a note when the re-check itself has stopped running.
 type recheckData struct {
 	rows       []obj // on no host at triage, on one now: incident leads
+	ordinary   []obj // our own addresses and very busy sites, first seen now
 	rises      []obj // already on our hosts at triage, on more now
 	risesExtra int   // rises past maxRecheckRises
 	note       string
@@ -93,6 +99,8 @@ func SetIOCRecheck(data obj, path string, now time.Time) {
 			continue
 		}
 		switch {
+		case truthy(s["group"]):
+			d.ordinary = append(d.ordinary, s)
 		case !recheckLead(s):
 			if len(d.rises) < maxRecheckRises {
 				d.rises = append(d.rises, s)
@@ -150,12 +158,71 @@ func recheckRisesMore(d recheckData) string {
 	return fmt.Sprintf("and %d more rise(s), in the re-check's result", d.risesExtra)
 }
 
+// hostsText is a Falcon host count as falcon.HostsText writes it. That package
+// is not imported: the brief needs no network client.
+func hostsText(v any) string {
+	if int(num(v)) == fullHostCount {
+		return str(v) + " or more"
+	}
+	return str(v)
+}
+
+// recheckIs is what the advisory calls the indicator, in its own words.
+func recheckIs(s obj) string {
+	if !truthy(s["context"]) {
+		return ""
+	}
+	return fmt.Sprintf(" The advisory: %q.", defangDots(str(s["context"])))
+}
+
+// defangDots breaks every dot inside a word, so nothing in advisory text
+// becomes a live link in a mail client.
+func defangDots(s string) string { return innerDotRE.ReplaceAllString(s, "$1[.]") }
+
+var innerDotRE = regexp.MustCompile(`([A-Za-z0-9])\.\b`)
+
+// recheckOrdinary is one line for the sightings that are no lead by
+// themselves. An advisory that names one of our own servers can still matter
+// (our own incident mail does), so they are named, not dropped.
+func recheckOrdinary(d recheckData) string {
+	if len(d.ordinary) == 0 {
+		return ""
+	}
+	var parts []string
+	for _, s := range firstObjs(d.ordinary, maxRecheckRows) {
+		what := "our own address"
+		if str(s["group"]) == groupCommon {
+			what = "a very busy site"
+		}
+		from := ""
+		if as := asList(or(s["advisories"], []any{})); len(as) > 0 {
+			if a, ok := as[0].(obj); ok {
+				from = fmt.Sprintf(", from %q", str(or(a["subject"], "(no subject)")))
+			}
+		}
+		parts = append(parts, fmt.Sprintf("%s (%s, %s host(s)%s)", strings.ReplaceAll(str(s["value"]), ".", "[.]"), what, hostsText(s["hosts_seen_on"]), from))
+	}
+	return "Also named in advisories and contacted, no lead by itself and no alert sent: " +
+		strings.Join(parts, "; ") + moreN(len(d.ordinary), maxRecheckRows) + "."
+}
+
+func firstObjs(l []obj, n int) []obj {
+	if len(l) > n {
+		return l[:n]
+	}
+	return l
+}
+
 func recheckLine(s obj) string {
 	noticed := strings.Replace(cut(str(s["noticed"]), 16), "T", " ", 1)
 	// Defanged, as in the alert, so no mail client makes a live link of it.
 	value := strings.ReplaceAll(str(s["value"]), ".", "[.]")
-	return fmt.Sprintf("SEEN SINCE TRIAGE: %s (%s) now on %s host(s), was %s; noticed %s UTC.%s Treat it as an incident lead.",
-		value, str(s["type"]), str(s["hosts_seen_on"]), str(or(s["hosts_before"], json0)), noticed, recheckFrom(s))
+	was := "was " + str(or(s["hosts_before"], json0))
+	if truthy(s["first_look"]) {
+		was = "not looked up before"
+	}
+	return fmt.Sprintf("SEEN SINCE TRIAGE: %s (%s) now on %s host(s), %s; noticed %s UTC.%s%s Treat it as an incident lead.",
+		value, str(s["type"]), hostsText(s["hosts_seen_on"]), was, noticed, recheckIs(s), recheckFrom(s))
 }
 
 // recheckHTML is the rows for the daily's HTML section. Everything in them
@@ -168,6 +235,9 @@ func recheckHTML(data obj) string {
 		b.WriteString(`<tr><td style="padding:6px 0;border-bottom:1px solid #edf2f7">` +
 			`<div style="background:` + red.Bg + `;color:` + red.Fg + `;border-left:3px solid ` + red.Fg + `;` +
 			`padding:4px 8px;margin:4px 0;font-weight:700">` + htmlEscape(recheckLine(s)) + `</div></td></tr>`)
+	}
+	if o := recheckOrdinary(d); o != "" {
+		b.WriteString(`<tr><td style="padding:4px 0;color:#4a5568">` + htmlEscape(o) + `</td></tr>`)
 	}
 	for _, s := range d.rises {
 		b.WriteString(`<tr><td style="padding:4px 0;color:#4a5568">` + htmlEscape(recheckRiseLine(s)) + `</td></tr>`)
@@ -186,6 +256,9 @@ func recheckText(data obj) []string {
 	var lines []string
 	for _, s := range d.rows {
 		lines = append(lines, "  >>> "+recheckLine(s))
+	}
+	if o := recheckOrdinary(d); o != "" {
+		lines = append(lines, "  "+o)
 	}
 	for _, s := range d.rises {
 		lines = append(lines, "  "+recheckRiseLine(s))

@@ -234,3 +234,43 @@ func TestTodayWithoutAReportIsNotMissing(t *testing.T) {
 		t.Fatalf("reports %d, missing %d; want 1, 0", l.Reports, l.Missing)
 	}
 }
+
+// The December 30, 2026 alert: five skimmer addresses among our own addresses
+// and a busy site. Only the five are leads; the rest is listed once.
+func TestOurOwnAddressesAndBusySitesAreListedNotEscalated(t *testing.T) {
+	dir := t.TempDir()
+	writeReport(t, dir, "2026-12-16", `{"schema":"cti-advisories/1","results":[
+		{"message_id":"m1","subject":"Feed daily","trusted_sender":true,"indicators_checked":[
+			{"value":"skim.example","type":"domain","hosts_seen_on":0,"context":"Domains: checkout skimmer"},
+			{"value":"missed.example","type":"domain","hosts_seen_on":0,"not_looked_up":"over the cap of 25 indicator lookups"},
+			{"value":"failed.example","type":"domain","hosts_seen_on":0,"lookup_error":"HTTP 500"},
+			{"value":"cdn.example","type":"domain","hosts_seen_on":0,"lookup_error":"HTTP 500"},
+			{"value":"172.16.4.9","type":"ipv4","hosts_seen_on":0}]}]}`)
+	l := Load(dir, 1, day0)
+	f := &fakeFalcon{hosts: map[string]int{"skim.example": 10, "missed.example": 1, "cdn.example": 100, "172.16.4.9": 57}}
+	st := &State{Schema: StateSchema}
+	res, err := Run(context.Background(), f, l, st, 30, 100, day0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.New) != 2 || res.New[0].Value != "skim.example" || res.New[0].Context != "Domains: checkout skimmer" || res.New[0].FirstLook ||
+		res.New[1].Value != "missed.example" || !res.New[1].FirstLook {
+		t.Fatalf("new = %+v, want skim (looked up before) and missed (not)", res.New)
+	}
+	if len(res.Ordinary) != 2 || res.Ordinary[0].Group != "common" || res.Ordinary[1].Group != "own" || res.Ordinary[1].Lead || len(res.Recent) != 4 {
+		t.Fatalf("ordinary = %+v, %d since triage; want the busy site and our address, 4", res.Ordinary, len(res.Recent))
+	}
+	// Their counts move every run: never news again, through a saved state.
+	path := filepath.Join(dir, "state.json")
+	if err := WriteJSON(path, st); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = ReadState(path); err != nil {
+		t.Fatal(err)
+	}
+	f.hosts["172.16.4.9"], f.hosts["cdn.example"] = 60, 130
+	res, _ = Run(context.Background(), f, l, st, 30, 100, day0.Add(4*time.Hour))
+	if len(res.New)+len(res.Ordinary)+len(res.Rises) != 0 {
+		t.Errorf("second run: %+v %+v %+v, want nothing", res.New, res.Ordinary, res.Rises)
+	}
+}

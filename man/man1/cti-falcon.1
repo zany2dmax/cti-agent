@@ -31,6 +31,8 @@ cti-falcon \- check the fleet's CrowdStrike Falcon API client, ask Falcon Discov
 .I FILE
 .B \-\-state
 .I FILE
+.RB [ \-\-canary
+.IR DOMAIN ]
 .RB [ \-\-save\-state ]
 .RB [ \-\-days
 .IR N ]
@@ -148,7 +150,12 @@ line, which
 alerts on. A larger count of one already on our hosts is printed as a
 .B RISE:
 line and is not alerted: the count of a busy domain rises every run, and
-anyone can mail the fleet one. With
+anyone can mail the fleet one. A private address is printed as
+.B OWN ADDRESS:
+and a site that a hundred hosts or more use when it is first looked up as
+.BR "BUSY SITE:" ;
+each is listed once and not alerted. Falcon lists at most 100 hosts for one
+indicator, so a count that reaches it reads "100 or more". With
 .BR \-\-save\-state ,
 what was noticed is recorded, so each is reported once; without it nothing but
 .B \-\-out
@@ -199,7 +206,8 @@ and
 .BR \-\-state ;
 those and
 .BR \-\-days ,
-.B \-\-max\-lookups
+.BR \-\-max\-lookups ,
+.B \-\-canary
 and
 .B \-\-save\-state
 are refused without it, and
@@ -212,6 +220,12 @@ With
 .BR \-\-recheck :
 the folder holding the daily triage reports, normally
 .IR /var/lib/cti\-agent/state .
+.TP
+.BI \-\-canary " DOMAIN"
+With
+.BR \-\-recheck :
+a domain our hosts certainly contact, looked up first. When Falcon says no
+host did, its answers cannot be trusted: the run fails and writes nothing.
 .TP
 .BI \-\-days " N"
 With

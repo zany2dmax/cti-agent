@@ -6,7 +6,7 @@
 //	cti-falcon --new-apps 1                # apps first seen today that we never had
 //	cti-falcon --fields                    # the field names of one Discover record, no values
 //	add --json to any of them for JSON
-//	cti-falcon --recheck --reports DIR --out FILE --state FILE [--save-state]
+//	cti-falcon --recheck --reports DIR --out FILE --state FILE [--canary DOMAIN] [--save-state]
 //	                                       # look recent advisories' indicators up again
 //
 // # WHAT IT IS FOR
@@ -40,7 +40,11 @@
 // --out (cti-ioc-recheck/1), and with --save-state records what it noticed,
 // so each is reported once. An indicator on no host before and on one now is
 // a NEW SIGHTING (exit 3), which the runner alerts on; a larger count of one
-// already on our hosts is a RISE, listed and not alerted. Without
+// already on our hosts is a RISE, listed and not alerted. A private address
+// (OWN ADDRESS) or a site a hundred hosts already use when it is first looked
+// up (BUSY SITE) is listed once and not alerted. --canary names a domain our
+// hosts certainly contact: when Falcon says nobody did, the lookups are
+// broken and the run fails before it writes anything. Without
 // --save-state it changes nothing on disk but --out: a rehearsal. It only
 // reads Falcon. run-iocrecheck runs it every 4 hours and tells the operator.
 // Exit 0 when nothing new was seen, 3 when something was, 1 on an error
@@ -108,9 +112,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	maxLookups := fs.Int("max-lookups", iocrecheck.DefaultLookups, fmt.Sprintf("with --recheck: at most this many lookups, newest advisories first (1-%d)", iocrecheck.MaxLookups))
 	outFile := fs.String("out", "", "with --recheck: write the result here (cti-ioc-recheck/1)")
 	stateFile := fs.String("state", "", "with --recheck: what earlier runs noticed; read always, written only with --save-state")
+	canary := fs.String("canary", "", "with --recheck: a domain our hosts certainly contact; fail unless Falcon says at least one did")
 	saveState := fs.Bool("save-state", false, "with --recheck: record what this run noticed in --state")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "usage: cti-falcon --check | --find-app NAME [--vendor V] [--exact] | --new-apps DAYS | --fields  [--json] [--max-rows N] [--timeout D]\n       cti-falcon --recheck --reports DIR --out FILE --state FILE [--save-state] [--days N] [--max-lookups N] [--timeout D]")
+		_, _ = fmt.Fprintln(stderr, "usage: cti-falcon --check | --find-app NAME [--vendor V] [--exact] | --new-apps DAYS | --fields  [--json] [--max-rows N] [--timeout D]\n       cti-falcon --recheck --reports DIR --out FILE --state FILE [--save-state] [--canary DOMAIN] [--days N] [--max-lookups N] [--timeout D]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -144,7 +149,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx, cancel := context.WithTimeout(context.Background(), d)
 		defer cancel()
 		defer revoke(c, logf)
-		return runRecheck(ctx, c, recheckOpts{reports: *reports, out: *outFile, state: *stateFile, save: *saveState,
+		return runRecheck(ctx, c, recheckOpts{reports: *reports, out: *outFile, state: *stateFile, save: *saveState, canary: *canary,
 			days: *days, maxLookups: *maxLookups}, stdout, logf)
 	}
 	if *fields {

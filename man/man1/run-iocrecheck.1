@@ -31,8 +31,8 @@ the operator is told at once through
 .BR cti\-alert (1)
 (an
 .BR ESCALATION :
-mail and the board), with the first three sightings named and each one
-defanged (every dot written
+mail and the board), with each sighting named, and what the advisory calls
+it, for as many as fit; the rest are counted. Each is defanged (every dot written
 .BR [.] ),
 so no mail client makes a live link of an attacker's domain;
 .IP \(bu 2
@@ -43,6 +43,14 @@ recorded only after the alert has gone out;
 .IP \(bu 2
 the next daily brief lists it at the top of FLEET ADVISORIES, as
 .BR "SEEN SINCE TRIAGE" .
+.PP
+A private address, and a site that a hundred hosts or more use when it is
+first looked up, are listed once in the brief and not alerted.
+.PP
+It first looks up
+.BR TRIAGE_CANARY ,
+a domain our hosts certainly contact. If Falcon says nobody did, "not seen"
+means nothing, so the run fails and records nothing.
 .PP
 It only reads Falcon. It never blocks, quarantines or adds an indicator
 anywhere; what to do about a sighting is a person's call. Treat each one as
@@ -88,6 +96,10 @@ How many days of advisories to look up again, 1 to 90, in
 .IR /etc/cti\-agent/fleet.d/digest.env .
 Default:\~\fB30\fR.
 .TP
+.B TRIAGE_CANARY
+A domain our hosts contact every day, in the same file. Unset, the run warns
+that it cannot tell a broken lookup from a clean answer.
+.TP
 .B FLEET_DEV_EMAIL
 Where
 .B \-\-to\-dev
@@ -122,6 +134,8 @@ still posts to the board, and this counts as sent.)
 .TP
 .B 1
 The re\-check could not run: no Falcon credentials, every lookup refused,
+.B TRIAGE_CANARY
+seen by nobody,
 a broken state file, or a bad
 .BR TRIAGE_RECHECK_DAYS .
 Also when
